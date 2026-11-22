@@ -20,17 +20,10 @@ function translate(helper, key, fallback) {
   return value === key ? fallback : value;
 }
 
-// 节头：坐标式编号（01、02…）+ 节名 + 一行说明
-function renderPanelHeader(index, titleId, title, description) {
+function renderPanelHeader(titleId, title) {
   return (
     <header class="preference-panel__header">
-      <span class="preference-panel__index" aria-hidden="true">
-        {String(index).padStart(2, "0")}
-      </span>
-      <div>
-        <h2 id={titleId}>{title}</h2>
-        <p>{description}</p>
-      </div>
+      <h2 id={titleId}>{title}</h2>
     </header>
   );
 }
@@ -70,11 +63,6 @@ function renderSegmented(helper, legend, options, { hookClass, dataKey, renderCe
 function renderThemeSchemeRow(helper, kind, themes, idPrefix) {
   const isLight = kind === "light";
   const title = translate(helper, isLight ? "preferences.light_theme" : "preferences.dark_theme", isLight ? "Light Theme" : "Dark Theme");
-  const note = translate(
-    helper,
-    isLight ? "preferences.light_scheme_description" : "preferences.dark_scheme_description",
-    isLight ? "Used when Light mode is active" : "Used when Dark mode is active",
-  );
   const selectLabel = translate(helper, isLight ? "preferences.light_scheme" : "preferences.dark_scheme", isLight ? "Light Scheme" : "Dark Scheme");
   const selectId = `${idPrefix}-${kind}-theme-select`;
 
@@ -88,13 +76,12 @@ function renderThemeSchemeRow(helper, kind, themes, idPrefix) {
           </option>
         ))}
       </select>
-      <Icon name="chevron-down" size={14} class="theme-scheme-select-chevron" />
     </span>,
-    { note, labelFor: selectId },
+    { labelFor: selectId },
   );
 }
 
-// 设置页：一张清单。刊头（标题、说明、Reset / Back）之下两节——01 Theme、02 Typography——每节若干行，
+// 设置页：一张清单。刊头（标题、Reset / Back）之下是 Theme 和 Typography，每节若干行，
 // 行左标签右控件；控件与顶栏的偏好弹窗同一款分段条（default.css）。preferences.js 按 data-* 与类名钩子找控件
 module.exports = class extends Component {
   render() {
@@ -116,7 +103,6 @@ module.exports = class extends Component {
           <header class="preference-page-header">
             <div class="preference-page-heading">
               <h1 id={`${idPrefix}-title`}>{t("preferences.title", "Preferences")}</h1>
-              <p>{t("preferences.autosave_note", "Changes are saved automatically in this browser.")}</p>
             </div>
             <div class="preference-header-actions">
               <button type="button" class="preference-reset-action" aria-label={resetLabel} title={resetLabel} data-preference-reset-all>
@@ -131,14 +117,14 @@ module.exports = class extends Component {
           </header>
 
           <section id="preferences-appearance" class="preference-panel" aria-labelledby={themeTitleId}>
-            {renderPanelHeader(1, themeTitleId, t("preferences.theme_eyebrow", "Theme"), t("preferences.theme_description", "Use light, dark, or match your system"))}
+            {renderPanelHeader(themeTitleId, t("preferences.theme_eyebrow", "Theme"))}
             {renderRow(t("preferences.theme_mode", "Mode"), renderSegmented(helper, t("preferences.theme_mode", "Mode"), THEME_MODE_OPTIONS, { dataKey: "theme-mode" }))}
             {renderThemeSchemeRow(helper, "light", lightThemes, idPrefix)}
             {renderThemeSchemeRow(helper, "dark", darkThemes, idPrefix)}
           </section>
 
           <section id="preferences-typography" class="preference-panel" aria-labelledby={fontTitleId}>
-            {renderPanelHeader(2, fontTitleId, t("preferences.font_title", "Typography"), t("preferences.typography_description", "Tune article reading density, typeface, and custom web fonts"))}
+            {renderPanelHeader(fontTitleId, t("preferences.font_title", "Typography"))}
 
             {renderRow(
               t("preferences.font_size", "Size"),
@@ -158,7 +144,7 @@ module.exports = class extends Component {
                 hookClass: "font-width-btn",
                 dataKey: "width",
               }),
-              { note: t("preferences.content_width_description", "Sets the width of articles and this settings page"), modifier: "width" },
+              { modifier: "width" },
             )}
 
             {/* 字体族：四张卡片（大「Aa」+ 名字），不是分段条 */}
@@ -218,7 +204,6 @@ module.exports = class extends Component {
                 <details class="font-custom-details" open>
                   <summary>{t("preferences.custom_fonts", "Custom Fonts")}</summary>
                   <div class="font-custom-details__body">
-                    <p>{t("preferences.custom_fonts_description", "Load web font CSS and map families")}</p>
                     <label class="font-custom-field">
                       <span>{t("preferences.web_font_css", "Web Font CSS URL")}</span>
                       <small>{t("preferences.font_css_help", "Paste one web font CSS URL per line. Each URL can load one or more font families.")}</small>

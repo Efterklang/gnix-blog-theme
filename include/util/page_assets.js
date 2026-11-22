@@ -1,5 +1,7 @@
 // Keep early resource discovery and body entry points in sync. Optional article
 // styles are blocking only on pages that use them, including encrypted content.
+const { isChangelogPage } = require("./changelog");
+
 function getPageAssets(page, helper) {
   const article = helper.is_post() || helper.is_page();
   const archive = helper.is_archive() || helper.is_tag();
@@ -8,7 +10,11 @@ function getPageAssets(page, helper) {
   const modules = ["/js/main.js"];
   const dependencies = [];
 
-  if (article) {
+  if (isChangelogPage(page)) {
+    styles.push("/css/changelog.css");
+    modules.push("/js/components/x-changelog.js");
+    dependencies.push("/js/data/changelog-data.js", "/js/components/changelog-template.js");
+  } else if (article) {
     styles.push("/css/article.css");
     modules.push("/js/article.js");
     dependencies.push("/js/scroll-reveal.js", "/js/wiki-link.js");

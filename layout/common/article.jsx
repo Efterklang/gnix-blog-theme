@@ -166,7 +166,6 @@ module.exports = class extends Component {
               <header class="article-comment-header">
                 <div>
                   <h2 id="article-comments-title">{helper.__("article.comments")}</h2>
-                  <p>{helper.__("article.comments_description")}</p>
                 </div>
                 <button type="button" class="article-comment-close" data-comment-close popovertarget="article-comment-popover" popovertargetaction="hide" aria-label={closeLabel}>
                   <Icon name="x" size={20} />

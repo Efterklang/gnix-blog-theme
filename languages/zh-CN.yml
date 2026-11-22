@@ -74,7 +74,6 @@ archive:
   all_posts: "全部文章"
 preferences:
   title: "偏好设置"
-  autosave_note: "更改会自动保存在当前浏览器。"
   live_preview: "实时预览"
   eyebrow: "本地设置"
   back_to_app: "返回上一页"

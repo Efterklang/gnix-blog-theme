@@ -1,15 +1,17 @@
-window.__CHANGELOG_DATA__ = [
+const CHANGELOG_DATA = [
   {
     year: 2026,
     items: [
       {
         date: "11.19",
+        title: { cn: "图片组按自然宽度排列", en: "Image groups follow each photograph’s proportions" },
         cn: ["图片组默认按 rows 固定行数，每行按图片自然宽度紧密排列并一起横向滚动，行之间不对齐列；手机端默认一行，显式 columns 可选固定列网格；文章配置改用行数。恢复图片内部底部的悬停说明与渐变遮罩，键盘聚焦也可显示，手机端在放大预览中阅读说明。"],
         en: ["Image groups use independent rows packed by natural image widths, scrolling together without aligned columns, with one row on narrow screens; explicit columns opts into a grid. Article options now use rows. Restore captions over a gradient inside the photograph's bottom on hover or keyboard focus, with captions available in the fullscreen preview on touch devices."],
         category: "uiux",
       },
       {
         date: "11.18",
+        title: { cn: "从 Markdown 到全屏预览，统一的图片组", en: "One image group, from Markdown to fullscreen" },
         cn: [
           "新增 image-group Markdown 围栏，支持 columns、rows、mobile-columns、height、gap 和 label；网格按正文实际宽度调整，构建时输出图片与说明，关闭 JavaScript 仍可浏览。",
           "图片展示统一为 image-group，移除重复的 image-carousel 组件与图片组 footer；保留网格和原生横向滚动，复用原图的响应式来源与占位图。原生 dialog 放大预览支持触摸切图、键盘导航与焦点恢复，打开时锁定背景滚动，遵循减少动态效果的偏好。",
@@ -22,6 +24,7 @@ window.__CHANGELOG_DATA__ = [
       },
       {
         date: "11.14",
+        title: { cn: "更清晰的排版，更完整的阅读体验", en: "Clearer typography and a calmer reading experience" },
         cn: [
           "参考 Palermo 定义完整的 Title、Body 与 Paragraph 文字角色，统一字号、行高和字重；长文保留独立的 16px 阅读字号和 1.7 行高。文章宽度改为五档点选，设置页随所选栏宽调整，移除间距偏好设置。",
           "归档检视面板的标签改为无下划线的链接，跳转到对应语言的标签页；顶栏使用 120px 的背景渐变遮罩。",
@@ -40,6 +43,7 @@ window.__CHANGELOG_DATA__ = [
       },
       {
         date: "11.08",
+        title: { cn: "重新编排文章首屏", en: "A new opening for every article" },
         cn: ["文章首屏按有无封面分为 6:6 与 8:4 两种版式，桌面端目录常驻左侧。", "去掉菜单钮，点站名打开整屏的栏目页。"],
         en: [
           "The article opening now has 6:6 and 8:4 layouts for posts with and without a cover, and the desktop TOC stays docked on the left.",
@@ -49,6 +53,7 @@ window.__CHANGELOG_DATA__ = [
       },
       {
         date: "11.02",
+        title: { cn: "重新整理偏好设置", en: "Refining the preference controls" },
         cn: [
           "重做偏好相关的几张面：顶栏的菜单与偏好卡片放大留白，控件统一为 0.5px 描边的分段条，状态不再用底色区分（静息灰、悬停墨、选中墨字加短下划线）；设置页去掉主题示意图、章节加编号、栏宽滑块改圆头，手机上不再双层留白、也不显示栏宽一行；文章页载入时 INFO 面板不再先展开再折叠，脚注前的分隔线改浅；首页暂不链出双链图",
         ],
@@ -1540,3 +1545,7 @@ window.__CHANGELOG_DATA__ = [
     ],
   },
 ];
+
+// The same release notes are rendered by Hexo and by the standalone component.
+if (typeof module !== "undefined") module.exports = CHANGELOG_DATA;
+if (typeof window !== "undefined") window.__CHANGELOG_DATA__ = CHANGELOG_DATA;

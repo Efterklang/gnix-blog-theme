@@ -74,7 +74,6 @@ archive:
   all_posts: "All Posts"
 preferences:
   title: "Preferences"
-  autosave_note: "Changes are saved automatically in this browser."
   live_preview: "Live Preview"
   eyebrow: "Local settings"
   back_to_app: "Back"
