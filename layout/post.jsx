@@ -6,10 +6,10 @@ const { isChangelogPage } = require("../include/util/changelog");
 // 目录由 Article 渲染进左侧工具栏（见 common/article.jsx）
 module.exports = class extends Component {
   render() {
-    const { config, page, helper } = this.props;
+    const { config, page, helper, site } = this.props;
 
     if (isChangelogPage(page)) return <ChangelogPage page={page} helper={helper} />;
 
-    return <Article config={config} page={page} helper={helper} index={false} />;
+    return <Article config={config} page={page} helper={helper} site={site} index={false} />;
   }
 };

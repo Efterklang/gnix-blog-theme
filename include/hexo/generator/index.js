@@ -100,6 +100,7 @@ module.exports = (hexo) => {
   }
 
   require("./preferences")(hexo);
+  require("./gallery")(hexo);
 
   // 文章双链图：graph.json 与 /graph/
   require("./graph")(hexo);

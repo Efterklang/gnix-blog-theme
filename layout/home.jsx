@@ -197,7 +197,7 @@ module.exports = class extends Component {
     const links = [
       ["Email ↗", `mailto:${email}`],
       ["Wiki ↗", "https://wiki.vluv.space"],
-      ["Gallery ↗", "https://gallery.vluv.space"],
+      ["Gallery", "gallery/"],
       ["Travellings ↗", "https://www.travellings.cn/go"],
       ["Changelog", "change"],
       ["Colophon", "colophon"],

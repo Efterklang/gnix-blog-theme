@@ -18,6 +18,10 @@ function getPageAssets(page, helper) {
     styles.push("/css/article.css");
     modules.push("/js/article.js");
     dependencies.push("/js/scroll-reveal.js", "/js/wiki-link.js");
+    if (/gallery\.vluv\.space|\/gallery\/|gallery-topic-link/.test(content)) {
+      styles.push("/css/gallery-preview.css");
+      modules.push("/js/gallery-preview.js");
+    }
     if (page.encrypt || /class=["'][^"']*\bcallout\b/.test(content)) styles.push("/css/callout_blocks.css");
     if (page.encrypt || /class=["'][^"']*\bshiki\b/.test(content)) styles.push("/css/shiki/shiki.css");
     if (page.encrypt || content.includes("mermaid-container")) styles.push("/css/optional/mermaid.css");
@@ -30,6 +34,10 @@ function getPageAssets(page, helper) {
   if (page.status) styles.push("/css/status.css");
   if (page.preferences) styles.push("/css/preferences.css");
   if (page.home) styles.push("/css/home.css");
+  if (page.gallery) {
+    styles.push("/css/gallery.css");
+    modules.push("/js/gallery.js");
+  }
   if (page.graph) {
     styles.push("/css/graph.css");
     modules.push("/js/graph.js");

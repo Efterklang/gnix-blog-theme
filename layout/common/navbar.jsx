@@ -7,34 +7,11 @@ const { Icon } = require("../../include/util/lucide");
 // 由 article.js 更新），点它弹出文章目录 #article-panel（见 common/article.jsx）；
 // ≥1280 目录常驻在页面左栏，点它收起 / 展开目录
 // 站名缩写：每个词按大写字母切段，只留各段首字母，词与词之间一个点——「GnixAij Oag」→「GA.O」。
-// 其余字母包在 .navbar-brand__tail 里收成零宽，悬停（或聚焦）时展开回全名
+// 缩写固定显示，打开栏目后同一位置改为 Exit。
 function renderBrand(brand) {
-  const words = String(brand).trim().split(/\s+/).filter(Boolean);
-  const nodes = [];
-  words.forEach((word, wordIndex) => {
-    if (wordIndex > 0) {
-      nodes.push(
-        <span class="navbar-brand__dot" aria-hidden="true">
-          <span>.</span>
-        </span>,
-      );
-      nodes.push(
-        <span class="navbar-brand__tail">
-          <span>{"\u00a0"}</span>
-        </span>,
-      );
-    }
-    for (const part of word.match(/[A-Z\u00c0-\u024f]?[^A-Z]*/g).filter(Boolean)) {
-      nodes.push(part[0]);
-      if (part.length > 1)
-        nodes.push(
-          <span class="navbar-brand__tail">
-            <span>{part.slice(1)}</span>
-          </span>,
-        );
-    }
-  });
-  return nodes;
+  return String(brand).trim().split(/\s+/).filter(Boolean)
+    .map((word) => word.match(/[A-Z\u00c0-\u024f]?[^A-Z]*/g).filter(Boolean).map((part) => part[0]).join(""))
+    .join(".");
 }
 
 class Navbar extends Component {
@@ -74,17 +51,19 @@ class Navbar extends Component {
                   </span>
                   <button
                     type="button"
-                    class="navbar-context"
-                    popovertarget="article-panel"
+                    class={`navbar-context${context.kind === "gallery" ? " navbar-context--gallery" : ""}`}
+                    popovertarget={context.kind === "gallery" ? "gallery-navigation" : "article-panel"}
                     aria-haspopup="dialog"
-                    aria-controls="article-panel"
+                    aria-controls={context.kind === "gallery" ? "gallery-navigation" : "article-panel"}
                     aria-expanded="false"
-                    title={`${context.label} (Ctrl+T)`}
+                    title={context.kind === "gallery" ? context.menuLabel : `${context.label} (Ctrl+T)`}
+                    data-gallery-context={context.kind === "gallery" ? "" : undefined}
                   >
-                    <span class="navbar-context__progress">0%</span>
-                    <span class="navbar-context__label" data-default={context.label}>
+                    {context.kind === "gallery" ? null : <span class="navbar-context__progress">0%</span>}
+                    <span class="navbar-context__label" data-default={context.label} data-gallery-context-label={context.kind === "gallery" ? "" : undefined}>
                       {context.label}
                     </span>
+                    {context.kind === "gallery" ? <span class="gallery-context-year" data-gallery-year-value hidden></span> : null}
                   </button>
                 </Fragment>
               ) : null}
@@ -101,16 +80,21 @@ class Navbar extends Component {
             </div>
           </nav>
         )}
-        {/* 栏目页：整屏的一张纸。顶上一行与顶栏同高——左边站名全称、右边关闭钮；下面是大字栏目名，不编号，
+        {context?.kind === "gallery" ? (
+          <div id="gallery-navigation" class="gallery-navigation popup-card" popover="auto" role="dialog" aria-label={context.menuLabel}>
+            <nav class="gallery-navigation__views" aria-label={context.menuLabel}>
+              {context.views.map((view) => <a key={view.key} class="gallery-view" href={view.url} aria-current={view.current ? "page" : undefined}>{view.label}</a>)}
+            </nav>
+            {context.years.length > 1 ? <div class="gallery-navigation__years"><span>{context.yearLabel}</span><nav class="gallery-years" aria-label={context.yearLabel}>{["all", ...context.years].map((year) => <button key={year} class="gallery-year" type="button" data-gallery-year={year} aria-pressed={year === "all" ? "true" : "false"} disabled>{year === "all" ? context.allLabel : year}</button>)}</nav></div> : null}
+          </div>
+        ) : null}
+        {/* 栏目页：整屏的一张纸。Exit 与顶栏站名在同一位置；下面是大字栏目名，不编号，
             一律墨色、悬停变灰；外链带一枚斜箭头 */}
         {names.length ? (
           <div class="navbar-menu" id="navbar-menu" popover="auto" role="dialog" aria-label={menuTitle}>
             <div class="navbar-menu__bar">
-              <a class="navbar-menu__brand" href={brandUrl}>
-                {brand}
-              </a>
-              <button type="button" class="navbar-item navbar-menu__close" popovertarget="navbar-menu" popovertargetaction="hide" title={closeTitle} aria-label={closeTitle}>
-                <Icon name="x" size={20} />
+              <button type="button" class="navbar-menu__exit" popovertarget="navbar-menu" popovertargetaction="hide" title={closeTitle} aria-label={closeTitle}>
+                Exit
               </button>
             </div>
             <nav class="navbar-menu__links" aria-label={menuTitle}>
@@ -161,7 +145,20 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
   // 文章页（post）的语境节：只在有目录（有标题，或加密、解密后才有标题）时出现；文章信息已在首屏
   const isPost = page.layout === "post";
   const hasHeadings = /<h[1-6][^>]*\sid=/.test(page.content || "") || !!page.encrypt;
-  const context = isPost && hasHeadings ? { label: "Contents" } : null;
+  let context = isPost && hasHeadings ? { label: "Contents" } : null;
+  if (page.gallery) {
+    const chinese = String(helper.language_locale(page)).startsWith("zh");
+    const active = page.galleryMode === "locations" || page.location ? 2 : page.galleryMode === "time" ? 1 : 0;
+    const views = [["topics", "/gallery/", chinese ? "主题" : "Topics"], ["time", "/gallery/all/", chinese ? "时间" : "Time"], ["locations", "/gallery/locations/", chinese ? "地点" : "Places"]].map(([key, path, label], index) => ({key, url: helper.localized_url_for(path, langKey), label, current: index === active}));
+    const item = page.topic || page.location;
+    context = {
+      kind: "gallery", active, views,
+      label: item ? chinese ? item.title : item.titleEn : views[active].label,
+      menuLabel: chinese ? "Gallery 浏览方式" : "Browse gallery",
+      years: page.galleryMode === "time" || page.location ? [...new Set((page.photos || []).map((photo) => photo.date.slice(0, 4)))].sort().reverse() : [],
+      yearLabel: chinese ? "年份" : "Year", allLabel: chinese ? "全部" : "All",
+    };
+  }
 
   return {
     menu,

@@ -3,6 +3,7 @@ const { Icon } = require("../../include/util/lucide");
 const Comment = require("./comment");
 const ArticleCover = require("./article_cover");
 const Toc = require("./toc");
+const { enhanceGalleryLinks } = require("../../include/util/gallery");
 
 // 文末「Send me an email」的收件人（主题只给一个人用，与首页 home.jsx 同一个地址）
 const AUTHOR_EMAIL = "gjx@linux.do";
@@ -31,7 +32,7 @@ function titleMeasure(title) {
 // 目录 #article-panel：<1280 由顶栏语境钮弹出；≥1280 常驻在左手 index 栏，随页面吸顶
 module.exports = class extends Component {
   render() {
-    const { config, helper, page } = this.props;
+    const { config, helper, page, site } = this.props;
     const { url_for } = helper;
 
     const cover = page.cover ? url_for(page.cover) : null;
@@ -128,7 +129,7 @@ module.exports = class extends Component {
             </aside>
           )}
 
-          <div id="article-content" class="content" dangerouslySetInnerHTML={{ __html: page.content }}></div>
+          <div id="article-content" class="content" dangerouslySetInnerHTML={{ __html: enhanceGalleryLinks(page.content, site?.data?.gallery, helper) }}></div>
 
           {isPost && (
             <footer class="article-end" lang="en">

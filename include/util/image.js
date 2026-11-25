@@ -87,7 +87,14 @@ class ImageMetadata {
         // An incomplete response is usable for this run, but retry its placeholder
         // next time. Retain other valid cache entries when the domain list changes.
         if (!validMetadata(value) || !value.dataURL) continue;
-        try { this.records.set(cacheKey(src), value); } catch { /* Ignore malformed legacy URLs. */ }
+        try {
+          if (value.placeholderVersion !== PLACEHOLDER_VERSION) {
+            value.dataURL = await smoothPlaceholder(value.dataURL);
+            value.placeholderVersion = PLACEHOLDER_VERSION;
+            this.version += 1;
+          }
+          this.records.set(cacheKey(src), value);
+        } catch { /* Ignore malformed legacy URLs. */ }
       }
     } catch (error) {
       if (error.code !== "ENOENT") console.warn("[ImageCache] Unable to read metadata cache:", error.message);
@@ -145,7 +152,7 @@ class ImageMetadata {
           getBitifulThumbhash(src, this.options.request_timeout),
         ]);
         if (!validMetadata(dimensions)) return null;
-        const result = { ...dimensions, dataURL: dataURL ?? "" };
+        const result = { ...dimensions, dataURL: dataURL ?? "", placeholderVersion: PLACEHOLDER_VERSION };
         this.records.set(key, result);
         this.version += 1;
         return result;
@@ -179,10 +186,31 @@ async function getBitifulDimension(imageUrl, timeout) {
   }
 }
 
-async function getBitifulThumbhash(imageUrl, timeout) {
+const PLACEHOLDER_VERSION = 2;
+
+async function smoothPlaceholder(dataURL) {
+  const buffer = Buffer.from(dataURL.replace(/^data:image\/\w+;base64,/, ""), "base64");
+  const sharp = require("sharp");
+  // Reconstruct smooth gradients instead of magnifying 32px WebP compression blocks.
+  const webpBuffer = await sharp(buffer)
+    .resize({ width: 128, height: 128, fit: "inside", kernel: "cubic" })
+    .blur(4)
+    .webp({ lossless: true, effort: 4 })
+    .toBuffer();
+  return `data:image/webp;base64,${webpBuffer.toString("base64")}`;
+}
+
+async function createThumbhashPlaceholder(thumbhashBytes) {
+  const { thumbHashToDataURL } = await import("thumbhash");
+  return smoothPlaceholder(thumbHashToDataURL(thumbhashBytes));
+}
+
+async function getBitifulThumbhash(imageUrl, timeout = 10000) {
   try {
     const url = new URL(imageUrl);
+    const version = url.searchParams.get("v");
     url.search = "?fmt=thumbhash";
+    if (version) url.searchParams.set("v", version);
     url.hash = "";
     const response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
     if (!response.ok) {
@@ -190,17 +218,10 @@ async function getBitifulThumbhash(imageUrl, timeout) {
     }
     const base64String = await response.text();
     const thumbhashBytes = new Uint8Array(Buffer.from(base64String.trim(), "base64"));
-    const { thumbHashToDataURL } = await import("thumbhash");
-    const pngDataUrl = thumbHashToDataURL(thumbhashBytes);
-
-    // recompress the thumbhash PNG placeholder to a smaller WebP data URL
-    const buffer = Buffer.from(pngDataUrl.replace(/^data:image\/\w+;base64,/, ""), "base64");
-    const sharp = require("sharp");
-    const webpBuffer = await sharp(buffer).webp({ quality: 80 }).toBuffer();
-    return `data:image/webp;base64,${webpBuffer.toString("base64")}`;
+    return await createThumbhashPlaceholder(thumbhashBytes);
   } catch (error) {
     console.warn(`[Bitiful] Thumbhash unavailable for ${imageUrl}; continuing without a placeholder:`, error instanceof Error ? error.message : String(error));
     return null;
   }
 }
-module.exports = { ImageMetadata, generateSrcset, withImageParams };
+module.exports = { ImageMetadata, generateSrcset, withImageParams, createThumbhashPlaceholder, getBitifulThumbhash, smoothPlaceholder, PLACEHOLDER_VERSION };
