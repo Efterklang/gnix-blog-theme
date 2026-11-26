@@ -1,3 +1,5 @@
+import { createImageQueue } from "./gallery-image-queue.js";
+
 function initGallery() {
   const root = document.querySelector("[data-gallery]");
   if (!root) return;
@@ -48,6 +50,10 @@ function initGallery() {
     image: element.querySelector("img"),
     ratio: Number(element.dataset.ratio),
   }));
+  const entryByImage = new Map(entries.map((entry) => [entry.image, entry]));
+  const viewer = root.querySelector("[data-gallery-viewer]");
+  const siteMenu = document.getElementById("navbar-menu");
+  let menuOpen = siteMenu?.matches(":popover-open") || false;
   let visible = entries;
   let year = "all";
   let lastWidth = 0;
@@ -63,30 +69,61 @@ function initGallery() {
       if (!resizeFrame) resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; layout(); });
     }
   }
-  for (const entry of entries) {
-    entry.image.addEventListener("load", () => finishImage(entry));
-    if (entry.image.complete && entry.image.naturalWidth > 1) finishImage(entry);
-  }
+  const imageQueue = createImageQueue({
+    isPaused: () => menuOpen || viewer?.open,
+    canStart: (entry) => {
+      if (entry.element.hidden || !entry.image.dataset.gallerySrc) return false;
+      const rect = entry.image.getBoundingClientRect();
+      return rect.bottom > 0 && rect.top < innerHeight;
+    },
+    load: async (entry) => {
+      const image = entry.image;
+      if (!image.dataset.gallerySrc) return;
+      const loaded = await new Promise((resolve) => {
+        function settle(ok) {
+          image.removeEventListener("load", onLoad);
+          image.removeEventListener("error", onError);
+          resolve(ok);
+        }
+        const onLoad = () => { if (image.naturalWidth > 1) settle(true); };
+        const onError = () => settle(false);
+        image.addEventListener("load", onLoad);
+        image.addEventListener("error", onError);
+        // IntersectionObserver and the queue own visibility; prevent native lazy
+        // loading from holding a queue slot if the user scrolls away mid-request.
+        image.loading = "eager";
+        image.src = image.dataset.gallerySrc;
+        delete image.dataset.gallerySrc;
+        imageObserver?.unobserve(image);
+      });
+      if (loaded) await finishImage(entry);
+    },
+  });
   function loadImage(image) {
-    if (!image.dataset.gallerySrc) return;
-    image.src = image.dataset.gallerySrc;
-    delete image.dataset.gallerySrc;
+    if (image.dataset.gallerySrc) imageQueue.loadNow(entryByImage.get(image));
   }
-  // Activate sources only after the final geometry is known, close to the viewport.
+  siteMenu?.addEventListener("beforetoggle", (event) => {
+    menuOpen = event.newState === "open";
+    if (!menuOpen) imageQueue.resume();
+  });
+  // Activate sources only after the final geometry is known, inside the viewport.
   // Inline ThumbHash backgrounds are already visible without any extra image requests.
   const imageObserver = typeof IntersectionObserver === "function" ? new IntersectionObserver((changes) => {
-    for (const change of changes) if (change.isIntersecting) {
-      loadImage(change.target);
-      imageObserver.unobserve(change.target);
+    for (const change of changes) {
+      const entry = entryByImage.get(change.target);
+      if (change.isIntersecting) imageQueue.enqueue(entry);
+      else imageQueue.remove(entry);
     }
-  }, { rootMargin: "200px 0px" }) : null;
+  }, { rootMargin: "0px" }) : null;
   function observeImages() {
+    imageQueue.clear();
     imageObserver?.disconnect();
     for (const entry of visible) if (entry.image.dataset.gallerySrc) {
       if (imageObserver) imageObserver.observe(entry.image);
-      else loadImage(entry.image);
+      else imageQueue.enqueue(entry);
     }
   }
+  if (!imageObserver) window.addEventListener("scroll", observeImages, { passive: true });
 
   function layout() {
     const width = grid.clientWidth;
@@ -155,7 +192,6 @@ function initGallery() {
     resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; layout(); });
   }).observe(grid);
 
-  const viewer = root.querySelector("[data-gallery-viewer]");
   if (!viewer || typeof viewer.showModal !== "function") return;
   const stage = viewer.querySelector("[data-viewer-stage]");
   const photoFrame = viewer.querySelector("[data-viewer-photo]");
@@ -244,6 +280,7 @@ function initGallery() {
     photoFrame.querySelector("img")?.remove();
     touch = null;
     trigger?.focus({ preventScroll: true });
+    imageQueue.resume();
   });
 }
 

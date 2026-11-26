@@ -8,8 +8,8 @@ function placeholderStyle(photo) {
 }
 function GalleryImage({ src, width, height, alt, first }) {
   return <>
-    <img class={first ? undefined : "gallery-lazy"} src={first ? src : EMPTY_IMAGE} data-gallery-src={first ? undefined : src} width={width} height={height} alt={alt} loading={first ? "eager" : "lazy"} decoding="async" fetchpriority={first ? "high" : "auto"} style={`aspect-ratio:${width}/${height}`} />
-    {!first ? <noscript><img src={src} width={width} height={height} alt={alt} loading="lazy" decoding="async" style={`aspect-ratio:${width}/${height}`} /></noscript> : null}
+    <img class="gallery-lazy" src={EMPTY_IMAGE} data-gallery-src={src} width={width} height={height} alt={alt} loading="lazy" decoding="async" fetchpriority={first ? "high" : "auto"} style={`aspect-ratio:${width}/${height}`} />
+    <noscript><img src={src} width={width} height={height} alt={alt} loading={first ? "eager" : "lazy"} decoding="async" style={`aspect-ratio:${width}/${height}`} /></noscript>
   </>;
 }
 

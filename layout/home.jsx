@@ -179,16 +179,6 @@ module.exports = class extends Component {
     }
     const years = [...yearCounts].map(([year, count]) => ({ year, count })).sort((a, b) => b.year - a.year);
     const archiveUrl = helper.localized_url_for(config.archive_generator?.path || "archives");
-    const brand = (
-      <span>
-        GnixAij
-        <br />
-        <span class="home-hero__logo-last-line">
-          Oag
-          <span class="home-hero__ipa" aria-hidden="true">/nɪkˈsaɪdʒ oʊɡ/</span>
-        </span>
-      </span>
-    );
     const yearUrl = (year) => `${archiveUrl}${archiveUrl.includes("?") ? "&" : "?"}year=${year}`;
 
     const email = "gjx@linux.do";
@@ -210,8 +200,8 @@ module.exports = class extends Component {
           <div class="home-hero__top">
             <div class="home-hero__brand" style={`--i:${order++}`}>
               <h1 class="home-hero__title">
-                <a class="home-hero__logo" href={archiveUrl}>
-                  {brand}
+                <a class="home-hero__logo" href={archiveUrl} aria-label="GnixAij Oag">
+                  /nɪkˈsaɪdʒ oʊɡ/
                 </a>
               </h1>
             </div>

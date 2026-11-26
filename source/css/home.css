@@ -70,17 +70,17 @@
 }
 
 .home-hero__title {
-  margin: -0.1em 0 0 -0.04em;
+  margin: 0;
   color: var(--title-text-color);
-  font-family: var(--article-font-family);
-  font-size: var(--home-display-size);
-  font-weight: 900;
-  letter-spacing: var(--type-editorial-tracking);
-  line-height: var(--type-editorial-leading);
-  text-transform: uppercase;
+  font-family: "Times New Roman", Times, serif;
+  font-size: clamp(1.5rem, 3vw, 2.75rem);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
 }
 
-/* 扉页完整名字链接到归档；菜单由统一顶栏打开。 */
+/* 音标链接到归档；菜单由统一顶栏打开。 */
 .home-hero__logo {
   display: inline-block;
   max-width: 100%;
@@ -106,40 +106,6 @@
     color: var(--sub-text-color);
     transition: none;
   }
-}
-
-.home-hero__logo-last-line {
-  position: relative;
-  display: inline-block;
-}
-
-.home-hero__ipa {
-  position: absolute;
-  left: calc(100% + 1rem);
-  bottom: 0.06em;
-  width: max-content;
-  opacity: 0;
-  pointer-events: none;
-  color: var(--sub-text-color);
-  font-family: "Times New Roman", Times, serif;
-  font-size: clamp(1rem, 1.4vw, 1.35rem);
-  font-style: italic;
-  font-weight: 400;
-  letter-spacing: 0.02em;
-  line-height: 1.2;
-  text-transform: none;
-  transition: opacity 125ms var(--ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .home-hero__logo:hover .home-hero__ipa {
-    opacity: 1;
-  }
-}
-
-.home-hero__logo:focus-visible .home-hero__ipa {
-  opacity: 1;
-  transition: none;
 }
 
 .home-hero__about {
@@ -491,8 +457,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-hero__logo,
-  .home-hero__ipa {
+  .home-hero__logo {
     transition: none;
   }
 }
