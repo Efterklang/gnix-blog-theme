@@ -1330,14 +1330,12 @@ html {
 }
 
 /* #region Cross-document view transition
-   首页的页名与其它页的站名共用一个名字：从首页跳走时巨字缩进左上角的站名，返回首页时反过来。
-   整页（root）不做交叉淡化——其余页面之间的跳转仍是瞬时切换，过渡只发生在这两处具名元素上 */
+   所有页面共用左上角站名；整页（root）不做交叉淡化。 */
 @view-transition {
   navigation: auto;
 }
 
-.navbar-brand,
-.home-hero__title {
+.navbar-brand {
   view-transition-name: site-brand;
 }
 
@@ -1429,7 +1427,7 @@ button.navbar-brand {
 
 /* 栏目页：点站名弹出的整屏一张纸（与页面同底色，不透出底下的内容）。
    顶上一行与顶栏同高同边距：左边 Exit 关闭菜单；下面是大字栏目名，从上往下靠左排成一列、不编号。
-   栏目名一律墨色，悬停变灰。打开时整页淡入，栏目名轻微上浮 */
+   栏目名一律墨色，悬停变灰。开关即时生效，避免整屏透明合成照片页 */
 .navbar-menu,
 .navbar-menu:popover-open {
   flex-direction: column;
@@ -1454,25 +1452,12 @@ button.navbar-brand {
   }
 }
 
-/* 退出时仍在 top layer：尺寸、排版与底色必须保持到淡出结束。 */
 .navbar-menu {
   display: none;
-  opacity: 0;
-  transition:
-    opacity 160ms var(--ease-out),
-    display 160ms allow-discrete,
-    overlay 160ms allow-discrete;
 }
 
 .navbar-menu:popover-open {
   display: flex;
-  opacity: 1;
-}
-
-@starting-style {
-  .navbar-menu:popover-open {
-    opacity: 0;
-  }
 }
 
 .navbar-menu__bar {
@@ -1523,7 +1508,7 @@ button.navbar-brand {
   gap: 0.15em;
   max-width: 100%;
   color: var(--title-text-color);
-  font-family: var(--article-font-family);
+  font-family: var(--font-sans-serif);
   font-size: clamp(2.75rem, 9vw, 6.5rem);
   font-weight: 800;
   letter-spacing: -0.04em;
@@ -1551,32 +1536,6 @@ button.navbar-brand {
 .navbar-menu__name {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .navbar-menu:popover-open .navbar-menu__item {
-    animation: navbar-menu-rise 160ms var(--ease-out) backwards;
-  }
-}
-
-@keyframes navbar-menu-rise {
-  from {
-    opacity: 0;
-    translate: 0 4px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .navbar-menu {
-    transition: none;
-  }
-}
-
-
-.navbar-menu--instant,
-.navbar-menu--instant:popover-open .navbar-menu__item {
-  transition: none;
-  animation: none;
 }
 
 /* #endregion Navbar */

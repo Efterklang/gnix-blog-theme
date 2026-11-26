@@ -278,19 +278,14 @@ function initNavbarMenu() {
   const menu = document.getElementById("navbar-menu");
   const trigger = document.querySelector('[data-navbar-menu-trigger][popovertarget="navbar-menu"]');
   if (!menu || !trigger) return;
-  const brandLabel = trigger.textContent;
-  const menuLabel = trigger.getAttribute("aria-label");
   const exit = menu.querySelector(".navbar-menu__exit");
   let openedWithKeyboard = false;
   trigger.addEventListener("click", (event) => {
     openedWithKeyboard = event.detail === 0;
-    menu.classList.toggle("navbar-menu--instant", openedWithKeyboard);
   });
   menu.addEventListener("beforetoggle", (event) => {
     const open = event.newState === "open";
     trigger.setAttribute("aria-expanded", String(open));
-    trigger.textContent = open ? "Exit" : brandLabel;
-    trigger.setAttribute("aria-label", open ? exit.getAttribute("aria-label") : menuLabel);
   });
   menu.addEventListener("toggle", (event) => {
     const open = event.newState === "open";

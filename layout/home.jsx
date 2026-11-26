@@ -179,7 +179,6 @@ module.exports = class extends Component {
     }
     const years = [...yearCounts].map(([year, count]) => ({ year, count })).sort((a, b) => b.year - a.year);
     const archiveUrl = helper.localized_url_for(config.archive_generator?.path || "archives");
-    const hasMenu = Object.keys(config.navbar?.menu || {}).length > 0;
     const brand = (
       <span>
         GnixAij
@@ -211,24 +210,9 @@ module.exports = class extends Component {
           <div class="home-hero__top">
             <div class="home-hero__brand" style={`--i:${order++}`}>
               <h1 class="home-hero__title">
-                {hasMenu ? (
-                  <button
-                    type="button"
-                    class="home-hero__logo"
-                    data-navbar-menu-trigger
-                    popovertarget="navbar-menu"
-                    aria-haspopup="dialog"
-                    aria-controls="navbar-menu"
-                    aria-expanded="false"
-                    aria-label={`GnixAij Oag · ${helper.__("navbar.menu")}`}
-                  >
-                    {brand}
-                  </button>
-                ) : (
-                  <a class="home-hero__logo" href={archiveUrl}>
-                    {brand}
-                  </a>
-                )}
+                <a class="home-hero__logo" href={archiveUrl}>
+                  {brand}
+                </a>
               </h1>
             </div>
 

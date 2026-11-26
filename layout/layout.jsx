@@ -12,9 +12,6 @@ module.exports = class extends Component {
     const { site, config, page, helper, body } = this.props;
 
     const language = helper.language_locale ? helper.language_locale(page) : page.lang || page.language || config.language || "en";
-    // 首页是一张落地扉页，不挂顶栏；页名在跨页过渡里落进其它页的站名（见 default.css @view-transition）
-    const isHome = page.home === true;
-
     return (
       <html
         lang={language ? language : ""}
@@ -28,7 +25,7 @@ module.exports = class extends Component {
           <a class="skip-link" href="#main-content">
             {String(language).toLowerCase().startsWith("zh") ? "跳到主要内容" : "Skip to content"}
           </a>
-          <Navbar site={site} config={config} helper={helper} page={page} menuOnly={isHome} />
+          <Navbar site={site} config={config} helper={helper} page={page} />
           <div class="main-content" id="main-content" tabindex="-1" dangerouslySetInnerHTML={{ __html: body }}></div>
           <Footer site={site} config={config} helper={helper} page={page} />
           <PreferencesPopup site={site} config={config} helper={helper} page={page} />

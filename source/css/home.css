@@ -21,7 +21,7 @@
   --home-content-gap: 1.5rem;
   --home-section-gap: 3rem;
   display: block;
-  min-height: 100svh;
+  min-height: calc(100svh - var(--navbar-height) - env(safe-area-inset-top));
 }
 
 @media (min-width: 768px) {
@@ -47,8 +47,8 @@
   grid-template-columns: repeat(var(--home-columns), minmax(0, 1fr));
   grid-template-rows: auto minmax(var(--home-section-gap), 1fr) auto minmax(var(--home-section-gap), 1fr) auto;
   column-gap: var(--home-gutter);
-  min-height: 100svh;
-  padding-block: calc(var(--page-margin) + env(safe-area-inset-top)) calc(var(--page-margin) + env(safe-area-inset-bottom));
+  min-height: calc(100svh - var(--navbar-height) - env(safe-area-inset-top));
+  padding-block: var(--page-margin) calc(var(--page-margin) + env(safe-area-inset-bottom));
 }
 
 /* ==========================================================================
@@ -80,7 +80,7 @@
   text-transform: uppercase;
 }
 
-/* 首页巨字是与顶栏站名相同的菜单入口，保留扉页的完整名字与两行排版。 */
+/* 扉页完整名字链接到归档；菜单由统一顶栏打开。 */
 .home-hero__logo {
   display: inline-block;
   max-width: 100%;

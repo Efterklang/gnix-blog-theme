@@ -2,7 +2,7 @@ const { Component, Fragment, cacheComponent } = require("../../include/util/comm
 const { Icon } = require("../../include/util/lucide");
 
 // 一条顶栏，所有尺寸同一份标记：站名在左、右侧一排图标钮（偏好 · 搜索 · 菜单）。顶栏吸顶常驻，不让位。
-// 栏目清单由站名钮打开；首页只渲染这份菜单，由巨字站名触发。
+// 栏目清单由站名钮打开；首页、归档与 Gallery 共用这份顶栏。
 // 文章页的站名后多一节「语境」：站名 / 阅读进度与当前位置（首屏是 Contents，正文显示当前小节名称，
 // 由 article.js 更新），点它弹出文章目录 #article-panel（见 common/article.jsx）；
 // ≥1280 目录常驻在页面左栏，点它收起 / 展开目录
@@ -16,70 +16,68 @@ function renderBrand(brand) {
 
 class Navbar extends Component {
   render() {
-    const { menu, menuOnly, brand, brandUrl, preferencesTitle, searchTitle, menuTitle, closeTitle, isSearchEnabled, context } = this.props;
+    const { menu, brand, brandUrl, preferencesTitle, searchTitle, menuTitle, closeTitle, isSearchEnabled, context } = this.props;
     const names = Object.keys(menu);
 
     return (
       <Fragment>
-        {menuOnly ? null : (
-          <nav class="navbar">
-            <div class="navbar-material" aria-hidden="true"></div>
-            <div class="navbar-lead">
-              {/* 站名就是菜单钮：点开整屏的栏目页（#navbar-menu）；没有栏目时退回到首页链接 */}
-              {names.length ? (
+        <nav class="navbar">
+          <div class="navbar-material" aria-hidden="true"></div>
+          <div class="navbar-lead">
+            {/* 站名就是菜单钮：点开整屏的栏目页（#navbar-menu）；没有栏目时退回到首页链接 */}
+            {names.length ? (
+              <button
+                type="button"
+                class="navbar-brand"
+                data-navbar-menu-trigger
+                popovertarget="navbar-menu"
+                aria-haspopup="dialog"
+                aria-controls="navbar-menu"
+                aria-expanded="false"
+                aria-label={`${brand} · ${menuTitle}`}
+              >
+                {renderBrand(brand)}
+              </button>
+            ) : (
+              <a class="navbar-brand" href={brandUrl} aria-label={brand}>
+                {renderBrand(brand)}
+              </a>
+            )}
+            {context ? (
+              <Fragment>
+                <span class="navbar-lead__sep" aria-hidden="true">
+                  /
+                </span>
                 <button
                   type="button"
-                  class="navbar-brand"
-                  data-navbar-menu-trigger
-                  popovertarget="navbar-menu"
+                  class={`navbar-context${context.kind === "gallery" ? " navbar-context--gallery" : ""}`}
+                  popovertarget={context.kind === "gallery" ? "gallery-navigation" : "article-panel"}
                   aria-haspopup="dialog"
-                  aria-controls="navbar-menu"
+                  aria-controls={context.kind === "gallery" ? "gallery-navigation" : "article-panel"}
                   aria-expanded="false"
-                  aria-label={`${brand} · ${menuTitle}`}
+                  title={context.kind === "gallery" ? context.menuLabel : `${context.label} (Ctrl+T)`}
+                  data-gallery-context={context.kind === "gallery" ? "" : undefined}
                 >
-                  {renderBrand(brand)}
-                </button>
-              ) : (
-                <a class="navbar-brand" href={brandUrl} aria-label={brand}>
-                  {renderBrand(brand)}
-                </a>
-              )}
-              {context ? (
-                <Fragment>
-                  <span class="navbar-lead__sep" aria-hidden="true">
-                    /
+                  {context.kind === "gallery" ? null : <span class="navbar-context__progress">0%</span>}
+                  <span class="navbar-context__label" data-default={context.label} data-gallery-context-label={context.kind === "gallery" ? "" : undefined}>
+                    {context.label}
                   </span>
-                  <button
-                    type="button"
-                    class={`navbar-context${context.kind === "gallery" ? " navbar-context--gallery" : ""}`}
-                    popovertarget={context.kind === "gallery" ? "gallery-navigation" : "article-panel"}
-                    aria-haspopup="dialog"
-                    aria-controls={context.kind === "gallery" ? "gallery-navigation" : "article-panel"}
-                    aria-expanded="false"
-                    title={context.kind === "gallery" ? context.menuLabel : `${context.label} (Ctrl+T)`}
-                    data-gallery-context={context.kind === "gallery" ? "" : undefined}
-                  >
-                    {context.kind === "gallery" ? null : <span class="navbar-context__progress">0%</span>}
-                    <span class="navbar-context__label" data-default={context.label} data-gallery-context-label={context.kind === "gallery" ? "" : undefined}>
-                      {context.label}
-                    </span>
-                    {context.kind === "gallery" ? <span class="gallery-context-year" data-gallery-year-value hidden></span> : null}
-                  </button>
-                </Fragment>
-              ) : null}
-            </div>
-            <div class="navbar-actions">
-              <button type="button" id="preferences-link" class="navbar-item" title={preferencesTitle} aria-label={preferencesTitle} popovertarget="preference-popup">
-                <Icon name="type" size={18} />
-              </button>
-              {isSearchEnabled ? (
-                <button type="button" class="navbar-item search" popovertarget="command-palette" title={searchTitle} aria-label={searchTitle}>
-                  <Icon name="search" size={18} />
+                  {context.kind === "gallery" ? <span class="gallery-context-year" data-gallery-year-value hidden></span> : null}
                 </button>
-              ) : null}
-            </div>
-          </nav>
-        )}
+              </Fragment>
+            ) : null}
+          </div>
+          <div class="navbar-actions">
+            <button type="button" id="preferences-link" class="navbar-item" title={preferencesTitle} aria-label={preferencesTitle} popovertarget="preference-popup">
+              <Icon name="type" size={18} />
+            </button>
+            {isSearchEnabled ? (
+              <button type="button" class="navbar-item search" popovertarget="command-palette" title={searchTitle} aria-label={searchTitle}>
+                <Icon name="search" size={18} />
+              </button>
+            ) : null}
+          </div>
+        </nav>
         {context?.kind === "gallery" ? (
           <div id="gallery-navigation" class="gallery-navigation popup-card" popover="auto" role="dialog" aria-label={context.menuLabel}>
             <nav class="gallery-navigation__views" aria-label={context.menuLabel}>
@@ -162,7 +160,6 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
 
   return {
     menu,
-    menuOnly: !!props.menuOnly,
     context,
     // 站名字标：首页标题
     brand: config.home?.title || "",
