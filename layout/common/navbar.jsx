@@ -1,13 +1,13 @@
 const { Component, Fragment, cacheComponent } = require("../../include/util/common");
 const { Icon } = require("../../include/util/lucide");
 
-// 一条顶栏，所有尺寸同一份标记：站名在左、右侧一排图标钮（偏好 · 搜索 · 菜单）。顶栏吸顶常驻，不让位。
-// 栏目清单由站名钮打开；首页、归档与 Gallery 共用这份顶栏。
+// 一条顶栏，所有尺寸同一份标记：左侧站名缩写，右侧偏好与搜索。顶栏吸顶常驻。
+// 首页、归档与 Gallery 共用这份顶栏；站名入口与 Exit 保持同一位置、同一点击范围。
 // 文章页的站名后多一节「语境」：站名 / 阅读进度与当前位置（首屏是 Contents，正文显示当前小节名称，
 // 由 article.js 更新），点它弹出文章目录 #article-panel（见 common/article.jsx）；
 // ≥1280 目录常驻在页面左栏，点它收起 / 展开目录
 // 站名缩写：每个词按大写字母切段，只留各段首字母，词与词之间一个点——「GnixAij Oag」→「GA.O」。
-// 缩写固定显示，打开栏目后同一位置改为 Exit。
+// 站名缩写打开栏目菜单；没有栏目菜单时作为首页链接。
 function renderBrand(brand) {
   return String(brand).trim().split(/\s+/).filter(Boolean)
     .map((word) => word.match(/[A-Z\u00c0-\u024f]?[^A-Z]*/g).filter(Boolean).map((part) => part[0]).join(""))
@@ -24,17 +24,17 @@ class Navbar extends Component {
         <nav class="navbar">
           <div class="navbar-material" aria-hidden="true"></div>
           <div class="navbar-lead">
-            {/* 站名就是菜单钮：点开整屏的栏目页（#navbar-menu）；没有栏目时退回到首页链接 */}
+            {/* 站名缩写打开栏目页；没有栏目时退回到首页链接。 */}
             {names.length ? (
               <button
                 type="button"
-                class="navbar-brand"
+                class="navbar-brand navbar-menu-toggle"
                 data-navbar-menu-trigger
                 popovertarget="navbar-menu"
                 aria-haspopup="dialog"
                 aria-controls="navbar-menu"
                 aria-expanded="false"
-                aria-label={`${brand} · ${menuTitle}`}
+                aria-label={`${renderBrand(brand)} · ${menuTitle}`}
               >
                 {renderBrand(brand)}
               </button>
@@ -89,9 +89,9 @@ class Navbar extends Component {
         {/* 栏目页：整屏的一张纸。Exit 与顶栏站名在同一位置；下面是大字栏目名，不编号，
             一律墨色、悬停变灰；外链带一枚斜箭头 */}
         {names.length ? (
-          <div class="navbar-menu" id="navbar-menu" popover="auto" role="dialog" aria-label={menuTitle}>
+          <div class="navbar-menu" id="navbar-menu" popover="auto" role="dialog" tabindex="-1" aria-label={menuTitle}>
             <div class="navbar-menu__bar">
-              <button type="button" class="navbar-menu__exit" popovertarget="navbar-menu" popovertargetaction="hide" title={closeTitle} aria-label={closeTitle}>
+              <button type="button" class="navbar-menu__exit navbar-menu-toggle" popovertarget="navbar-menu" popovertargetaction="hide" aria-label={closeTitle}>
                 Exit
               </button>
             </div>
@@ -166,8 +166,8 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
     brandUrl: helper.localized_url_for("/", langKey),
     preferencesTitle: __("preferences.title"),
     searchTitle: __("palette.title"),
-    menuTitle: __("navbar.menu"),
-    closeTitle: __("article.close"),
+    menuTitle: "Menu",
+    closeTitle: "Exit",
     isSearchEnabled: !!config.search,
   };
 });

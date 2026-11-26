@@ -1194,9 +1194,10 @@ html {
 
 /* #region Navbar */
 
-/* logo 与栏目菜单用文字颜色提示焦点，鼠标和 Tab 都不画外框。 */
-:is([data-navbar-menu-trigger], .navbar-menu a, .navbar-menu button):focus {
-  outline: none;
+/* 键盘焦点有明确描边；鼠标操作保持简洁。 */
+:is([data-navbar-menu-trigger], .navbar-menu a, .navbar-menu button):focus-visible {
+  outline: 2px solid var(--title-text-color);
+  outline-offset: 3px;
 }
 
 /* 顶栏：文字浮在纸色渐变之上，向下淡出到滚动内容；不叠加背景模糊。 */
@@ -1414,15 +1415,51 @@ html {
   }
 }
 
-/* 站名作为按钮时去掉 UA 的按钮样式，字形与链接时一致 */
-button.navbar-brand {
-  min-width: 44px;
-  min-height: 44px;
-  text-align: start;
+/* 开关共用固定热区，站名缩写和 Exit 的文字宽度不会改变点击范围。 */
+.navbar-menu-toggle {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
-  background: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--title-text-color);
+  font-family: var(--font-label);
+  font-size: var(--label-size);
+  font-weight: var(--label-weight);
+  letter-spacing: var(--label-tracking);
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease;
+
+  &:hover {
+    color: var(--sub-text-color);
+    background-color: var(--hover-fill);
+  }
+
+  &:active {
+    color: var(--title-text-color);
+    background-color: color-mix(in oklab, var(--title-text-color) 10%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--title-text-color);
+    outline-offset: -2px;
+  }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navbar-menu-toggle {
+    transition: none;
+  }
 }
 
 /* 栏目页：点站名弹出的整屏一张纸（与页面同底色，不透出底下的内容）。
@@ -1465,31 +1502,6 @@ button.navbar-brand {
   display: flex;
   align-items: center;
   min-height: var(--navbar-height);
-}
-
-.navbar-menu__exit {
-  min-width: 44px;
-  min-height: 44px;
-  text-align: start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  color: var(--title-text-color);
-  font-family: var(--font-label);
-  font-size: var(--label-size);
-  font-weight: var(--label-weight);
-  letter-spacing: var(--label-tracking);
-  text-decoration: none;
-  white-space: nowrap;
-
-  &:hover,
-  &:focus-visible {
-    color: var(--sub-text-color);
-  }
-  &:active {
-    opacity: 0.65;
-  }
 }
 
 .navbar-menu__links {

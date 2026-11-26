@@ -182,9 +182,11 @@ module.exports = class extends Component {
     const yearUrl = (year) => `${archiveUrl}${archiveUrl.includes("?") ? "&" : "?"}year=${year}`;
 
     const email = "gjx@linux.do";
+    const title = config.home?.title || "GnixAij Oag";
 
     const links = [
-      ["Email ↗", `mailto:${email}`],
+      ["Writings", config.archive_generator?.path || "archives"],
+      ["Email", `mailto:${email}`],
       ["Wiki ↗", "https://wiki.vluv.space"],
       ["Gallery", "gallery/"],
       ["Travellings ↗", "https://www.travellings.cn/go"],
@@ -196,14 +198,11 @@ module.exports = class extends Component {
     return (
       <main class="home-page">
         <section class="home-hero">
-          {/* 身份与简介各成一栏，联系入口与其它链接一起排列。 */}
+          {/* 身份与简介各成一栏。 */}
           <div class="home-hero__top">
             <div class="home-hero__brand" style={`--i:${order++}`}>
-              <h1 class="home-hero__title">
-                <a class="home-hero__logo" href={archiveUrl} aria-label="GnixAij Oag">
-                  /nɪkˈsaɪdʒ oʊɡ/
-                </a>
-              </h1>
+              <h1 class="home-hero__title">{title}</h1>
+              <p class="home-hero__pronunciation">/nɪkˈsaɪdʒ oʊɡ/</p>
             </div>
 
             <div class="home-hero__about" style={`--i:${order++}`}>
@@ -214,16 +213,15 @@ module.exports = class extends Component {
             </div>
           </div>
 
-          {/* 2. 中腰带区域：横向滚动导航（通栏分割线之间） */}
+          {/* 阅读、联系与其它链接排列成一行；窄屏横向滚动。 */}
           <nav class="home-hero__mid" style={`--i:${order++}`} aria-label="Destinations">
             <div class="home-hero__mid-header">
               <span class="home-hero__mid-label">Elsewhere</span>
-              <span class="home-hero__mid-count">[{String(links.length).padStart(2, "0")}]</span>
             </div>
             <ul class="home-hero__links" id="home-links">
               {links.map(([label, href]) => (
                 <li key={label} class="home-hero__link-item">
-                  <a class={`home-hero__link${href.startsWith("mailto:") ? " home-hero__link--email" : ""}`} title={href.startsWith("mailto:") ? email : null} {...linkAttrs(href, helper, langKey)}>
+                  <a class="home-hero__link" title={href.startsWith("mailto:") ? email : null} {...linkAttrs(href, helper, langKey)}>
                     <span class="home-hero__link-text">{label}</span>
                   </a>
                 </li>
@@ -247,7 +245,7 @@ module.exports = class extends Component {
               {years.length ? (
                 <div class="home-archive__scale">
                   <span class="home-archive__needle" aria-hidden="true"></span>
-                  <div class="home-archive__viewport" tabindex="0" role="group" aria-label="Scroll to choose a year. Use the arrow keys, then open the year above.">
+                  <section class="home-archive__viewport" tabindex="0" aria-label="Scroll to choose a year. Use the arrow keys, then open the year above.">
                     <ul class="home-archive__years">
                       {years.map(({ year, count }, index) => (
                         <li key={year}>
@@ -266,12 +264,9 @@ module.exports = class extends Component {
                         </li>
                       ))}
                       {/* 一屏减一格的尾段，保证最早一年也能停在指针下，不伪造更多年份。 */}
-                      <li class="home-archive__origin" aria-hidden="true">
-                        <span class="home-archive__origin-mark">✳</span>
-                        <span>Every archive<br />begins somewhere.</span>
-                      </li>
+                      <li class="home-archive__origin" aria-hidden="true"></li>
                     </ul>
-                  </div>
+                  </section>
                 </div>
               ) : null}
             </nav>

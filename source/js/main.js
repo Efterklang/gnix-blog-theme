@@ -272,13 +272,15 @@ function handleKeyDown(e) {
 // #region boot
 // main.js 以 <script type="module"> 加载，具备 defer 语义：执行到这里时 DOM 必已解析完毕，
 // 无需 DOMContentLoaded 门控；prerender 页面经 runWhenActivated 推迟到激活后初始化
-// 栏目页（点站名弹出的整屏 #navbar-menu）：popovertarget 不维护 aria-expanded，这里跟随开合同步；
-// 键盘打开时焦点落在当前栏目；鼠标打开时焦点落在同位置的 Exit。
+// 栏目页（点站名缩写弹出的整屏 #navbar-menu）：popovertarget 不维护 aria-expanded，这里跟随开合同步；
+// 键盘打开时焦点落在当前栏目；鼠标打开时焦点落在同位置的关闭按钮。
+// 全屏覆盖期间背景不可交互，Tab 在菜单内循环，关闭后恢复入口焦点。
 function initNavbarMenu() {
   const menu = document.getElementById("navbar-menu");
   const trigger = document.querySelector('[data-navbar-menu-trigger][popovertarget="navbar-menu"]');
   if (!menu || !trigger) return;
   const exit = menu.querySelector(".navbar-menu__exit");
+  const inertBackground = new Set();
   let openedWithKeyboard = false;
   trigger.addEventListener("click", (event) => {
     openedWithKeyboard = event.detail === 0;
@@ -286,11 +288,40 @@ function initNavbarMenu() {
   menu.addEventListener("beforetoggle", (event) => {
     const open = event.newState === "open";
     trigger.setAttribute("aria-expanded", String(open));
+    if (open) {
+      menu.setAttribute("aria-modal", "true");
+      for (const element of document.body.children) {
+        if (element.contains(menu) || element.inert || element.matches("script, style, link")) continue;
+        inertBackground.add(element);
+        element.inert = true;
+      }
+    } else {
+      for (const element of inertBackground) element.inert = false;
+      inertBackground.clear();
+      menu.removeAttribute("aria-modal");
+      if (menu.contains(document.activeElement)) trigger.focus({ preventScroll: true });
+    }
   });
   menu.addEventListener("toggle", (event) => {
     const open = event.newState === "open";
     if (open && openedWithKeyboard) (menu.querySelector(".navbar-menu__item.is-active") || menu.querySelector(".navbar-menu__item"))?.focus({ preventScroll: true });
     else if (open) exit?.focus({ preventScroll: true });
+  });
+  menu.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const items = [...menu.querySelectorAll("button:not([disabled]), a[href]")].filter((element) => element.tabIndex >= 0 && element.getClientRects().length);
+    const first = items[0];
+    const last = items.at(-1);
+    if (!first) {
+      event.preventDefault();
+      menu.focus({ preventScroll: true });
+    } else if (event.shiftKey && (document.activeElement === first || document.activeElement === menu)) {
+      event.preventDefault();
+      last.focus({ preventScroll: true });
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus({ preventScroll: true });
+    }
   });
 }
 
