@@ -184,14 +184,23 @@ module.exports = class extends Component {
     const email = "gjx@linux.do";
     const title = config.home?.title || "GnixAij Oag";
 
-    const links = [
-      ["Writings", config.archive_generator?.path || "archives"],
-      ["Email", `mailto:${email}`],
-      ["Wiki ↗", "https://wiki.vluv.space"],
-      ["Gallery", "gallery/"],
-      ["Travellings ↗", "https://www.travellings.cn/go"],
-      ["Changelog", "change"],
-      ["Colophon", "colophon"],
+    const linkGroups = [
+      {
+        label: "Site pages",
+        links: [
+          ["Gallery", "gallery/", "internal"],
+          ["Changelog", "change", "internal"],
+          ["Colophon", "colophon", "internal"],
+        ],
+      },
+      {
+        label: "Contact and external sites",
+        links: [
+          ["Email", `mailto:${email}`, "email"],
+          ["Wiki", "https://wiki.vluv.space", "external"],
+          ["Travellings", "https://www.travellings.cn/go", "external"],
+        ],
+      },
     ];
 
     let order = 0;
@@ -210,24 +219,29 @@ module.exports = class extends Component {
                 <p class="home-hero__intro">I was born in Qingdao, Shandong, in 2004.</p>
                 <p class="home-hero__intro home-hero__intro--muted">This space archives my essays and technical notes.</p>
               </div>
+              <a class="home-hero__collections" href={archiveUrl}>View Collections</a>
             </div>
           </div>
 
-          {/* 阅读、联系与其它链接排列成一行；窄屏横向滚动。 */}
-          <nav class="home-hero__mid" style={`--i:${order++}`} aria-label="Destinations">
-            <div class="home-hero__mid-header">
-              <span class="home-hero__mid-label">Elsewhere</span>
-            </div>
-            <ul class="home-hero__links" id="home-links">
-              {links.map(([label, href]) => (
-                <li key={label} class="home-hero__link-item">
-                  <a class="home-hero__link" title={href.startsWith("mailto:") ? email : null} {...linkAttrs(href, helper, langKey)}>
-                    <span class="home-hero__link-text">{label}</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
+          {/* 桌面左右两组；手机依次显示两组通栏列表。 */}
+          <div class="home-hero__mid" id="home-links" style={`--i:${order++}`}>
+            {linkGroups.map((group) => (
+              <nav key={group.label} class="home-hero__link-group" aria-label={group.label}>
+                <ul class="home-hero__links">
+                  {group.links.map(([label, href, kind]) => (
+                    <li key={label} class="home-hero__link-item">
+                      <a class="home-hero__link" title={kind === "email" ? email : null} {...linkAttrs(href, helper, langKey)}>
+                        <span class="home-hero__link-text">{label}</span>
+                        <span class={`home-hero__link-mark home-hero__link-mark--${kind}`} aria-hidden="true">
+                          {kind === "email" ? "@" : kind === "external" ? "↗" : "→"}
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            ))}
+          </div>
           <div class="home-hero__bottom">
             <nav class="home-hero__caption home-archive" style={`--i:${order++}`} aria-label="Archive">
               <div class="home-archive__heading">

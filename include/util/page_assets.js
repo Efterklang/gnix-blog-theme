@@ -37,8 +37,9 @@ function getPageAssets(page, helper) {
   if (page.gallery) {
     styles.push("/css/gallery.css");
     modules.push("/js/gallery.js");
-    dependencies.push("/js/gallery-image-queue.js");
+    dependencies.push("/js/gallery-image-queue.js", "/js/gallery-filters.js");
   }
+  if (archive || page.gallery) styles.push("/css/navigation-picker.css");
   if (page.graph) {
     styles.push("/css/graph.css");
     modules.push("/js/graph.js");

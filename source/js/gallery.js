@@ -1,4 +1,5 @@
 import { createImageQueue } from "./gallery-image-queue.js";
+import { parseGalleryFilters, matchesGalleryFilters, galleryFilterUrl, sameGalleryFilters } from "./gallery-filters.js";
 
 function initGallery() {
   const root = document.querySelector("[data-gallery]");
@@ -7,41 +8,123 @@ function initGallery() {
   const navigation = document.getElementById("gallery-navigation");
   const navigationTrigger = document.querySelector("[data-gallery-context]");
   const contextLabel = document.querySelector("[data-gallery-context-label]");
-  const yearValue = document.querySelector("[data-gallery-year-value]");
-  function positionNavigation() {
-    if (!navigation || !navigationTrigger) return;
-    const rect = navigationTrigger.getBoundingClientRect();
-    const left = Math.max(16, Math.min(rect.left, innerWidth - Math.min(272, innerWidth - 32) - 16));
-    navigation.style.setProperty("--popup-inset", `${rect.bottom + 6}px auto auto ${left}px`);
+  const filterValue = document.querySelector("[data-gallery-filter-value]");
+  const viewControls = [...(navigation?.querySelectorAll("[data-gallery-view]") || [])];
+  const topicControls = [...(navigation?.querySelectorAll("[data-gallery-topic-filter]") || [])];
+  const placeControls = [...(navigation?.querySelectorAll("[data-gallery-place-filter]") || [])];
+  const groups = [...(navigation?.querySelectorAll("[data-gallery-filter-group]") || [])];
+  const filterTabs = [...(navigation?.querySelectorAll("[data-gallery-filter-tab]") || [])];
+  let activeFilter = "topics";
+  function setFilterTab(key) {
+    activeFilter = key;
+    navigation.dataset.activeFilter = key;
+    for (const button of filterTabs) {
+      button.setAttribute("aria-selected", String(button.dataset.galleryFilterTab === key));
+      button.tabIndex = button.dataset.galleryFilterTab === key ? 0 : -1;
+    }
+    const mobile = matchMedia("(max-width: 768px)").matches;
+    for (const panel of groups) {
+      const name = panel.dataset.galleryFilterGroup;
+      panel.setAttribute("role", mobile ? "tabpanel" : "region");
+      panel.setAttribute("aria-labelledby", `gallery-filter-${mobile ? "tab" : "title"}-${name}`);
+      panel.inert = mobile && name !== key;
+    }
+  }
+  const topicSearch = navigation?.querySelector("[data-gallery-topic-search]");
+  const apply = navigation?.querySelector("[data-gallery-apply]");
+  const views = new Map(viewControls.map((button) => [button.dataset.galleryView, new URL(button.dataset.galleryUrl, location.href).href]));
+  const defaultView = root.dataset.galleryMode === "locations" ? "locations" : root.dataset.galleryMode === "topics" ? "topics" : "time";
+  const readFilters = () => parseGalleryFilters(location.search, { view: defaultView, topic: root.dataset.galleryTopic, place: root.dataset.galleryPlace }, filters.map((button) => button.dataset.galleryYear));
+  let pending = readFilters();
+  function updatePicker() {
+    for (const button of viewControls) button.setAttribute("aria-pressed", String(button.dataset.galleryView === pending.view));
+    for (const button of filters) { button.disabled = false; button.setAttribute("aria-pressed", String(button.dataset.galleryYear === pending.year)); }
+    for (const [controls, selected, key, attribute] of [[topicControls, pending.topics, "topics", "galleryTopicFilter"], [placeControls, pending.places, "places", "galleryPlaceFilter"]]) {
+      for (const button of controls) button.setAttribute("aria-pressed", String(button.dataset[attribute] === "all" ? !selected.size : selected.has(button.dataset[attribute])));
+      const label = selected.size ? [...selected].map((id) => controls.find((button) => button.dataset[attribute] === id)?.textContent || id).join(", ") : "All";
+      for (const field of navigation.querySelectorAll(`[data-gallery-selection="${key}"]`)) {
+        field.textContent = label;
+        field.hidden = !selected.size;
+      }
+    }
+    if (apply) apply.href = galleryFilterUrl(views.get(pending.view), pending);
   }
   navigation?.addEventListener("beforetoggle", (event) => {
-    if (event.newState === "open") {
-      positionNavigation();
-      navigation.classList.toggle("gallery-navigation--instant", navigationTrigger.matches(":focus-visible"));
-    }
+    if (event.newState !== "open") return;
+    pending = readFilters();
+    if (topicSearch) { topicSearch.value = ""; for (const button of topicControls) button.hidden = false; }
+    setFilterTab(activeFilter);
+    updatePicker();
+    navigation.classList.toggle("navigation-picker--instant", navigationTrigger.matches(":focus-visible"));
   });
-  navigation?.addEventListener("toggle", (event) => {
-    const open = event.newState === "open";
-    navigationTrigger.setAttribute("aria-expanded", String(open));
-    if (open && navigationTrigger.matches(":focus-visible")) navigation.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
-  });
-  navigation?.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
+  navigation?.addEventListener("click", (event) => {
+    if (event.target.closest("[data-gallery-apply]") && !event.metaKey && !event.ctrlKey && !event.shiftKey && sameGalleryFilters(pending, readFilters())) {
       event.preventDefault();
       navigation.hidePopover();
       navigationTrigger.focus({ preventScroll: true });
       return;
     }
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.hasAttribute("data-gallery-filter-tab")) {
+      setFilterTab(button.dataset.galleryFilterTab);
+      return;
+    }
+    if (button.hasAttribute("data-gallery-view")) pending.view = button.dataset.galleryView;
+    else if (button.hasAttribute("data-gallery-year")) pending.year = button.dataset.galleryYear;
+    else if (button.hasAttribute("data-gallery-topic-filter") || button.hasAttribute("data-gallery-place-filter")) {
+      const key = button.hasAttribute("data-gallery-topic-filter") ? "topics" : "places";
+      const value = button.dataset.galleryTopicFilter || button.dataset.galleryPlaceFilter;
+      pending[key] = new Set(value === "all" ? [] : [value]);
+    } else if (button.hasAttribute("data-gallery-reset")) {
+      pending = { ...pending, year: "all", topics: new Set(), places: new Set() };
+      if (topicSearch) { topicSearch.value = ""; topicSearch.dispatchEvent(new Event("input")); }
+      for (const group of groups) group.querySelector("nav").scrollTop = 0;
+    } else return;
+    updatePicker();
+  });
+  topicSearch?.addEventListener("input", () => {
+    const query = topicSearch.value.trim().toLocaleLowerCase();
+    for (const button of topicControls) button.hidden = button.dataset.galleryTopicFilter !== "all" && !button.textContent.toLocaleLowerCase().includes(query);
+  });
+  setFilterTab(activeFilter);
+  window.addEventListener("resize", () => setFilterTab(activeFilter), { passive: true });
+  navigation?.addEventListener("toggle", (event) => {
+    const open = event.newState === "open";
+    navigationTrigger.setAttribute("aria-expanded", String(open));
+    if (open && navigationTrigger.matches(":focus-visible")) navigation.querySelector('[data-gallery-view][aria-pressed="true"]')?.focus({ preventScroll: true });
+  });
+  navigation?.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (event.target === topicSearch && topicSearch.value) {
+        topicSearch.value = "";
+        topicSearch.dispatchEvent(new Event("input"));
+        return;
+      }
+      navigation.hidePopover();
+      navigationTrigger.focus({ preventScroll: true });
+      return;
+    }
+    if (/^(INPUT|TEXTAREA)$/.test(event.target.tagName)) return;
+    const tab = event.target.closest("[data-gallery-filter-tab]");
+    if (tab) {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const index = event.key === "Home" ? 0 : event.key === "End" ? filterTabs.length - 1 : (filterTabs.indexOf(tab) + (event.key === "ArrowRight" ? 1 : -1) + filterTabs.length) % filterTabs.length;
+      setFilterTab(filterTabs[index].dataset.galleryFilterTab);
+      filterTabs[index].focus({ preventScroll: true });
+      return;
+    }
     if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     const horizontal = ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key);
     const group = horizontal ? event.target.closest("nav") || navigation : navigation;
-    const controls = [...group.querySelectorAll("a, button:not(:disabled)")];
+    const controls = [...group.querySelectorAll("a, button:not(:disabled)")].filter((control) => !control.hidden && control.getClientRects().length);
     const current = controls.indexOf(document.activeElement);
     const index = event.key === "Home" ? 0 : event.key === "End" ? controls.length - 1 : (current + (["ArrowDown", "ArrowRight"].includes(event.key) ? 1 : -1) + controls.length) % controls.length;
     event.preventDefault();
     controls[index]?.focus({ preventScroll: true });
   });
-  window.addEventListener("resize", () => { if (navigation?.matches(":popover-open")) positionNavigation(); }, { passive: true });
   const empty = root.querySelector("[data-gallery-empty]");
   const overview = root.dataset.galleryMode === "topics" || root.dataset.galleryMode === "locations";
   const grid = root.querySelector(overview ? "[data-gallery-topics]" : "[data-gallery-grid]");
@@ -49,13 +132,13 @@ function initGallery() {
     element,
     image: element.querySelector("img"),
     ratio: Number(element.dataset.ratio),
+    filterGroups: overview ? JSON.parse(element.dataset.filterGroups || "[]") : [[element.dataset.year, element.dataset.topic, element.dataset.place]],
   }));
   const entryByImage = new Map(entries.map((entry) => [entry.image, entry]));
   const viewer = root.querySelector("[data-gallery-viewer]");
   const siteMenu = document.getElementById("navbar-menu");
-  let menuOpen = siteMenu?.matches(":popover-open") || false;
+  let menuOpen = siteMenu?.matches(":popover-open") || navigation?.matches(":popover-open") || false;
   let visible = entries;
-  let year = "all";
   let lastWidth = 0;
   let resizeFrame = 0;
   async function finishImage(entry) {
@@ -102,8 +185,9 @@ function initGallery() {
   function loadImage(image) {
     if (image.dataset.gallerySrc) imageQueue.loadNow(entryByImage.get(image));
   }
-  siteMenu?.addEventListener("beforetoggle", (event) => {
-    menuOpen = event.newState === "open";
+  for (const menu of [siteMenu, navigation]) menu?.addEventListener("beforetoggle", (event) => {
+    const other = menu === siteMenu ? navigation : siteMenu;
+    menuOpen = event.newState === "open" || other?.matches(":popover-open") || false;
     if (!menuOpen) imageQueue.resume();
   });
   // Activate sources only after the final geometry is known, inside the viewport.
@@ -149,42 +233,29 @@ function initGallery() {
     observeImages();
   }
 
+  const cardLinks = [...grid.querySelectorAll("a.gallery-topic[href]")].map((link) => ({ link, url: new URL(link.href) }));
   function applyFilters() {
-    const params = new URL(location.href).searchParams;
-    year = filters.some((filter) => filter.dataset.galleryYear === params.get("year")) ? params.get("year") : "all";
-    const topics = new Set((params.get("topics") || "").split(",").filter(Boolean));
-    visible = entries.filter(({ element }) => {
-      const matchesYear = year === "all" || (overview ? element.dataset.years.split(",").includes(year) : element.dataset.year === year);
-      const matchesTopic = !topics.size || topics.has(overview ? element.dataset.galleryTopic : element.dataset.topic);
-      return matchesYear && matchesTopic;
-    });
+    const state = readFilters();
+    visible = entries.filter((entry) => matchesGalleryFilters(entry.filterGroups, state));
     if (overview) {
       const shown = new Set(visible);
       for (const entry of entries) entry.element.hidden = !shown.has(entry);
     }
-    for (const filter of filters) {
-      filter.disabled = false;
-      filter.setAttribute("aria-pressed", String(filter.dataset.galleryYear === year));
+    pending = state;
+    updatePicker();
+    const count = (state.year === "all" ? 0 : 1) + (state.topics.size ? 1 : 0) + (state.places.size ? 1 : 0);
+    if (filterValue) { filterValue.hidden = !count; filterValue.textContent = `${count} ${count === 1 ? "filter" : "filters"}`; }
+    if (contextLabel && navigationTrigger) navigationTrigger.setAttribute("aria-label", `${contextLabel.dataset.default}${count ? `, ${count} active filters` : ""}`);
+    for (const { link, url } of cardLinks) {
+      const selection = { ...state, topics: new Set(state.topics), places: new Set(state.places) };
+      // The detail route itself identifies the clicked topic/place.
+      if (root.dataset.galleryMode === "topics") selection.topics.clear();
+      else selection.places.clear();
+      link.href = galleryFilterUrl(url.href, selection);
     }
-    if (yearValue) {
-      yearValue.hidden = year === "all";
-      yearValue.textContent = year === "all" ? "" : year;
-    }
-    if (contextLabel && navigationTrigger) navigationTrigger.setAttribute("aria-label", `${contextLabel.dataset.default}${year === "all" ? "" : ` · ${year}`}`);
     empty.hidden = visible.length > 0;
     layout();
   }
-  document.querySelector(".gallery-years")?.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-gallery-year]");
-    if (!button || button.getAttribute("aria-pressed") === "true") return;
-    const url = new URL(location.href);
-    if (button.dataset.galleryYear === "all") url.searchParams.delete("year");
-    else url.searchParams.set("year", button.dataset.galleryYear);
-    history.replaceState(null, "", url);
-    applyFilters();
-    if (navigation?.matches(":popover-open")) navigation.hidePopover();
-    navigationTrigger?.focus({ preventScroll: true });
-  });
   window.addEventListener("popstate", applyFilters);
   applyFilters();
   new ResizeObserver((changes) => {

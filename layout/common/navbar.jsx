@@ -1,5 +1,6 @@
 const { Component, Fragment, cacheComponent } = require("../../include/util/common");
 const { Icon } = require("../../include/util/lucide");
+const NavigationPicker = require("./navigation_picker");
 
 // 一条顶栏，所有尺寸同一份标记：左侧站名缩写，右侧偏好与搜索。顶栏吸顶常驻。
 // 首页、归档与 Gallery 共用这份顶栏；站名入口与 Exit 保持同一位置、同一点击范围。
@@ -18,6 +19,8 @@ class Navbar extends Component {
   render() {
     const { menu, brand, brandUrl, preferencesTitle, searchTitle, menuTitle, closeTitle, isSearchEnabled, context } = this.props;
     const names = Object.keys(menu);
+    const picker = context?.kind === "gallery" || context?.kind === "archive";
+    const contextTarget = context?.kind === "gallery" ? "gallery-navigation" : context?.kind === "archive" ? "archive-topic-picker" : "article-panel";
 
     return (
       <Fragment>
@@ -45,24 +48,25 @@ class Navbar extends Component {
             )}
             {context ? (
               <Fragment>
-                <span class="navbar-lead__sep" aria-hidden="true">
+                <span class="navbar-lead__sep" aria-hidden="true" data-archive-topic-separator={context.kind === "archive" ? "" : undefined}>
                   /
                 </span>
                 <button
                   type="button"
-                  class={`navbar-context${context.kind === "gallery" ? " navbar-context--gallery" : ""}`}
-                  popovertarget={context.kind === "gallery" ? "gallery-navigation" : "article-panel"}
+                  class={`navbar-context${picker ? " navbar-context--picker" : ""}`}
+                  popovertarget={contextTarget}
                   aria-haspopup="dialog"
-                  aria-controls={context.kind === "gallery" ? "gallery-navigation" : "article-panel"}
+                  aria-controls={contextTarget}
                   aria-expanded="false"
-                  title={context.kind === "gallery" ? context.menuLabel : `${context.label} (Ctrl+T)`}
+                  title={picker ? context.menuLabel : `${context.label} (Ctrl+T)`}
                   data-gallery-context={context.kind === "gallery" ? "" : undefined}
+                  data-archive-topic-trigger={context.kind === "archive" ? "" : undefined}
                 >
-                  {context.kind === "gallery" ? null : <span class="navbar-context__progress">0%</span>}
+                  {picker ? null : <span class="navbar-context__progress">0%</span>}
                   <span class="navbar-context__label" data-default={context.label} data-gallery-context-label={context.kind === "gallery" ? "" : undefined}>
                     {context.label}
                   </span>
-                  {context.kind === "gallery" ? <span class="gallery-context-year" data-gallery-year-value hidden></span> : null}
+                  {context.kind === "gallery" ? <span class="gallery-context-year" data-gallery-filter-value hidden></span> : null}
                 </button>
               </Fragment>
             ) : null}
@@ -79,12 +83,34 @@ class Navbar extends Component {
           </div>
         </nav>
         {context?.kind === "gallery" ? (
-          <div id="gallery-navigation" class="gallery-navigation popup-card" popover="auto" role="dialog" aria-label={context.menuLabel}>
-            <nav class="gallery-navigation__views" aria-label={context.menuLabel}>
-              {context.views.map((view) => <a key={view.key} class="gallery-view" href={view.url} aria-current={view.current ? "page" : undefined}>{view.label}</a>)}
-            </nav>
-            {context.years.length > 1 ? <div class="gallery-navigation__years"><span>{context.yearLabel}</span><nav class="gallery-years" aria-label={context.yearLabel}>{["all", ...context.years].map((year) => <button key={year} class="gallery-year" type="button" data-gallery-year={year} aria-pressed={year === "all" ? "true" : "false"} disabled>{year === "all" ? context.allLabel : year}</button>)}</nav></div> : null}
-          </div>
+          <NavigationPicker id="gallery-navigation" className="gallery-navigation" title={context.menuLabel} closeLabel="Close gallery navigation" footer={<><button class="gallery-filter-reset" type="button" data-gallery-reset>Reset</button><a class="gallery-filter-apply" href={context.views[context.active].url} data-gallery-apply>Apply</a></>}>
+            <section class="gallery-navigation__view-group">
+              <h3 class="gallery-navigation__group-title">View</h3>
+              <nav class="gallery-navigation__views" aria-label="Gallery view">
+                {context.views.map((view) => <button key={view.key} class="gallery-view" type="button" data-gallery-view={view.key} data-gallery-url={view.url} aria-pressed={view.current ? "true" : "false"}>{view.label}</button>)}
+              </nav>
+            </section>
+            {context.years.length ? <section class="gallery-navigation__years"><h3 class="gallery-navigation__year-title">{context.yearLabel}</h3><nav class="gallery-years navigation-picker__list" aria-label={context.yearLabel}>{["all", ...context.years].map((year) => <button key={year} class="gallery-year navigation-picker__item" type="button" data-gallery-year={year} aria-pressed={year === "all" ? "true" : "false"} disabled>{year === "all" ? context.allLabel : year}</button>)}</nav></section> : null}
+            <div class="gallery-filter-tabs" role="tablist" aria-label="Gallery filters">
+              <button id="gallery-filter-tab-topics" type="button" role="tab" aria-controls="gallery-filter-topics" aria-selected="true" data-gallery-filter-tab="topics"><span>Topics</span><span class="gallery-navigation__selection" data-gallery-selection="topics" hidden></span></button>
+              <button id="gallery-filter-tab-places" type="button" role="tab" aria-controls="gallery-filter-places" aria-selected="false" tabindex="-1" data-gallery-filter-tab="places"><span>Locations</span><span class="gallery-navigation__selection" data-gallery-selection="places" hidden></span></button>
+            </div>
+            <div class="gallery-navigation__filters">
+            <section id="gallery-filter-topics" class="gallery-navigation__group gallery-navigation__group--topics" data-gallery-filter-group="topics" aria-labelledby="gallery-filter-title-topics">
+              <header class="gallery-filter-heading"><h3 id="gallery-filter-title-topics" class="gallery-navigation__group-title">Topics</h3><span class="gallery-navigation__selection" data-gallery-selection="topics" hidden></span><button class="navigation-picker__item gallery-filter-all" type="button" data-gallery-topic-filter="all" aria-pressed="true">All</button></header>
+              <input type="search" class="gallery-topic-search" data-gallery-topic-search placeholder="Search topics" aria-label="Search topics" />
+              <nav class="navigation-picker__list" aria-label="Gallery topics">
+                {context.topics.map((topic) => <button key={topic.id} class="navigation-picker__item gallery-navigation__topic" type="button" data-gallery-topic-filter={topic.id} aria-pressed="false">{topic.label}</button>)}
+              </nav>
+            </section>
+            <section id="gallery-filter-places" class="gallery-navigation__group gallery-navigation__group--places" data-gallery-filter-group="places" aria-labelledby="gallery-filter-title-places">
+              <header class="gallery-filter-heading"><h3 id="gallery-filter-title-places" class="gallery-navigation__group-title">Locations</h3><span class="gallery-navigation__selection" data-gallery-selection="places" hidden></span><button class="navigation-picker__item gallery-filter-all" type="button" data-gallery-place-filter="all" aria-pressed="true">All</button></header>
+              <nav class="navigation-picker__list" aria-label="Gallery locations">
+                {context.locations.map((place) => <button key={place.id} class="navigation-picker__item gallery-navigation__topic" type="button" data-gallery-place-filter={place.id} aria-pressed="false">{place.label}</button>)}
+              </nav>
+            </section>
+            </div>
+          </NavigationPicker>
         ) : null}
         {/* 栏目页：整屏的一张纸。Exit 与顶栏站名在同一位置；下面是大字栏目名，不编号，
             一律墨色、悬停变灰；外链带一枚斜箭头 */}
@@ -144,17 +170,23 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
   const isPost = page.layout === "post";
   const hasHeadings = /<h[1-6][^>]*\sid=/.test(page.content || "") || !!page.encrypt;
   let context = isPost && hasHeadings ? { label: "Contents" } : null;
+  if (helper.is_archive() || helper.is_tag()) {
+    context = { kind: "archive", label: "Topics", menuLabel: "Browse topics" };
+  }
   if (page.gallery) {
-    const chinese = String(helper.language_locale(page)).startsWith("zh");
-    const active = page.galleryMode === "locations" || page.location ? 2 : page.galleryMode === "time" ? 1 : 0;
-    const views = [["topics", "/gallery/", chinese ? "主题" : "Topics"], ["time", "/gallery/all/", chinese ? "时间" : "Time"], ["locations", "/gallery/locations/", chinese ? "地点" : "Places"]].map(([key, path, label], index) => ({key, url: helper.localized_url_for(path, langKey), label, current: index === active}));
+    const active = page.galleryMode === "locations" ? 2 : page.galleryMode === "time" || page.topic || page.location ? 1 : 0;
+    const views = [["topics", "/gallery/", "Topics"], ["time", "/gallery/all/", "Time"], ["locations", "/gallery/locations/", "Places"]].map(([key, path, label], index) => ({key, url: helper.localized_url_for(path, langKey), label, current: index === active}));
     const item = page.topic || page.location;
     context = {
       kind: "gallery", active, views,
-      label: item ? chinese ? item.title : item.titleEn : views[active].label,
-      menuLabel: chinese ? "Gallery 浏览方式" : "Browse gallery",
-      years: page.galleryMode === "time" || page.location ? [...new Set((page.photos || []).map((photo) => photo.date.slice(0, 4)))].sort().reverse() : [],
-      yearLabel: chinese ? "年份" : "Year", allLabel: chinese ? "全部" : "All",
+      label: item ? item.titleEn || item.title : views[active].label,
+      menuLabel: "Browse gallery",
+      // Use the complete topic catalog even on a single-topic/city page, so
+      // combined filters can retain a year with no matches in that selection.
+      years: [...new Set([...(page.topics || []).flatMap((topic) => topic.years || []), ...(page.photos || []).map((photo) => photo.date.slice(0, 4))])].sort().reverse(),
+      yearLabel: "Year", allLabel: "All",
+      topics: (page.topics || []).map((topic) => ({ id: topic.id, label: topic.titleEn || topic.title })),
+      locations: (page.locations || []).map((place) => ({ id: place.id, label: place.titleEn || place.title })),
     };
   }
 

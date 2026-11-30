@@ -1306,6 +1306,21 @@ html {
   text-align: end;
 }
 
+.navbar-context--picker {
+  min-width: 44px;
+  height: 44px;
+  color: var(--title-text-color);
+}
+
+.navbar-context--picker:hover,
+.navbar-context--picker[aria-expanded="true"] {
+  background: var(--hover-fill);
+}
+
+body:has(.archive-page[data-view="garden"]) :is([data-archive-topic-trigger], [data-archive-topic-separator]) {
+  display: none;
+}
+
 .navbar-context__label {
   min-width: 0;
   overflow: hidden;

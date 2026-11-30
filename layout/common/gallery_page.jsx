@@ -1,6 +1,6 @@
 const { Component } = require("../../include/util/common");
 const { Icon } = require("../../include/util/lucide");
-const { displayUrl } = require("../../include/util/gallery");
+const { displayUrl, placeId } = require("../../include/util/gallery");
 
 const EMPTY_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
 function placeholderStyle(photo) {
@@ -29,7 +29,7 @@ module.exports = class extends Component {
     const photoMap = new Map(photos.map((photo) => [photo.id, photo]));
 
     return (
-      <main class={`gallery-page${topic ? " gallery-page--topic" : ""}`} data-gallery data-gallery-mode={overview ? page.galleryMode : "photos"}>
+      <main class={`gallery-page${topic ? " gallery-page--topic" : ""}`} data-gallery data-gallery-mode={overview ? page.galleryMode : "photos"} data-gallery-topic={page.topic?.id} data-gallery-place={page.location?.id}>
         <noscript><style>{".gallery-page img.gallery-lazy{display:none}"}</style></noscript>
         <header class="gallery-header">
           <h1 class="gallery-title">{title}</h1>
@@ -40,8 +40,13 @@ module.exports = class extends Component {
           <div class="gallery-topics" data-gallery-topics>
             {cards.map((item, index) => {
               const cover = photoMap.get(item.coverIds[0]);
+              const groupPhotos = photos.filter((photo) => locations ? placeId(photo) === item.id : photo.topic.id === item.id);
+              const filterGroups = [...new Map(groupPhotos.map((photo) => {
+                const group = [photo.date.slice(0, 4), photo.topic.id, placeId(photo)];
+                return [JSON.stringify(group), group];
+              })).values()];
               return (
-                <a key={item.id} class="gallery-topic" data-gallery-topic={item.id} data-years={item.years.join(",")} data-ratio={cover.width / cover.height} href={helper.localized_url_for(`/gallery/${locations ? "locations/" : ""}${item.id}/`)} aria-label={chinese ? item.title : item.titleEn}>
+                <a key={item.id} class="gallery-topic" data-gallery-topic={item.id} data-filter-groups={JSON.stringify(filterGroups)} data-years={item.years.join(",")} data-ratio={cover.width / cover.height} href={helper.localized_url_for(`/gallery/${locations ? "locations/" : ""}${item.id}/`)} aria-label={chinese ? item.title : item.titleEn}>
                   <div class="gallery-topic-image" style={placeholderStyle(cover)}><GalleryImage src={displayUrl(cover)} width={cover.width} height={cover.height} alt={chinese ? item.title : item.titleEn} first={index === 0} /></div>
                   <div class="gallery-caption"><span class="gallery-caption-title">{chinese ? item.title : item.titleEn}</span></div>
                 </a>
@@ -51,7 +56,7 @@ module.exports = class extends Component {
         ) : (
           <div class="gallery-grid" data-gallery-grid>
             {photos.map((photo, index) => (
-              <figure key={photo.id} class="gallery-photo" data-gallery-photo data-year={photo.date.slice(0, 4)} data-topic={photo.topic.id} data-ratio={photo.width / photo.height} data-title={photo.title} data-location={photo.gps?.city ? `${chinese ? photo.gps.city : photo.gps.cityEn} · ${chinese ? photo.topic.title : photo.topic.titleEn}` : photo.location} data-date={photo.date} data-dimensions={`${photo.width} × ${photo.height}`} data-latitude={photo.gps?.latitude} data-longitude={photo.gps?.longitude}>
+              <figure key={photo.id} class="gallery-photo" data-gallery-photo data-year={photo.date.slice(0, 4)} data-topic={photo.topic.id} data-place={placeId(photo)} data-ratio={photo.width / photo.height} data-title={photo.title} data-location={photo.gps?.city ? `${chinese ? photo.gps.city : photo.gps.cityEn} · ${chinese ? photo.topic.title : photo.topic.titleEn}` : photo.location} data-date={photo.date} data-dimensions={`${photo.width} × ${photo.height}`} data-latitude={photo.gps?.latitude} data-longitude={photo.gps?.longitude}>
                 <a class="gallery-image-link" href={displayUrl(photo)} aria-label={`${labels.view} · ${photo.title}`} aria-haspopup="dialog" data-original={displayUrl(photo)} style={placeholderStyle(photo)}>
                   <GalleryImage src={displayUrl(photo)} width={photo.width} height={photo.height} alt={photo.title} first={index === 0} />
                 </a>

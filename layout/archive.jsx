@@ -4,6 +4,7 @@ const { Icon } = require("../include/util/lucide");
 const { filterByLanguage, getDefaultLanguageKey } = require("../include/util/i18n");
 const { isEncrypted } = require("../include/hexo/encrypt");
 const { withImageParams } = require("../include/util/image");
+const NavigationPicker = require("./common/navigation_picker");
 
 const COMMON_TOPIC_LIMIT = 12;
 // 城市标签：中文名与拼音都认，大小写不敏感；新城市直接往这里加
@@ -226,7 +227,7 @@ function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, 
 
 function renderTopicItem(tag, index) {
   return (
-    <a key={tag.url} class="archive-topic-list__item" style={`--i:${index}`} href={tag.url} aria-current={tag.current ? "page" : null}>
+    <a key={tag.url} class="archive-topic-list__item navigation-picker__item" style={`--i:${index}`} href={tag.url} aria-current={tag.current ? "page" : null}>
       <span class="archive-topic-list__name">{tag.name}</span>
       <span class="archive-topic-list__count">{tag.count}</span>
     </a>
@@ -243,18 +244,11 @@ function renderTopicPicker({ tags: allTags, allPosts, topicListLabel, closeLabel
   const base = allPosts ? 1 : 0;
 
   return (
-    <div id="archive-topic-picker" class="archive-topic-picker" popover="auto">
-      <div class="archive-topic-picker__body">
-        <header class="archive-topic-picker__head">
-          <h2 class="archive-topic-picker__title archive-micro">{topicListLabel}</h2>
-          <button type="button" class="archive-topic-picker__close" popovertarget="archive-topic-picker" popovertargetaction="hide" aria-label={closeLabel}>
-            <Icon name="x" size={18} />
-          </button>
-        </header>
+    <NavigationPicker id="archive-topic-picker" className="archive-topic-picker" title={topicListLabel} closeLabel={closeLabel}>
         <nav class="archive-topic-list" aria-label={topicListLabel}>
           <h3 class="archive-topic-list__band archive-micro">{commonLabel}</h3>
           {allPosts ? (
-            <a class="archive-topic-list__item archive-topic-list__item--all" style="--i:0" href={allPosts.url} aria-current={allPosts.current ? "page" : null}>
+            <a class="archive-topic-list__item archive-topic-list__item--all navigation-picker__item" style="--i:0" href={allPosts.url} aria-current={allPosts.current ? "page" : null}>
               <span class="archive-topic-list__name">{allPosts.name}</span>
               <span class="archive-topic-list__count">{allPosts.count}</span>
             </a>
@@ -265,8 +259,7 @@ function renderTopicPicker({ tags: allTags, allPosts, topicListLabel, closeLabel
           {rest.length ? <h3 class="archive-topic-list__band archive-micro">{restLabel}</h3> : null}
           {rest.map((tag, index) => renderTopicItem(tag, base + common.length + cities.length + index))}
         </nav>
-      </div>
-    </div>
+    </NavigationPicker>
   );
 }
 
@@ -329,7 +322,6 @@ module.exports = class extends Component {
     const defaultYearIndex = Math.max(0, yearList.indexOf(yearList.includes(buildYear) ? buildYear : yearList[0]));
 
     const writingsWord = totalVisiblePosts === 1 ? "writing" : "writings";
-    const topicsWord = topicTags.length === 1 ? "topic" : "topics";
     const gardenCountLabel = `${gardenPosts.length} ${helper._p("archive.writing", gardenPosts.length)}`;
     const formatReadTime = (minutes) => `${minutes} min`;
 
@@ -394,16 +386,6 @@ module.exports = class extends Component {
                   <span data-archive-count>{totalVisiblePosts}</span> <span data-archive-count-word>{writingsWord}</span>
                 </span>
               </p>
-              <button
-                type="button"
-                class="archive-masthead__col archive-masthead__topics"
-                popovertarget="archive-topic-picker"
-                aria-expanded="false"
-                aria-controls="archive-topic-picker"
-                aria-label={`${topicTags.length} ${topicsWord}`}
-              >
-                <span class="archive-masthead__count">{topicTags.length}</span> {topicsWord}
-              </button>
             </div>
           </div>
         </div>

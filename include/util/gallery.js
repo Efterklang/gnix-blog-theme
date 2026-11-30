@@ -3,7 +3,9 @@ const { escapeHTML, unescapeHTML } = require("hexo-util");
 
 function displayUrl(photo) {
   const url = new URL(photo.originalUrl);
-  url.searchParams.set("fmt", "auto");
+  // Explicit WebP prevents HDR HEIC negotiation or a cached fmt=auto response
+  // from selecting JPEG XL for a browser that cannot decode it.
+  url.searchParams.set("fmt", /\.(?:heic|heif)$/i.test(url.pathname) ? "webp" : "auto");
   if (photo.storage?.etag) url.searchParams.set("v", photo.storage.etag);
   return url.href;
 }
@@ -65,6 +67,10 @@ function locationFromExif(exif = {}) {
     return { city, cityEn, radius, distance: Math.hypot(north, east) };
   }).filter((city) => city.distance <= city.radius).sort((a, b) => a.distance - b.distance)[0];
   return { latitude, longitude, city: nearby?.city || "", cityEn: nearby?.cityEn || "" };
+}
+
+function placeId(photo) {
+  return (photo.gps?.cityEn || "Unlocated").toLowerCase().replaceAll(" ", "-");
 }
 
 function buildTopics(photos) {
@@ -135,4 +141,4 @@ function enhanceGalleryLinks(content, gallery, helper) {
   });
 }
 
-module.exports = { topicFromPath, locationFromExif, buildTopics, buildLocations, enhanceGalleryLinks, displayUrl };
+module.exports = { topicFromPath, locationFromExif, buildTopics, buildLocations, enhanceGalleryLinks, displayUrl, placeId };
