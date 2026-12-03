@@ -1,5 +1,45 @@
+const fs = require("node:fs");
 const { getLanguage, getLanguageBasePath, getLanguageKeys, isI18nEnabled, filterByLanguage } = require("../../util/i18n");
+const { displayUrl, placeId } = require("../../util/gallery");
 const { isEncrypted } = require("../encrypt");
+
+let maplibreAssets = null;
+function loadMaplibreAssets() {
+  if (maplibreAssets) return maplibreAssets;
+  try {
+    maplibreAssets = [
+      { path: "js/vendor/maplibre-gl.min.js", data: () => fs.createReadStream(require.resolve("maplibre-gl/dist/maplibre-gl.js")) },
+      { path: "css/vendor/maplibre-gl.min.css", data: () => fs.createReadStream(require.resolve("maplibre-gl/dist/maplibre-gl.css")) },
+    ];
+  } catch {
+    maplibreAssets = [];
+  }
+  return maplibreAssets;
+}
+
+function buildMapData(photos) {
+  return photos
+    .filter((photo) => photo.gps && Number.isFinite(photo.gps.latitude) && Number.isFinite(photo.gps.longitude))
+    .map((photo) => ({
+      id: photo.id,
+      title: photo.title,
+      date: photo.date,
+      year: photo.date.slice(0, 4),
+      topic: photo.topic.id,
+      topicTitle: photo.topic.title,
+      topicTitleEn: photo.topic.titleEn,
+      place: placeId(photo),
+      city: photo.gps.city || "",
+      cityEn: photo.gps.cityEn || "",
+      width: photo.width,
+      height: photo.height,
+      ratio: Number((photo.width / photo.height).toFixed(4)),
+      src: displayUrl(photo),
+      placeholder: photo.placeholder || "",
+      lat: Number(photo.gps.latitude.toFixed(6)),
+      lng: Number(photo.gps.longitude.toFixed(6)),
+    }));
+}
 
 function relatedPost(topic, posts) {
   let best = null;
@@ -23,12 +63,16 @@ module.exports = (hexo) => {
     if (!gallery?.photos?.length || !gallery.topics?.length) return [];
     const fullConfig = Object.assign({}, this.config, this.config.theme_config, hexo.theme.config);
     const languages = isI18nEnabled(fullConfig) ? getLanguageKeys(fullConfig) : [null];
+    const mapPhotos = buildMapData(gallery.photos);
     const routes = [
-      { suffix: "", mode: "topics" }, { suffix: "all/", mode: "time" }, { suffix: "locations/", mode: "locations" },
+      { suffix: "", mode: "topics" },
+      { suffix: "all/", mode: "time" },
+      { suffix: "map/", mode: "map" },
+      { suffix: "locations/", mode: "locations" },
       ...gallery.topics.map((topic) => ({ suffix: `${topic.id}/`, mode: "topic", topic })),
       ...(gallery.locations || []).map((location) => ({ suffix: `locations/${location.id}/`, mode: "location", location })),
     ];
-    return languages.flatMap((key) => {
+    const pages = languages.flatMap((key) => {
       const prefix = key ? getLanguageBasePath(fullConfig, key) : "";
       const collection = key && locals.posts ? filterByLanguage(locals.posts, key, fullConfig) : locals.posts;
       const posts = collection?.toArray ? collection.toArray() : Array.isArray(collection) ? collection : [];
@@ -38,13 +82,21 @@ module.exports = (hexo) => {
         data: {
           gallery: true,
           galleryMode: mode,
-          title: topic || location ? `${(topic || location).title} · Gallery` : "Gallery",
+          title: topic || location ? `${(topic || location).title} · Gallery` : mode === "map" ? "Map · Gallery" : "Gallery",
           topic,
           location,
           relatedPost: topic ? relatedPost(topic, posts) : null,
           topics: gallery.topics,
           locations: gallery.locations || [],
-          photos: topic ? gallery.photos.filter((photo) => photo.topic.id === topic.id) : location ? gallery.photos.filter((photo) => (photo.gps?.city || "未定位") === location.title) : gallery.photos,
+          mappedCount: mapPhotos.length,
+          photos:
+            mode === "map"
+              ? []
+              : topic
+                ? gallery.photos.filter((photo) => photo.topic.id === topic.id)
+                : location
+                  ? gallery.photos.filter((photo) => (photo.gps?.city || "未定位") === location.title)
+                  : gallery.photos,
           ...(key ? {
             i18n_lang: key,
             lang: getLanguage(fullConfig, key).locale,
@@ -53,5 +105,10 @@ module.exports = (hexo) => {
         },
       }));
     });
+    return [
+      ...pages,
+      { path: "gallery/map-data.json", data: JSON.stringify(mapPhotos) },
+      ...loadMaplibreAssets(),
+    ];
   });
 };

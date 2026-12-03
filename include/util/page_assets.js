@@ -37,7 +37,11 @@ function getPageAssets(page, helper) {
   if (page.gallery) {
     styles.push("/css/gallery.css");
     modules.push("/js/gallery.js");
-    dependencies.push("/js/gallery-image-queue.js", "/js/gallery-filters.js");
+    dependencies.push("/js/gallery-image-queue.js", "/js/gallery-filters.js", "/js/gallery-zoom.js", "/js/gallery-viewer.js");
+    if (page.galleryMode === "map") {
+      styles.push("/css/vendor/maplibre-gl.min.css");
+      modules.push("/js/gallery-map.js");
+    }
   }
   if (archive || page.gallery) styles.push("/css/navigation-picker.css");
   if (page.graph) {

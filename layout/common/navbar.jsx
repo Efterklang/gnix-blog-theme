@@ -83,7 +83,7 @@ class Navbar extends Component {
           </div>
         </nav>
         {context?.kind === "gallery" ? (
-          <NavigationPicker id="gallery-navigation" className="gallery-navigation" title={context.menuLabel} closeLabel="Close gallery navigation" footer={<><button class="gallery-filter-reset" type="button" data-gallery-reset>Reset</button><a class="gallery-filter-apply" href={context.views[context.active].url} data-gallery-apply>Apply</a></>}>
+          <NavigationPicker id="gallery-navigation" className="gallery-navigation" title={context.menuLabel} closeLabel="Close gallery navigation">
             <section class="gallery-navigation__view-group">
               <h3 class="gallery-navigation__group-title">View</h3>
               <nav class="gallery-navigation__views" aria-label="Gallery view">
@@ -91,20 +91,18 @@ class Navbar extends Component {
               </nav>
             </section>
             {context.years.length ? <section class="gallery-navigation__years"><h3 class="gallery-navigation__year-title">{context.yearLabel}</h3><nav class="gallery-years navigation-picker__list" aria-label={context.yearLabel}>{["all", ...context.years].map((year) => <button key={year} class="gallery-year navigation-picker__item" type="button" data-gallery-year={year} aria-pressed={year === "all" ? "true" : "false"} disabled>{year === "all" ? context.allLabel : year}</button>)}</nav></section> : null}
-            <div class="gallery-filter-tabs" role="tablist" aria-label="Gallery filters">
-              <button id="gallery-filter-tab-topics" type="button" role="tab" aria-controls="gallery-filter-topics" aria-selected="true" data-gallery-filter-tab="topics"><span>Topics</span><span class="gallery-navigation__selection" data-gallery-selection="topics" hidden></span></button>
-              <button id="gallery-filter-tab-places" type="button" role="tab" aria-controls="gallery-filter-places" aria-selected="false" tabindex="-1" data-gallery-filter-tab="places"><span>Locations</span><span class="gallery-navigation__selection" data-gallery-selection="places" hidden></span></button>
-            </div>
             <div class="gallery-navigation__filters">
             <section id="gallery-filter-topics" class="gallery-navigation__group gallery-navigation__group--topics" data-gallery-filter-group="topics" aria-labelledby="gallery-filter-title-topics">
-              <header class="gallery-filter-heading"><h3 id="gallery-filter-title-topics" class="gallery-navigation__group-title">Topics</h3><span class="gallery-navigation__selection" data-gallery-selection="topics" hidden></span><button class="navigation-picker__item gallery-filter-all" type="button" data-gallery-topic-filter="all" aria-pressed="true">All</button></header>
-              <input type="search" class="gallery-topic-search" data-gallery-topic-search placeholder="Search topics" aria-label="Search topics" />
-              <nav class="navigation-picker__list" aria-label="Gallery topics">
+              <div class="gallery-filter-toolbar">
+                <header class="gallery-filter-heading"><h3 id="gallery-filter-title-topics" class="gallery-navigation__group-title">Album</h3><span class="gallery-navigation__selection" data-gallery-selection="topics" hidden></span><button class="navigation-picker__item gallery-filter-all" type="button" data-gallery-topic-filter="all" aria-pressed="true">All</button></header>
+                <input type="search" class="gallery-topic-search" data-gallery-topic-search placeholder="Search albums" aria-label="Search albums" />
+              </div>
+              <nav class="navigation-picker__list" aria-label="Gallery albums">
                 {context.topics.map((topic) => <button key={topic.id} class="navigation-picker__item gallery-navigation__topic" type="button" data-gallery-topic-filter={topic.id} aria-pressed="false">{topic.label}</button>)}
               </nav>
             </section>
             <section id="gallery-filter-places" class="gallery-navigation__group gallery-navigation__group--places" data-gallery-filter-group="places" aria-labelledby="gallery-filter-title-places">
-              <header class="gallery-filter-heading"><h3 id="gallery-filter-title-places" class="gallery-navigation__group-title">Locations</h3><span class="gallery-navigation__selection" data-gallery-selection="places" hidden></span><button class="navigation-picker__item gallery-filter-all" type="button" data-gallery-place-filter="all" aria-pressed="true">All</button></header>
+              <div class="gallery-filter-toolbar"><header class="gallery-filter-heading"><h3 id="gallery-filter-title-places" class="gallery-navigation__group-title">Location</h3><span class="gallery-navigation__selection" data-gallery-selection="places" hidden></span><button class="navigation-picker__item gallery-filter-all" type="button" data-gallery-place-filter="all" aria-pressed="true">All</button></header></div>
               <nav class="navigation-picker__list" aria-label="Gallery locations">
                 {context.locations.map((place) => <button key={place.id} class="navigation-picker__item gallery-navigation__topic" type="button" data-gallery-place-filter={place.id} aria-pressed="false">{place.label}</button>)}
               </nav>
@@ -174,8 +172,12 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
     context = { kind: "archive", label: "Topics", menuLabel: "Browse topics" };
   }
   if (page.gallery) {
-    const active = page.galleryMode === "locations" ? 2 : page.galleryMode === "time" || page.topic || page.location ? 1 : 0;
-    const views = [["topics", "/gallery/", "Topics"], ["time", "/gallery/all/", "Time"], ["locations", "/gallery/locations/", "Places"]].map(([key, path, label], index) => ({key, url: helper.localized_url_for(path, langKey), label, current: index === active}));
+    const active = page.galleryMode === "map" ? 2 : page.galleryMode === "topics" ? 1 : 0;
+    const views = [
+      ["time", "/gallery/all/", "Time"],
+      ["topics", "/gallery/", "Albums"],
+      ["map", "/gallery/map/", "Map"],
+    ].map(([key, path, label], index) => ({ key, url: helper.localized_url_for(path, langKey), label, current: index === active }));
     const item = page.topic || page.location;
     context = {
       kind: "gallery", active, views,
