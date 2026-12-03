@@ -19,9 +19,11 @@
 .graph-title {
   margin: 0;
   color: var(--title-text-color);
-  font-family: var(--article-font-family);
-  font: var(--type-page-font);
-  letter-spacing: var(--type-heading-tracking);
+  font-family: var(--font-sans-serif);
+  font-size: var(--type-editorial-size);
+  font-weight: 700;
+  line-height: var(--type-editorial-leading);
+  letter-spacing: var(--type-editorial-tracking);
 }
 
 .graph-caption {

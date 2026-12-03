@@ -1,6 +1,5 @@
 const { Component, Fragment, cacheComponent } = require("../../include/util/common");
 const { Icon } = require("../../include/util/lucide");
-const NavigationPicker = require("./navigation_picker");
 
 // 一条顶栏，所有尺寸同一份标记：左侧站名缩写，右侧偏好与搜索。顶栏吸顶常驻。
 // 首页、归档与 Gallery 共用这份顶栏；站名入口与 Exit 保持同一位置、同一点击范围。
@@ -17,10 +16,11 @@ function renderBrand(brand) {
 
 class Navbar extends Component {
   render() {
-    const { menu, brand, brandUrl, preferencesTitle, searchTitle, menuTitle, closeTitle, isSearchEnabled, context } = this.props;
+    const { menu, brand, brandUrl, preferencesTitle, searchTitle, menuTitle, closeTitle, isSearchEnabled, context, galleryFilterLabel } = this.props;
     const names = Object.keys(menu);
-    const picker = context?.kind === "gallery" || context?.kind === "archive";
-    const contextTarget = context?.kind === "gallery" ? "gallery-navigation" : context?.kind === "archive" ? "archive-topic-picker" : "article-panel";
+    const picker = context?.kind === "archive";
+    const galleryViews = context?.kind === "gallery-views";
+    const contextTarget = galleryViews ? "gallery-view-popover" : picker ? "archive-topic-picker" : "article-panel";
 
     return (
       <Fragment>
@@ -58,20 +58,34 @@ class Navbar extends Component {
                   aria-haspopup="dialog"
                   aria-controls={contextTarget}
                   aria-expanded="false"
-                  title={picker ? context.menuLabel : `${context.label} (Ctrl+T)`}
-                  data-gallery-context={context.kind === "gallery" ? "" : undefined}
+                  title={picker || galleryViews ? context.menuLabel : `${context.label} (Ctrl+T)`}
+                  data-gallery-view-trigger={galleryViews ? "" : undefined}
                   data-archive-topic-trigger={context.kind === "archive" ? "" : undefined}
                 >
-                  {picker ? null : <span class="navbar-context__progress">0%</span>}
-                  <span class="navbar-context__label" data-default={context.label} data-gallery-context-label={context.kind === "gallery" ? "" : undefined}>
+                  {picker || galleryViews ? null : <span class="navbar-context__progress">0%</span>}
+                  <span class="navbar-context__label" data-default={context.label}>
                     {context.label}
                   </span>
-                  {context.kind === "gallery" ? <span class="gallery-context-year" data-gallery-filter-value hidden></span> : null}
                 </button>
               </Fragment>
             ) : null}
           </div>
           <div class="navbar-actions">
+            {galleryFilterLabel ? (
+              <button
+                type="button"
+                class="navbar-item gallery-filter-trigger"
+                popovertarget="gallery-filter-sheet"
+                data-filter-sheet-trigger
+                aria-haspopup="dialog"
+                aria-expanded="false"
+                title={galleryFilterLabel}
+                aria-label={galleryFilterLabel}
+              >
+                <Icon name="sliders-horizontal" size={18} />
+                <span class="gallery-filter-trigger__dot" data-filter-badge hidden></span>
+              </button>
+            ) : null}
             <button type="button" id="preferences-link" class="navbar-item" title={preferencesTitle} aria-label={preferencesTitle} popovertarget="preference-popup">
               <Icon name="type" size={18} />
             </button>
@@ -82,33 +96,24 @@ class Navbar extends Component {
             ) : null}
           </div>
         </nav>
-        {context?.kind === "gallery" ? (
-          <NavigationPicker id="gallery-navigation" className="gallery-navigation" title={context.menuLabel} closeLabel="Close gallery navigation">
-            <section class="gallery-navigation__view-group">
-              <h3 class="gallery-navigation__group-title">View</h3>
-              <nav class="gallery-navigation__views" aria-label="Gallery view">
-                {context.views.map((view) => <button key={view.key} class="gallery-view" type="button" data-gallery-view={view.key} data-gallery-url={view.url} aria-pressed={view.current ? "true" : "false"}>{view.label}</button>)}
-              </nav>
-            </section>
-            {context.years.length ? <section class="gallery-navigation__years"><h3 class="gallery-navigation__year-title">{context.yearLabel}</h3><nav class="gallery-years navigation-picker__list" aria-label={context.yearLabel}>{["all", ...context.years].map((year) => <button key={year} class="gallery-year navigation-picker__item" type="button" data-gallery-year={year} aria-pressed={year === "all" ? "true" : "false"} disabled>{year === "all" ? context.allLabel : year}</button>)}</nav></section> : null}
-            <div class="gallery-navigation__filters">
-            <section id="gallery-filter-topics" class="gallery-navigation__group gallery-navigation__group--topics" data-gallery-filter-group="topics" aria-labelledby="gallery-filter-title-topics">
-              <div class="gallery-filter-toolbar">
-                <header class="gallery-filter-heading"><h3 id="gallery-filter-title-topics" class="gallery-navigation__group-title">Album</h3><span class="gallery-navigation__selection" data-gallery-selection="topics" hidden></span><button class="navigation-picker__item gallery-filter-all" type="button" data-gallery-topic-filter="all" aria-pressed="true">All</button></header>
-                <input type="search" class="gallery-topic-search" data-gallery-topic-search placeholder="Search albums" aria-label="Search albums" />
-              </div>
-              <nav class="navigation-picker__list" aria-label="Gallery albums">
-                {context.topics.map((topic) => <button key={topic.id} class="navigation-picker__item gallery-navigation__topic" type="button" data-gallery-topic-filter={topic.id} aria-pressed="false">{topic.label}</button>)}
-              </nav>
-            </section>
-            <section id="gallery-filter-places" class="gallery-navigation__group gallery-navigation__group--places" data-gallery-filter-group="places" aria-labelledby="gallery-filter-title-places">
-              <div class="gallery-filter-toolbar"><header class="gallery-filter-heading"><h3 id="gallery-filter-title-places" class="gallery-navigation__group-title">Location</h3><span class="gallery-navigation__selection" data-gallery-selection="places" hidden></span><button class="navigation-picker__item gallery-filter-all" type="button" data-gallery-place-filter="all" aria-pressed="true">All</button></header></div>
-              <nav class="navigation-picker__list" aria-label="Gallery locations">
-                {context.locations.map((place) => <button key={place.id} class="navigation-picker__item gallery-navigation__topic" type="button" data-gallery-place-filter={place.id} aria-pressed="false">{place.label}</button>)}
-              </nav>
-            </section>
-            </div>
-          </NavigationPicker>
+        {galleryViews ? (
+          <div id="gallery-view-popover" class="popup-card gallery-view-popover" popover="auto" role="dialog" aria-label={context.menuLabel} data-gallery-view-popover>
+            <nav class="gallery-view-menu" aria-label={context.menuLabel}>
+              {context.views.map((view) => (
+                <a
+                  key={view.key}
+                  class="gallery-view-menu__item"
+                  href={view.url}
+                  data-gallery-view-link={view.key}
+                  aria-current={view.current ? "page" : undefined}
+                >
+                  <Icon name={view.icon} size={16} />
+                  <span class="gallery-view-menu__label">{view.label}</span>
+                  {view.current ? <Icon name="check" size={15} class="gallery-view-menu__check" /> : null}
+                </a>
+              ))}
+            </nav>
+          </div>
         ) : null}
         {/* 栏目页：整屏的一张纸。Exit 与顶栏站名在同一位置；下面是大字栏目名，不编号，
             一律墨色、悬停变灰；外链带一枚斜箭头 */}
@@ -171,30 +176,38 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
   if (helper.is_archive() || helper.is_tag()) {
     context = { kind: "archive", label: "Topics", menuLabel: "Browse topics" };
   }
+  let galleryFilterLabel = null;
   if (page.gallery) {
-    const active = page.galleryMode === "map" ? 2 : page.galleryMode === "topics" ? 1 : 0;
+    const chinese = String(helper.language_locale(page)).startsWith("zh");
+    const mode = page.galleryMode || "topics";
     const views = [
-      ["time", "/gallery/all/", "Time"],
-      ["topics", "/gallery/", "Albums"],
-      ["map", "/gallery/map/", "Map"],
-    ].map(([key, path, label], index) => ({ key, url: helper.localized_url_for(path, langKey), label, current: index === active }));
-    const item = page.topic || page.location;
+      ["time", "/gallery/all/", chinese ? "照片" : "Photos", "clock"],
+      ["topics", "/gallery/", chinese ? "相册" : "Albums", "layout-grid"],
+      ["map", "/gallery/map/", chinese ? "地图" : "Map", "map"],
+    ].map(([key, path, label, icon]) => ({
+      key,
+      url: helper.localized_url_for(path, langKey),
+      label,
+      icon,
+      current: key === (mode === "map" ? "map" : mode === "topics" ? "topics" : mode === "time" ? "time" : ""),
+    }));
+    const currentView = views.find((view) => view.current);
+    const detail = page.topic || page.location;
     context = {
-      kind: "gallery", active, views,
-      label: item ? item.titleEn || item.title : views[active].label,
-      menuLabel: "Browse gallery",
-      // Use the complete topic catalog even on a single-topic/city page, so
-      // combined filters can retain a year with no matches in that selection.
-      years: [...new Set([...(page.topics || []).flatMap((topic) => topic.years || []), ...(page.photos || []).map((photo) => photo.date.slice(0, 4))])].sort().reverse(),
-      yearLabel: "Year", allLabel: "All",
-      topics: (page.topics || []).map((topic) => ({ id: topic.id, label: topic.titleEn || topic.title })),
-      locations: (page.locations || []).map((place) => ({ id: place.id, label: place.titleEn || place.title })),
+      kind: "gallery-views",
+      label: detail ? (chinese ? detail.title : detail.titleEn) : currentView?.label || (chinese ? "相册" : "Albums"),
+      menuLabel: chinese ? "切换视图" : "Switch view",
+      views,
     };
+    if (mode === "time" || mode === "topic" || mode === "location") {
+      galleryFilterLabel = chinese ? "筛选" : "Filter";
+    }
   }
 
   return {
     menu,
     context,
+    galleryFilterLabel,
     // 站名字标：首页标题
     brand: config.home?.title || "",
     brandUrl: helper.localized_url_for("/", langKey),

@@ -1,10 +1,11 @@
-// Pinch-to-zoom for the gallery wall (OneDrive-style grid density scaling)
-// and single-photo zoom/pan inside the fullscreen viewer, without zooming the page.
+// Smooth pinch-to-zoom for the gallery wall (OneDrive-style grid density scaling
+// with continuous FLIP handoff) and single-photo zoom/pan inside the lightbox viewer.
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 
-export function attachGridZoom(surface, { isDisabled = () => false, step, getAnchor }) {
+export function attachGridZoom(surface, { isDisabled = () => false, step }) {
   if (!surface) return () => {};
   const controller = new AbortController();
   const { signal } = controller;
@@ -15,10 +16,19 @@ export function attachGridZoom(surface, { isDisabled = () => false, step, getAnc
   let gestureBaseScale = 1;
   let wheelRatio = 1;
   let wheelTimer = 0;
+  let settleAnimation = null;
+
+  function cancelSettle() {
+    settleAnimation?.cancel();
+    settleAnimation = null;
+  }
 
   function setPreviewScale(ratio, originX, originY) {
     if (reducedMotion()) return;
-    const clamped = clamp(1 + (ratio - 1) * 0.22, 0.92, 1.08);
+    cancelSettle();
+    // Smooth logarithmic resistance feels softer and more natural than linear clamping.
+    const delta = Math.tanh((ratio - 1) * 1.4) * 0.085;
+    const clamped = 1 + delta;
     const rect = surface.getBoundingClientRect();
     const ox = clamp(originX - rect.left, 0, Math.max(rect.width, 1));
     const oy = clamp(originY - rect.top, 0, Math.max(rect.height, 1));
@@ -27,28 +37,39 @@ export function attachGridZoom(surface, { isDisabled = () => false, step, getAnc
     surface.style.transform = `scale(${clamped})`;
   }
 
-  function clearPreviewScale() {
+  function clearPreviewImmediate() {
+    cancelSettle();
     surface.classList.remove("is-pinching");
     surface.style.removeProperty("transform");
     surface.style.removeProperty("transform-origin");
   }
 
-  function performStep(direction, anchorX, anchorY) {
-    const anchor = getAnchor?.(anchorX, anchorY) || null;
-    const before = anchor ? anchor.getBoundingClientRect() : null;
-    const fracY = before?.height ? clamp((anchorY - before.top) / before.height, 0, 1) : 0.5;
-    clearPreviewScale();
-    const changed = step(direction);
-    if (changed && anchor) {
-      const after = anchor.getBoundingClientRect();
-      const targetY = after.top + fracY * after.height;
-      const deltaY = targetY - anchorY;
-      if (Math.abs(deltaY) > 1) window.scrollBy(0, deltaY);
+  function springBackPreview() {
+    if (reducedMotion() || !surface.style.transform) {
+      clearPreviewImmediate();
+      return;
     }
-    return changed;
+    const from = getComputedStyle(surface).transform;
+    clearPreviewImmediate();
+    if (!from || from === "none") return;
+    settleAnimation = surface.animate(
+      [{ transform: from }, { transform: "scale(1)" }],
+      { duration: 240, easing: EASE_OUT },
+    );
+    settleAnimation.onfinish = () => {
+      settleAnimation = null;
+    };
   }
 
-  // Touch pinch (2 fingers): prevent browser page zoom while keeping 1-finger scroll native.
+  function triggerStep(direction, anchorX, anchorY) {
+    // Hand releasePreview to step() so it captures live scaled rects before resetting surface scale.
+    return step(direction, {
+      anchorX,
+      anchorY,
+      releasePreview: clearPreviewImmediate,
+    });
+  }
+
   function touchMetrics(touches) {
     const [a, b] = [touches[0], touches[1]];
     return {
@@ -61,6 +82,7 @@ export function attachGridZoom(surface, { isDisabled = () => false, step, getAnc
   surface.addEventListener("touchstart", (event) => {
     if (isDisabled() || event.touches.length < 2) return;
     event.preventDefault();
+    cancelSettle();
     touchPinching = true;
     touchBaseDist = touchMetrics(event.touches).dist || 1;
   }, { passive: false, signal });
@@ -69,21 +91,27 @@ export function attachGridZoom(surface, { isDisabled = () => false, step, getAnc
     if (!touchPinching) return;
     if (event.touches.length < 2 || isDisabled()) {
       touchPinching = false;
-      clearPreviewScale();
+      springBackPreview();
       return;
     }
     event.preventDefault();
     const { dist, x, y } = touchMetrics(event.touches);
     if (!touchBaseDist || !dist) return;
     const ratio = dist / touchBaseDist;
-    if (ratio >= 1.24) {
-      performStep(1, x, y);
-      touchBaseDist = dist;
-      suppressClickUntil = Date.now() + 300;
-    } else if (ratio <= 0.8) {
-      performStep(-1, x, y);
-      touchBaseDist = dist;
-      suppressClickUntil = Date.now() + 300;
+    if (ratio >= 1.22) {
+      if (triggerStep(1, x, y)) {
+        touchBaseDist = dist;
+        suppressClickUntil = Date.now() + 300;
+      } else {
+        setPreviewScale(ratio, x, y);
+      }
+    } else if (ratio <= 0.82) {
+      if (triggerStep(-1, x, y)) {
+        touchBaseDist = dist;
+        suppressClickUntil = Date.now() + 300;
+      } else {
+        setPreviewScale(ratio, x, y);
+      }
     } else {
       setPreviewScale(ratio, x, y);
     }
@@ -95,12 +123,11 @@ export function attachGridZoom(surface, { isDisabled = () => false, step, getAnc
     touchPinching = false;
     touchBaseDist = 0;
     suppressClickUntil = Date.now() + 250;
-    clearPreviewScale();
+    springBackPreview();
   }
   surface.addEventListener("touchend", endTouchPinch, { passive: true, signal });
   surface.addEventListener("touchcancel", endTouchPinch, { passive: true, signal });
 
-  // Prevent accidental photo open immediately after lifting from a 2-finger pinch.
   surface.addEventListener("click", (event) => {
     if (Date.now() < suppressClickUntil) {
       event.preventDefault();
@@ -108,32 +135,31 @@ export function attachGridZoom(surface, { isDisabled = () => false, step, getAnc
     }
   }, { capture: true, signal });
 
-  // Trackpad pinch & Ctrl+Wheel on Chromium/Firefox/Edge.
   surface.addEventListener("wheel", (event) => {
     if (!event.ctrlKey || isDisabled()) return;
     event.preventDefault();
     const dy = clamp(event.deltaY, -40, 40);
     wheelRatio *= Math.exp(-dy * 0.012);
-    if (wheelRatio >= 1.2) {
-      performStep(1, event.clientX, event.clientY);
-      wheelRatio = 1;
-    } else if (wheelRatio <= 0.83) {
-      performStep(-1, event.clientX, event.clientY);
-      wheelRatio = 1;
+    if (wheelRatio >= 1.18) {
+      if (triggerStep(1, event.clientX, event.clientY)) wheelRatio = 1;
+      else setPreviewScale(wheelRatio, event.clientX, event.clientY);
+    } else if (wheelRatio <= 0.84) {
+      if (triggerStep(-1, event.clientX, event.clientY)) wheelRatio = 1;
+      else setPreviewScale(wheelRatio, event.clientX, event.clientY);
     } else {
       setPreviewScale(wheelRatio, event.clientX, event.clientY);
     }
     clearTimeout(wheelTimer);
     wheelTimer = setTimeout(() => {
       wheelRatio = 1;
-      clearPreviewScale();
-    }, 160);
+      springBackPreview();
+    }, 150);
   }, { passive: false, signal });
 
-  // Safari desktop trackpad pinch (and block Safari iOS duplicate gesture zoom).
   surface.addEventListener("gesturestart", (event) => {
     if (isDisabled()) return;
     event.preventDefault();
+    cancelSettle();
     gestureBaseScale = event.scale || 1;
   }, { passive: false, signal });
 
@@ -143,12 +169,12 @@ export function attachGridZoom(surface, { isDisabled = () => false, step, getAnc
     if (touchPinching) return;
     const current = event.scale || 1;
     const ratio = current / (gestureBaseScale || 1);
-    if (ratio >= 1.22) {
-      performStep(1, event.clientX, event.clientY);
-      gestureBaseScale = current;
-    } else if (ratio <= 0.82) {
-      performStep(-1, event.clientX, event.clientY);
-      gestureBaseScale = current;
+    if (ratio >= 1.2) {
+      if (triggerStep(1, event.clientX, event.clientY)) gestureBaseScale = current;
+      else setPreviewScale(ratio, event.clientX, event.clientY);
+    } else if (ratio <= 0.83) {
+      if (triggerStep(-1, event.clientX, event.clientY)) gestureBaseScale = current;
+      else setPreviewScale(ratio, event.clientX, event.clientY);
     } else {
       setPreviewScale(ratio, event.clientX, event.clientY);
     }
@@ -158,12 +184,12 @@ export function attachGridZoom(surface, { isDisabled = () => false, step, getAnc
     if (isDisabled()) return;
     event.preventDefault();
     gestureBaseScale = 1;
-    clearPreviewScale();
+    springBackPreview();
   }, { passive: false, signal });
 
   return () => {
     clearTimeout(wheelTimer);
-    clearPreviewScale();
+    clearPreviewImmediate();
     controller.abort();
   };
 }
@@ -171,6 +197,8 @@ export function attachGridZoom(surface, { isDisabled = () => false, step, getAnc
 export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSwipe } = {}) {
   const MIN_SCALE = 1;
   const MAX_SCALE = 5;
+  const RUBBER_MIN = 0.84;
+  const RUBBER_MAX = 5.6;
   const DOUBLE_TAP_SCALE = 2.5;
 
   let scale = 1;
@@ -194,10 +222,14 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
 
   function apply(animate = false) {
     photoFrame.classList.toggle("is-animating", animate && !reducedMotion());
-    photoFrame.style.transform = scale > 1.001 ? `translate3d(${tx}px, ${ty}px, 0) scale(${scale})` : "";
-    viewer.classList.toggle("is-zoomed", scale > 1.001);
-    onZoomChange?.(scale);
+    photoFrame.style.transform = Math.abs(scale - 1) > 0.001 || tx || ty ? `translate3d(${tx}px, ${ty}px, 0) scale(${scale})` : "";
+    viewer.classList.toggle("is-zoomed", scale > 1.01);
+    onZoomChange?.(clamp(scale, MIN_SCALE, MAX_SCALE));
   }
+
+  photoFrame.addEventListener("transitionend", () => {
+    photoFrame.classList.remove("is-animating");
+  });
 
   function reset(animate = false) {
     scale = 1;
@@ -210,9 +242,11 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
     apply(animate);
   }
 
-  function zoomTo(targetScale, clientX, clientY, animate = false) {
-    const nextScale = clamp(targetScale, MIN_SCALE, MAX_SCALE);
-    if (nextScale <= 1.02) {
+  function zoomTo(targetScale, clientX, clientY, animate = false, allowRubber = false) {
+    const low = allowRubber ? RUBBER_MIN : MIN_SCALE;
+    const high = allowRubber ? RUBBER_MAX : MAX_SCALE;
+    const nextScale = clamp(targetScale, low, high);
+    if (!allowRubber && nextScale <= 1.02) {
       scale = 1;
       tx = 0;
       ty = 0;
@@ -224,12 +258,20 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
     const cy = stageRect.top + stageRect.height / 2;
     const fx = (clientX ?? cx) - cx;
     const fy = (clientY ?? cy) - cy;
-    const ratio = nextScale / scale;
+    const ratio = nextScale / (scale || 1);
     const clamped = clampPan(nextScale, fx - (fx - tx) * ratio, fy - (fy - ty) * ratio);
     scale = nextScale;
     tx = clamped.x;
     ty = clamped.y;
     apply(animate);
+  }
+
+  function settleBounds() {
+    if (scale < 1.04) {
+      reset(true);
+    } else if (scale > MAX_SCALE) {
+      zoomTo(MAX_SCALE, undefined, undefined, true, false);
+    }
   }
 
   function toggleDoubleZoom(clientX, clientY) {
@@ -246,7 +288,6 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
     };
   }
 
-  // Prevent browser pinch-zoom inside the viewer dialog.
   stage.addEventListener("touchmove", (event) => {
     if (event.touches.length >= 2 || scale > 1.01) event.preventDefault();
   }, { passive: false });
@@ -254,6 +295,7 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
   stage.addEventListener("pointerdown", (event) => {
     if (event.target.closest("a, button")) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
+    photoFrame.classList.remove("is-animating");
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
     stage.setPointerCapture?.(event.pointerId);
 
@@ -295,7 +337,13 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
 
     if (pointers.size >= 2 && pinchStart) {
       const m = pairMetrics();
-      const nextScale = clamp(pinchStart.scale * (m.dist / pinchStart.dist), MIN_SCALE, MAX_SCALE);
+      const rawScale = pinchStart.scale * (m.dist / pinchStart.dist);
+      const nextScale =
+        rawScale < MIN_SCALE
+          ? MIN_SCALE - (MIN_SCALE - clamp(rawScale, RUBBER_MIN, MIN_SCALE)) * 0.45
+          : rawScale > MAX_SCALE
+            ? MAX_SCALE + (clamp(rawScale, MAX_SCALE, RUBBER_MAX) - MAX_SCALE) * 0.45
+            : rawScale;
       const ratio = nextScale / pinchStart.scale;
       const fx0 = pinchStart.x - pinchStart.cx;
       const fy0 = pinchStart.y - pinchStart.cy;
@@ -330,7 +378,7 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
     if (pinchStart) {
       if (pointers.size < 2) {
         pinchStart = null;
-        if (scale < 1.05) reset(true);
+        settleBounds();
       }
       dragStart = null;
       return;
@@ -344,22 +392,12 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
       dragStart = null;
       viewer.classList.remove("is-panning");
 
-      if (scale <= 1.01) {
-        if (wasTouch && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-          onSwipe?.(dx < 0 ? 1 : -1);
-          lastTap = null;
-          return;
-        }
-        if (wasTouch && !moved) {
-          const now = Date.now();
-          if (lastTap && now - lastTap.time < 300 && Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 28) {
-            lastTap = null;
-            toggleDoubleZoom(event.clientX, event.clientY);
-          } else {
-            lastTap = { time: now, x: event.clientX, y: event.clientY };
-          }
-        }
-      } else if (wasTouch && !moved) {
+      if (scale <= 1.01 && wasTouch && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        onSwipe?.(dx < 0 ? 1 : -1);
+        lastTap = null;
+        return;
+      }
+      if (wasTouch && !moved) {
         const now = Date.now();
         if (lastTap && now - lastTap.time < 300 && Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 28) {
           lastTap = null;
@@ -380,9 +418,9 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
     toggleDoubleZoom(event.clientX, event.clientY);
   });
 
-  // Trackpad pinch & Ctrl+Wheel inside viewer, plus pan while zoomed.
   viewer.addEventListener("wheel", (event) => {
     if (!viewer.open) return;
+    photoFrame.classList.remove("is-animating");
     if (event.ctrlKey) {
       event.preventDefault();
       const dy = clamp(event.deltaY, -40, 40);
@@ -399,6 +437,7 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
   viewer.addEventListener("gesturestart", (event) => {
     if (!viewer.open) return;
     event.preventDefault();
+    photoFrame.classList.remove("is-animating");
     gestureStartScale = scale;
   }, { passive: false });
 
@@ -406,13 +445,13 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
     if (!viewer.open) return;
     event.preventDefault();
     if (pinchStart) return;
-    zoomTo(gestureStartScale * (event.scale || 1), event.clientX, event.clientY, false);
+    zoomTo(gestureStartScale * (event.scale || 1), event.clientX, event.clientY, false, true);
   }, { passive: false });
 
   viewer.addEventListener("gestureend", (event) => {
     if (!viewer.open) return;
     event.preventDefault();
-    if (scale < 1.05) reset(true);
+    settleBounds();
   }, { passive: false });
 
   return {

@@ -129,65 +129,7 @@ function getPostTags(post, tagUrl) {
     .map((tag) => ({ name: tag.name, url: tagUrl(tag) }));
 }
 
-const TITLE_FIT_SCRIPT = `(function() {
-  function fit() {
-    var page = document.querySelector(".archive-page");
-    var title = page && page.querySelector(".archive-watermark");
-    var box = page && (page.querySelector(".archive-hero__title") || page.querySelector(".archive-hero"));
-    if (!title || !box) return;
-    var style = getComputedStyle(box);
-    var narrow = window.innerWidth < 1024;
-    // 窄屏上刊头注记换到标题下方横排（见 archive.css），不再占标题那一行的宽度
-    var notes = narrow ? null : page.querySelector(".archive-masthead");
-    var available = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - (notes ? notes.getBoundingClientRect().width + parseFloat(getComputedStyle(notes).marginLeft) : 0);
-    if (available <= 0) return;
-    title.style.fontSize = "100px";
-    var range = document.createRange();
-    range.selectNodeContents(title);
-    var ink = range.getBoundingClientRect().width / 100;
-    var gutter = parseFloat(getComputedStyle(page).getPropertyValue("--grid-gutter")) || 24;
-    var share = narrow ? 1 : (5 * (available - 7 * gutter) / 8 + 4 * gutter) / available;
-    title.style.fontSize = ink > 0 ? Math.min(available * share / ink, window.innerHeight * 0.36) + "px" : "";
-    var masthead = page.querySelector(".archive-masthead");
-    if (masthead && narrow) {
-      masthead.style.fontSize = "";
-      masthead.style.marginTop = "";
-    }
-    // 桌面：刊头注记锁在大字右侧，高度严格等于大写 A 的字高（cap height）——
-    // 用 canvas 量出当前字号下「A」在基线以上的高度；最长的一柱按比例缩放到正好这么长；
-    // 再借一枚贴在基线上的零高探针，把注记的顶边对齐到大写字母的顶线
-    if (notes) {
-      var word = title.querySelector(".archive-watermark__word");
-      var probe = word && word.querySelector(".archive-watermark__baseline");
-      if (word && !probe) {
-        probe = document.createElement("span");
-        probe.className = "archive-watermark__baseline";
-        probe.setAttribute("aria-hidden", "true");
-        word.appendChild(probe);
-      }
-      var ws = getComputedStyle(word || title);
-      var canvas = fit.canvas || (fit.canvas = document.createElement("canvas"));
-      var ctx = canvas.getContext("2d");
-      ctx.font = ws.fontStyle + " " + ws.fontWeight + " " + ws.fontSize + " " + ws.fontFamily;
-      var cap = ctx.measureText("A").actualBoundingBoxAscent || parseFloat(ws.fontSize) * 0.72;
-      var REF = 11;
-      notes.style.fontSize = REF + "px";
-      notes.style.marginTop = "0px";
-      var cols = notes.children;
-      var tallest = 0;
-      for (var i = 0; i < cols.length; i++) tallest = Math.max(tallest, cols[i].getBoundingClientRect().height);
-      if (tallest > 0) notes.style.fontSize = Math.max(6, (REF * cap) / tallest) + "px";
-      if (probe) {
-        var holder = notes.parentElement;
-        var holderTop = holder.getBoundingClientRect().top + parseFloat(getComputedStyle(holder).paddingTop);
-        notes.style.marginTop = probe.getBoundingClientRect().top - cap - holderTop + "px";
-      }
-    }
-  }
-  window.__gnixFitArchiveTitle = fit;
-  fit();
-  fit();
-})();`;
+const TITLE_FIT_SCRIPT = `(function() { window.__gnixFitArchiveTitle = function() {}; })();`;
 
 // 季节组：迁移为带微小序列计数的标题风格（如 Autumn / 02）
 function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, formatReadTime, coverSrc, tagUrl, url_for, date_xml, date }) {

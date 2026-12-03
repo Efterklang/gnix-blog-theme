@@ -73,8 +73,10 @@
 
 .archive-hero__title {
   display: flex;
-  align-items: flex-start;
-  grid-column: 1 / span 8;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.75rem 1.25rem;
+  grid-column: 1 / -1;
   min-width: 0;
 }
 
@@ -92,79 +94,51 @@
   -webkit-user-select: none;
 }
 
-/* 基线探针：大字末尾一枚零宽零高的行内块，它的顶边就是基线（供刊头注记对齐用） */
-.archive-watermark__baseline {
-  display: inline-block;
-  width: 0;
-  height: 0;
-  vertical-align: baseline;
-}
-
 .archive-watermark__word {
   display: block;
   color: var(--title-text-color);
-  font-family: var(--article-font-family);
+  font-family: var(--font-sans-serif);
   font-size: 1em;
-  font-weight: 900;
+  font-weight: 700;
   text-transform: capitalize;
   line-height: inherit;
   letter-spacing: var(--type-editorial-tracking);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
-/* 核心修复：竖排彻底拆分为两根独立的立柱，绝不换行相碰 */
+/* 刊头注记：与大字同基线横排，克制清晰 */
 .archive-masthead {
   display: flex;
-  flex-direction: row; /* 水平并列两根竖排柱子 */
+  flex-direction: row;
+  align-items: baseline;
   gap: 0.75rem;
   flex: none;
-  /* 顶边与高度由 layout/archive.jsx 的内联脚本锁到大写 A 的顶线与字高（字号、margin-top 写在行内） */
-  align-self: flex-start;
-  margin-left: clamp(1rem, 2.5vw, 2rem);
   color: var(--sub-text-color);
   font-family: var(--font-mono, monospace);
-  font-size: var(--label-size);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  line-height: 1;
+  font-size: var(--type-ui-size);
+  letter-spacing: 0.02em;
+  line-height: 1.2;
 }
 
 .archive-masthead__col {
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  white-space: nowrap;
   display: inline-block;
   margin: 0;
   padding: 0;
+  white-space: nowrap;
 }
 
 .archive-masthead__stat {
-  display: block;
+  display: inline-block;
 }
 
-/* 窄屏：竖排两柱挤在大字右边会显得零碎——注记换到标题下方，横排成一行，与大字同一条左缘 */
 @media (max-width: 1023px) {
   .archive-hero__title {
-    flex-wrap: wrap;
-    row-gap: 1.25rem;
-  }
-
-  .archive-watermark {
-    flex-basis: 100%;
+    row-gap: 0.625rem;
   }
 
   .archive-masthead {
-    flex-basis: 100%;
-    gap: 1.5rem;
-    height: auto;
-    margin-left: 0;
-    padding-top: 0;
+    gap: 1rem;
     font-size: var(--label-size);
-    line-height: 1.4;
-  }
-
-  .archive-masthead__col {
-    writing-mode: horizontal-tb;
   }
 }
 

@@ -20,8 +20,8 @@
   --type-page-size: 1.75rem;
   --type-page-leading: calc(32 / 28);
   --type-heading-tracking: -0.015625rem;
-  --type-editorial-size: clamp(3.25rem, 8.5vw, 8rem);
-  --type-editorial-leading: 0.95;
+  --type-editorial-size: clamp(2.75rem, 5.6vw, 4.5rem);
+  --type-editorial-leading: 0.98;
   --type-editorial-tracking: -0.04em;
   --type-hero-size: clamp(2.75rem, 1.5rem + 3.6vw, 4.75rem);
   --type-display-size: clamp(2rem, 1.4rem + 2.6vw, 3.75rem);
@@ -1282,6 +1282,7 @@ html {
   background: transparent;
   color: var(--sub-text-color);
   font: var(--label-weight) var(--type-ui-size) / var(--type-ui-leading) var(--font-sans-serif);
+  text-decoration: none;
   cursor: pointer;
   transition: color 120ms ease;
 

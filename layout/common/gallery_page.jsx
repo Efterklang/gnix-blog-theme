@@ -6,12 +6,13 @@ const EMPTY_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="
 function placeholderStyle(photo) {
   return photo.placeholder ? `background-image:url('${photo.placeholder}');background-size:cover;background-position:center;background-repeat:no-repeat` : undefined;
 }
-function GalleryImage({ src, width, height, alt, first }) {
+function GalleryImage({ src, width, height, alt, first, cover = false }) {
+  const aspectStyle = cover ? undefined : `aspect-ratio:${width}/${height}`;
   return (
     <>
-      <img class="gallery-lazy" src={EMPTY_IMAGE} data-gallery-src={src} width={width} height={height} alt={alt} loading="lazy" decoding="async" fetchpriority={first ? "high" : "auto"} style={`aspect-ratio:${width}/${height}`} />
+      <img class="gallery-lazy" src={EMPTY_IMAGE} data-gallery-src={src} width={width} height={height} alt={alt} loading="lazy" decoding="async" fetchpriority={first ? "high" : "auto"} style={aspectStyle} />
       <noscript>
-        <img src={src} width={width} height={height} alt={alt} loading={first ? "eager" : "lazy"} decoding="async" style={`aspect-ratio:${width}/${height}`} />
+        <img src={src} width={width} height={height} alt={alt} loading={first ? "eager" : "lazy"} decoding="async" style={aspectStyle} />
       </noscript>
     </>
   );
@@ -68,24 +69,24 @@ module.exports = class extends Component {
     const isLocations = mode === "locations";
     const isTime = mode === "time";
     const overview = mode === "topics" || isLocations;
+    const isPhotos = !isMap && !overview;
     const cards = isLocations ? locationsList : topics;
     const chinese = String(helper.language_locale(page)).startsWith("zh");
     const labels = chinese
       ? {
           all: "全部",
-          viewLabel: "相册视图",
-          viewTime: "时间",
+          viewTime: "照片",
           viewAlbums: "相册",
           viewMap: "地图",
+          filter: "筛选",
+          reset: "重置",
           year: "时间",
           location: "地点",
           album: "相册",
           searchAlbums: "搜索相册",
-          clear: "清除",
-          backToAlbums: "相册",
-          zoom: "缩放网格",
-          zoomIn: "放大",
-          zoomOut: "缩小",
+          backToAlbums: "返回相册",
+          zoomIn: "放大网格",
+          zoomOut: "缩小网格",
           resetZoom: "重置缩放",
           view: "查看照片",
           previous: "上一张",
@@ -95,28 +96,26 @@ module.exports = class extends Component {
           map: "地图 ↗",
           story: "阅读博文 ↗",
           empty: "没有符合条件的照片",
-          mapControls: "地图控制",
           mapFit: "适配全部位置",
           mapSelection: "地图照片",
           mapLoading: "正在加载地图…",
           mapEmpty: "没有带位置信息的匹配照片",
           mapError: "地图未能加载",
           photosUnit: "张照片",
-          albumsUnit: "个相册",
+          removeFilter: "移除筛选",
         }
       : {
           all: "All",
-          viewLabel: "Gallery view",
-          viewTime: "Time",
+          viewTime: "Photos",
           viewAlbums: "Albums",
           viewMap: "Map",
+          filter: "Filter",
+          reset: "Reset",
           year: "Year",
           location: "Location",
           album: "Album",
           searchAlbums: "Search albums",
-          clear: "Clear",
-          backToAlbums: "Albums",
-          zoom: "Grid zoom",
+          backToAlbums: "Back to albums",
           zoomIn: "Zoom in",
           zoomOut: "Zoom out",
           resetZoom: "Reset zoom",
@@ -128,16 +127,23 @@ module.exports = class extends Component {
           map: "Map ↗",
           story: "Read story ↗",
           empty: "No matching photographs",
-          mapControls: "Map controls",
           mapFit: "Fit all locations",
           mapSelection: "Map selection",
           mapLoading: "Loading map…",
           mapEmpty: "No geotagged photographs match",
           mapError: "Map unavailable",
           photosUnit: "photos",
-          albumsUnit: "albums",
+          removeFilter: "Remove filter",
         };
-    const title = detail ? (chinese ? detail.title : detail.titleEn) : "Gallery";
+    const title = detail
+      ? chinese
+        ? detail.title
+        : detail.titleEn
+      : isMap
+        ? labels.viewMap
+        : isTime
+          ? labels.viewTime
+          : labels.viewAlbums;
     const photoMap = new Map(photos.map((photo) => [photo.id, photo]));
     const years = [...new Set([...topics.flatMap((item) => item.years || []), ...photos.map((photo) => photo.date.slice(0, 4))])].sort().reverse();
     const viewUrls = {
@@ -145,7 +151,6 @@ module.exports = class extends Component {
       topics: helper.localized_url_for("/gallery/"),
       map: helper.localized_url_for("/gallery/map/"),
     };
-    const activeView = isMap ? "map" : mode === "topics" ? "topics" : isTime ? "time" : "";
     const totalCount = isMap ? page.mappedCount || 0 : overview ? cards.length : photos.length;
     const yearGroups = isTime ? groupByYear(photos) : [];
 
@@ -159,6 +164,7 @@ module.exports = class extends Component {
         data-gallery-url-time={viewUrls.time}
         data-gallery-url-topics={viewUrls.topics}
         data-gallery-url-map={viewUrls.map}
+        data-remove-filter-label={labels.removeFilter}
       >
         <noscript>
           <style>{".gallery-page img.gallery-lazy{display:none}"}</style>
@@ -167,121 +173,108 @@ module.exports = class extends Component {
         <header class="gallery-header">
           <div class="gallery-header__lead">
             {detail ? (
-              <a class="gallery-back" href={viewUrls.topics} data-gallery-back>
-                <Icon name="arrow-left" size={14} />
-                <span>{labels.backToAlbums}</span>
+              <a class="gallery-back" href={viewUrls.topics} data-gallery-back aria-label={labels.backToAlbums}>
+                <Icon name="arrow-left" size={18} />
               </a>
             ) : null}
             <h1 class="gallery-title">{title}</h1>
+            <span class="gallery-count" data-gallery-count data-total={totalCount} aria-live="polite">
+              {totalCount}
+            </span>
           </div>
+
           <div class="gallery-header__actions">
             {page.relatedPost ? (
               <a class="gallery-story-link" href={helper.url_for(page.relatedPost.path)} title={page.relatedPost.title}>
                 {labels.story}
               </a>
             ) : null}
-            <nav class="gallery-views" aria-label={labels.viewLabel}>
-              <a class="gallery-views__item" href={viewUrls.time} data-gallery-view-link="time" aria-current={activeView === "time" ? "page" : undefined}>
-                <Icon name="clock" size={14} />
-                <span>{labels.viewTime}</span>
-              </a>
-              <a class="gallery-views__item" href={viewUrls.topics} data-gallery-view-link="topics" aria-current={activeView === "topics" ? "page" : undefined}>
-                <Icon name="layout-grid" size={14} />
-                <span>{labels.viewAlbums}</span>
-              </a>
-              <a class="gallery-views__item" href={viewUrls.map} data-gallery-view-link="map" aria-current={activeView === "map" ? "page" : undefined}>
-                <Icon name="map" size={14} />
-                <span>{labels.viewMap}</span>
-              </a>
-            </nav>
-          </div>
-        </header>
-
-        <div class="gallery-bar">
-          <div class="gallery-bar__filters">
-            {years.length ? (
-              <>
-                <button type="button" class="gallery-filter-btn" popovertarget="gallery-popover-year" data-filter-trigger="year" data-default-label={labels.year} aria-haspopup="dialog" aria-expanded="false">
-                  <span class="gallery-filter-btn__label" data-filter-label="year">{labels.year}</span>
-                </button>
-                <div id="gallery-popover-year" class="gallery-filter-popover" popover="auto" role="dialog" aria-label={labels.year} data-filter-popover="year">
-                  <div class="gallery-filter-popover__list">
-                    {["all", ...years].map((year) => (
-                      <button key={year} type="button" class="gallery-filter-option" data-gallery-year={year} aria-pressed={year === "all" ? "true" : "false"}>
-                        <span>{year === "all" ? labels.all : year}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            ) : null}
-
-            {locationsList.length ? (
-              <>
-                <button type="button" class="gallery-filter-btn" popovertarget="gallery-popover-place" data-filter-trigger="places" data-default-label={labels.location} aria-haspopup="dialog" aria-expanded="false">
-                  <span class="gallery-filter-btn__label" data-filter-label="places">{labels.location}</span>
-                </button>
-                <div id="gallery-popover-place" class="gallery-filter-popover" popover="auto" role="dialog" aria-label={labels.location} data-filter-popover="places">
-                  <div class="gallery-filter-popover__list">
-                    <button type="button" class="gallery-filter-option" data-gallery-place-filter="all" aria-pressed="true">
-                      <span>{labels.all}</span>
-                    </button>
-                    {locationsList.map((place) => (
-                      <button key={place.id} type="button" class="gallery-filter-option" data-gallery-place-filter={place.id} aria-pressed="false">
-                        <span>{chinese ? place.title : place.titleEn}</span>
-                        <span class="gallery-filter-option__count">{place.count}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            ) : null}
-
-            {topics.length ? (
-              <>
-                <button type="button" class="gallery-filter-btn" popovertarget="gallery-popover-topic" data-filter-trigger="topics" data-default-label={labels.album} aria-haspopup="dialog" aria-expanded="false">
-                  <span class="gallery-filter-btn__label" data-filter-label="topics">{labels.album}</span>
-                </button>
-                <div id="gallery-popover-topic" class="gallery-filter-popover gallery-filter-popover--wide" popover="auto" role="dialog" aria-label={labels.album} data-filter-popover="topics">
-                  <div class="gallery-filter-popover__search-wrap">
-                    <input type="search" class="gallery-filter-popover__search" data-gallery-topic-search placeholder={labels.searchAlbums} aria-label={labels.searchAlbums} />
-                  </div>
-                  <div class="gallery-filter-popover__list">
-                    <button type="button" class="gallery-filter-option" data-gallery-topic-filter="all" aria-pressed="true">
-                      <span>{labels.all}</span>
-                    </button>
-                    {topics.map((item) => (
-                      <button key={item.id} type="button" class="gallery-filter-option" data-gallery-topic-filter={item.id} aria-pressed="false">
-                        <span>{chinese ? item.title : item.titleEn}</span>
-                        <span class="gallery-filter-option__count">{item.count}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            ) : null}
-
-            <button type="button" class="gallery-filter-clear" data-gallery-clear hidden>
-              {labels.clear}
-            </button>
-          </div>
-
-          <div class="gallery-bar__meta">
-            <span class="gallery-count" data-gallery-count data-total={totalCount} aria-live="polite">
-              {totalCount}
-            </span>
             {!isMap ? (
-              <div class="gallery-density">
-                <button type="button" class="gallery-density__btn" data-gallery-zoom-out aria-label={labels.zoomOut}>
-                  <Icon name="minus" size={14} />
+              <div class="gallery-zoom-controls">
+                <button type="button" class="gallery-icon-btn" data-gallery-zoom-out aria-label={labels.zoomOut} title={labels.zoomOut}>
+                  <Icon name="minus" size={16} />
                 </button>
-                <button type="button" class="gallery-density__btn" data-gallery-zoom-in aria-label={labels.zoomIn}>
-                  <Icon name="plus" size={14} />
+                <button type="button" class="gallery-icon-btn" data-gallery-zoom-in aria-label={labels.zoomIn} title={labels.zoomIn}>
+                  <Icon name="plus" size={16} />
                 </button>
               </div>
             ) : null}
           </div>
-        </div>
+        </header>
+
+        {isPhotos ? (
+          <>
+            <div class="gallery-chips" data-gallery-chips hidden>
+              <div class="gallery-chips__list" data-gallery-chips-list></div>
+              <button type="button" class="gallery-chips__reset" data-gallery-clear>
+                {labels.reset}
+              </button>
+            </div>
+
+            <div id="gallery-filter-sheet" class="popup-card gallery-sheet" popover="auto" role="dialog" aria-label={labels.filter} data-filter-sheet>
+              <header class="gallery-sheet__head">
+                <h2 class="gallery-sheet__title">{labels.filter}</h2>
+                <div class="gallery-sheet__head-actions">
+                  <button type="button" class="gallery-sheet__reset" data-gallery-clear hidden>
+                    {labels.reset}
+                  </button>
+                  <button type="button" class="gallery-sheet__close" popovertarget="gallery-filter-sheet" popovertargetaction="hide" aria-label={labels.close}>
+                    <Icon name="x" size={16} />
+                  </button>
+                </div>
+              </header>
+
+              <div class="gallery-sheet__body">
+                {years.length ? (
+                  <section class="gallery-sheet__section">
+                    <h3 class="gallery-sheet__label">{labels.year}</h3>
+                    <div class="gallery-sheet__pills">
+                      {["all", ...years].map((year) => (
+                        <button key={year} type="button" class="gallery-pill" data-gallery-year={year} aria-pressed={year === "all" ? "true" : "false"}>
+                          {year === "all" ? labels.all : year}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                ) : null}
+
+                {locationsList.length ? (
+                  <section class="gallery-sheet__section">
+                    <h3 class="gallery-sheet__label">{labels.location}</h3>
+                    <div class="gallery-sheet__pills">
+                      <button type="button" class="gallery-pill" data-gallery-place-filter="all" aria-pressed="true">
+                        {labels.all}
+                      </button>
+                      {locationsList.map((place) => (
+                        <button key={place.id} type="button" class="gallery-pill" data-gallery-place-filter={place.id} aria-pressed="false">
+                          {chinese ? place.title : place.titleEn}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                ) : null}
+
+                {topics.length ? (
+                  <section class="gallery-sheet__section gallery-sheet__section--albums">
+                    <h3 class="gallery-sheet__label">{labels.album}</h3>
+                    <input type="search" class="gallery-sheet__search" data-gallery-topic-search placeholder={labels.searchAlbums} aria-label={labels.searchAlbums} />
+                    <div class="gallery-sheet__list">
+                      <button type="button" class="gallery-sheet__option" data-gallery-topic-filter="all" aria-pressed="true">
+                        <span>{labels.all}</span>
+                      </button>
+                      {topics.map((item) => (
+                        <button key={item.id} type="button" class="gallery-sheet__option" data-gallery-topic-filter={item.id} aria-pressed="false">
+                          <span class="gallery-sheet__option-name">{chinese ? item.title : item.titleEn}</span>
+                          <span class="gallery-sheet__option-count">{item.count}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                ) : null}
+              </div>
+            </div>
+          </>
+        ) : null}
 
         {isMap ? (
           <section
@@ -328,7 +321,7 @@ module.exports = class extends Component {
           </section>
         ) : overview ? (
           <div class="gallery-surface" data-gallery-surface>
-            <div class="gallery-topics" data-gallery-topics data-gallery-masonry>
+            <div class="gallery-albums" data-gallery-albums>
               {cards.map((item, index) => {
                 const cover = photoMap.get(item.coverIds[0]);
                 const groupPhotos = photos.filter((photo) => (isLocations ? placeId(photo) === item.id : photo.topic.id === item.id));
@@ -343,20 +336,18 @@ module.exports = class extends Component {
                 return (
                   <a
                     key={item.id}
-                    class="gallery-topic"
+                    class="gallery-album"
                     data-gallery-topic={item.id}
                     data-filter-groups={JSON.stringify(filterGroups)}
                     data-years={item.years.join(",")}
-                    data-ratio={cover.width / cover.height}
                     href={helper.localized_url_for(`/gallery/${isLocations ? "locations/" : ""}${item.id}/`)}
-                    aria-label={chinese ? item.title : item.titleEn}
                   >
-                    <div class="gallery-topic-image" style={placeholderStyle(cover)}>
-                      <GalleryImage src={displayUrl(cover)} width={cover.width} height={cover.height} alt={chinese ? item.title : item.titleEn} first={index === 0} />
+                    <div class="gallery-album__cover" style={placeholderStyle(cover)}>
+                      <GalleryImage src={displayUrl(cover)} width={cover.width} height={cover.height} alt={chinese ? item.title : item.titleEn} first={index === 0} cover />
                     </div>
-                    <div class="gallery-caption gallery-caption--album">
-                      <span class="gallery-caption-title">{chinese ? item.title : item.titleEn}</span>
-                      <span class="gallery-caption-count">{item.count}</span>
+                    <div class="gallery-album__meta">
+                      <span class="gallery-album__title">{chinese ? item.title : item.titleEn}</span>
+                      <span class="gallery-album__count">{item.count}</span>
                     </div>
                   </a>
                 );
@@ -421,23 +412,22 @@ module.exports = class extends Component {
               </div>
             </div>
             <div class="gallery-viewer-stage" data-viewer-stage>
-              <figure class="gallery-viewer-photo" data-viewer-photo>
-                <figcaption class="gallery-caption gallery-viewer-caption">
-                  <div class="gallery-viewer-identity">
-                    <h2 id="gallery-viewer-title" data-viewer-title>{labels.view}</h2>
-                    <span class="gallery-viewer-meta" data-viewer-meta></span>
-                  </div>
-                  <div class="gallery-viewer-facts">
-                    <a data-viewer-map target="_blank" rel="noopener noreferrer" hidden>
-                      {labels.map}
-                    </a>
-                    <a data-viewer-original target="_blank" rel="noopener noreferrer">
-                      {labels.original}
-                    </a>
-                  </div>
-                </figcaption>
-              </figure>
+              <figure class="gallery-viewer-photo" data-viewer-photo></figure>
             </div>
+            <footer class="gallery-viewer-footer">
+              <div class="gallery-viewer-identity">
+                <h2 id="gallery-viewer-title" data-viewer-title>{labels.view}</h2>
+                <span class="gallery-viewer-meta" data-viewer-meta></span>
+              </div>
+              <div class="gallery-viewer-facts">
+                <a data-viewer-map target="_blank" rel="noopener noreferrer" hidden>
+                  {labels.map}
+                </a>
+                <a data-viewer-original target="_blank" rel="noopener noreferrer">
+                  {labels.original}
+                </a>
+              </div>
+            </footer>
           </dialog>
         ) : null}
       </main>

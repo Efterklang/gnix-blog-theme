@@ -10,7 +10,7 @@ x-changelog [hidden] { display: none !important; }
 x-changelog a { text-decoration: none; }
 
 .changelog-header { display: flex; justify-content: space-between; align-items: end; gap: 2rem; padding-bottom: 2.5rem; }
-.changelog-header h1 { display: flex; align-items: start; gap: 0.2em; margin: 0; font-size: clamp(3rem, 6.5vw, 6rem); font-weight: 700; line-height: 1; letter-spacing: var(--type-editorial-tracking); }
+.changelog-header h1 { display: flex; align-items: baseline; gap: 0.25em; margin: 0; font-family: var(--font-sans-serif); font-size: var(--type-editorial-size); font-weight: 700; line-height: var(--type-editorial-leading); letter-spacing: var(--type-editorial-tracking); }
 .changelog-total { padding-top: 0.4em; color: var(--sub-text-color); font: 400 var(--type-label-size) / 1 var(--font-mono); letter-spacing: 0; }
 
 .changelog-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-block: 1.25rem; border-block: 0.5px solid var(--rule); }
@@ -72,7 +72,6 @@ x-changelog :is(a, button, select, summary):focus-visible { outline: var(--focus
 @media (max-width: 760px) {
   .main-content:has(> .changelog-page) { padding-top: 1.5rem; }
   .changelog-header { flex-direction: column; align-items: start; gap: 1.25rem; padding-bottom: 1.5rem; }
-  .changelog-header h1 { font-size: clamp(2.6rem, 9.5vw, 4rem); }
   .changelog-toolbar { align-items: start; flex-direction: column; }
   .changelog-filter { min-height: 44px; padding-inline: 0.7rem; }
   .changelog-layout { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding-top: 1.5rem; }

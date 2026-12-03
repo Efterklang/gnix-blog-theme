@@ -46,7 +46,28 @@ const CITIES = [
   ["苏州", "Suzhou", 31.30, 120.60, 45],
   ["宜宾", "Yibin", 28.75, 104.64, 40],
   ["乐山", "Leshan", 29.55, 103.77, 40],
+  ["上海", "Shanghai", 31.23, 121.47, 75],
+  ["安顺", "Anshun", 26.25, 105.95, 65],
+  ["晋城", "Jincheng", 35.49, 112.85, 80],
 ];
+
+function resolveNearbyCity(latitude, longitude) {
+  return CITIES.map(([city, cityEn, lat, lon, radius]) => {
+    const north = (latitude - lat) * 111.32;
+    const east = (longitude - lon) * 111.32 * Math.cos((latitude * Math.PI) / 180);
+    return { city, cityEn, radius, distance: Math.hypot(north, east) };
+  })
+    .filter((city) => city.distance <= city.radius)
+    .sort((a, b) => a.distance - b.distance)[0];
+}
+
+function enrichGps(gps) {
+  if (!gps || !Number.isFinite(gps.latitude) || !Number.isFinite(gps.longitude)) return gps;
+  if (gps.city) return gps;
+  const nearby = resolveNearbyCity(gps.latitude, gps.longitude);
+  if (!nearby) return gps;
+  return { ...gps, city: nearby.city, cityEn: nearby.cityEn };
+}
 
 function topicFromPath(sourcePath) {
   const folder = String(sourcePath).split("/").slice(1, -1).join("/") || "MISC";
@@ -61,11 +82,7 @@ function locationFromExif(exif = {}) {
   if (exif.GPSLatitudeRef === "S") latitude = -Math.abs(latitude);
   if (exif.GPSLongitudeRef === "W") longitude = -Math.abs(longitude);
   if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
-  const nearby = CITIES.map(([city, cityEn, lat, lon, radius]) => {
-    const north = (latitude - lat) * 111.32;
-    const east = (longitude - lon) * 111.32 * Math.cos(latitude * Math.PI / 180);
-    return { city, cityEn, radius, distance: Math.hypot(north, east) };
-  }).filter((city) => city.distance <= city.radius).sort((a, b) => a.distance - b.distance)[0];
+  const nearby = resolveNearbyCity(latitude, longitude);
   return { latitude, longitude, city: nearby?.city || "", cityEn: nearby?.cityEn || "" };
 }
 
@@ -141,4 +158,4 @@ function enhanceGalleryLinks(content, gallery, helper) {
   });
 }
 
-module.exports = { topicFromPath, locationFromExif, buildTopics, buildLocations, enhanceGalleryLinks, displayUrl, placeId };
+module.exports = { topicFromPath, locationFromExif, enrichGps, buildTopics, buildLocations, enhanceGalleryLinks, displayUrl, placeId };

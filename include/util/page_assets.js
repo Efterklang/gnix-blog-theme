@@ -43,7 +43,7 @@ function getPageAssets(page, helper) {
       modules.push("/js/gallery-map.js");
     }
   }
-  if (archive || page.gallery) styles.push("/css/navigation-picker.css");
+  if (archive) styles.push("/css/navigation-picker.css");
   if (page.graph) {
     styles.push("/css/graph.css");
     modules.push("/js/graph.js");

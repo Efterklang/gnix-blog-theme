@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const { getLanguage, getLanguageBasePath, getLanguageKeys, isI18nEnabled, filterByLanguage } = require("../../util/i18n");
-const { displayUrl, placeId } = require("../../util/gallery");
+const { displayUrl, placeId, enrichGps, buildLocations } = require("../../util/gallery");
 const { isEncrypted } = require("../encrypt");
 
 let maplibreAssets = null;
@@ -63,14 +63,19 @@ module.exports = (hexo) => {
     if (!gallery?.photos?.length || !gallery.topics?.length) return [];
     const fullConfig = Object.assign({}, this.config, this.config.theme_config, hexo.theme.config);
     const languages = isI18nEnabled(fullConfig) ? getLanguageKeys(fullConfig) : [null];
-    const mapPhotos = buildMapData(gallery.photos);
+    const allPhotos = gallery.photos.map((photo) => {
+      const gps = enrichGps(photo.gps);
+      return gps === photo.gps ? photo : { ...photo, gps };
+    });
+    const allLocations = buildLocations(allPhotos);
+    const mapPhotos = buildMapData(allPhotos);
     const routes = [
       { suffix: "", mode: "topics" },
       { suffix: "all/", mode: "time" },
       { suffix: "map/", mode: "map" },
       { suffix: "locations/", mode: "locations" },
       ...gallery.topics.map((topic) => ({ suffix: `${topic.id}/`, mode: "topic", topic })),
-      ...(gallery.locations || []).map((location) => ({ suffix: `locations/${location.id}/`, mode: "location", location })),
+      ...allLocations.map((location) => ({ suffix: `locations/${location.id}/`, mode: "location", location })),
     ];
     const pages = languages.flatMap((key) => {
       const prefix = key ? getLanguageBasePath(fullConfig, key) : "";
@@ -87,16 +92,16 @@ module.exports = (hexo) => {
           location,
           relatedPost: topic ? relatedPost(topic, posts) : null,
           topics: gallery.topics,
-          locations: gallery.locations || [],
+          locations: allLocations,
           mappedCount: mapPhotos.length,
           photos:
             mode === "map"
               ? []
               : topic
-                ? gallery.photos.filter((photo) => photo.topic.id === topic.id)
+                ? allPhotos.filter((photo) => photo.topic.id === topic.id)
                 : location
-                  ? gallery.photos.filter((photo) => (photo.gps?.city || "未定位") === location.title)
-                  : gallery.photos,
+                  ? allPhotos.filter((photo) => (photo.gps?.city || "未定位") === location.title)
+                  : allPhotos,
           ...(key ? {
             i18n_lang: key,
             lang: getLanguage(fullConfig, key).locale,

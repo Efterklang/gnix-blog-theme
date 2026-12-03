@@ -2,28 +2,42 @@ const { Component } = require("../include/util/common");
 const { filterByLanguage } = require("../include/util/i18n");
 const { isEncrypted } = require("../include/hexo/encrypt");
 
-// 固定指针的年份刻度尺：触摸与触控板使用原生滚动、惯性和吸附；鼠标补充拖动。
-// 大年份是当前刻度的入口，选择保存在 sessionStorage，后退时仍在原来的年份。
+// 固定指针的光学聚焦年份刻度尺：年份只在刻度线上出现一次，靠近指针时连续放大聚焦。
+// 点击未对准的年份平滑拨至指针预览篇数，点击已对准年份或上方计数直接进入该年归档。
 const ARCHIVE_SCALE_SCRIPT = `(function () {
   var root = document.querySelector(".home-archive");
   var viewport = root && root.querySelector(".home-archive__viewport");
   if (!viewport) return;
   var ticks = [].slice.call(viewport.querySelectorAll("[data-home-year]"));
-  var figure = root.querySelector("[data-home-figure]");
-  var readout = root.querySelector("[data-home-readout]");
   var count = root.querySelector("[data-home-count]");
+  var countText = root.querySelector("[data-home-count-text]");
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   var KEY = "gnix:home-year";
   var active = null;
   var drag = null;
   var dragged = false;
   var wheelTimer = 0;
+  var frame = 0;
 
   function position(tick) { return tick.parentElement.offsetLeft; }
+  function stepSize() { return (ticks[0] && ticks[0].parentElement.offsetWidth) || 96; }
   function nearest() {
     return ticks.reduce(function (best, tick) {
       return Math.abs(position(tick) - viewport.scrollLeft) < Math.abs(position(best) - viewport.scrollLeft) ? tick : best;
     }, ticks[0]);
+  }
+  function updateFocus() {
+    frame = 0;
+    var step = Math.max(1, stepSize());
+    var left = viewport.scrollLeft;
+    ticks.forEach(function (tick) {
+      var dist = Math.abs(position(tick) - left);
+      var focus = Math.max(0, Math.min(1, 1 - dist / (step * 0.95)));
+      tick.style.setProperty("--focus", focus.toFixed(3));
+    });
+  }
+  function scheduleFocus() {
+    if (!frame) frame = requestAnimationFrame(updateFocus);
   }
   function select(tick) {
     if (!tick || tick === active) return;
@@ -37,12 +51,11 @@ const ARCHIVE_SCALE_SCRIPT = `(function () {
         t.removeAttribute("aria-current");
       }
     });
-    figure.textContent = tick.dataset.homeYear + "↗";
-    readout.href = tick.href;
-    readout.setAttribute("aria-label", tick.getAttribute("aria-label"));
     if (count) {
       var writings = Number(tick.dataset.homeYearCount || 0);
-      count.textContent = writings + (writings === 1 ? " writing" : " writings");
+      var label = writings + (writings === 1 ? " writing" : " writings");
+      if (countText) countText.textContent = label;
+      else count.textContent = label;
       count.href = tick.href;
       count.setAttribute("aria-label", tick.getAttribute("aria-label"));
     }
@@ -51,6 +64,7 @@ const ARCHIVE_SCALE_SCRIPT = `(function () {
   function align(tick, smooth) {
     viewport.scrollTo({ left: position(tick), behavior: smooth && !reduced.matches ? "smooth" : "instant" });
     select(tick);
+    updateFocus();
   }
   function settle() {
     var tick = nearest();
@@ -65,8 +79,10 @@ const ARCHIVE_SCALE_SCRIPT = `(function () {
   } catch (e) {}
   align(restored, false);
 
-  viewport.addEventListener("scroll", function () { select(nearest()); }, { passive: true });
-  // 键盘聚焦时直接定位，Tab 与方向键都能抵达最后一年。
+  viewport.addEventListener("scroll", function () {
+    select(nearest());
+    scheduleFocus();
+  }, { passive: true });
   viewport.addEventListener("focusin", function (event) {
     var tick = event.target.closest("[data-home-year]");
     if (tick && tick.matches(":focus-visible")) align(tick, false);
@@ -79,7 +95,7 @@ const ARCHIVE_SCALE_SCRIPT = `(function () {
     else if (event.key === "End") index = ticks.length - 1;
     else return;
     event.preventDefault();
-    align(ticks[index], false);
+    align(ticks[index], true);
     if (event.target.closest("[data-home-year]")) ticks[index].focus({ preventScroll: true });
   });
 
@@ -118,10 +134,16 @@ const ARCHIVE_SCALE_SCRIPT = `(function () {
       return;
     }
     var tick = event.target.closest("[data-home-year]");
-    if (tick) select(tick);
+    if (!tick) return;
+    // 未对准指针的年份点击后先平滑转到指针下预览；已对准的年份直接打开归档。
+    if (tick !== active && event.detail !== 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+      event.preventDefault();
+      align(tick, true);
+      return;
+    }
+    select(tick);
   }, true);
 
-  // 鼠标滚轮也能拨尺；横向触控板输入交给浏览器，在边缘继续允许页面纵向滚动。
   viewport.addEventListener("wheel", function (event) {
     if (event.ctrlKey || event.deltaX || !event.deltaY || ticks.length < 2) return;
     var max = viewport.scrollWidth - viewport.clientWidth;
@@ -219,7 +241,6 @@ module.exports = class extends Component {
                 <p class="home-hero__intro">I was born in Qingdao, Shandong, in 2004.</p>
                 <p class="home-hero__intro home-hero__intro--muted">This space archives my essays and technical notes.</p>
               </div>
-              <a class="home-hero__collections" href={archiveUrl}>View Collections</a>
             </div>
           </div>
 
@@ -246,26 +267,23 @@ module.exports = class extends Component {
             <nav class="home-hero__caption home-archive" style={`--i:${order++}`} aria-label="Archive">
               <div class="home-archive__heading">
                 <a class="home-archive__count" data-home-count="" href={years.length ? yearUrl(years[0].year) : archiveUrl} aria-label={years.length ? `${years[0].year}, ${writingsLabel(years[0].count)}` : null}>
-                  {writingsLabel(years[0]?.count || 0)}
+                  <span data-home-count-text="">{writingsLabel(years[0]?.count || 0)}</span>
+                  <span class="home-archive__count-arrow" aria-hidden="true">↗</span>
                 </a>
-                {years.length ? (
-                  <a class="home-archive__readout" data-home-readout href={yearUrl(years[0].year)} aria-label={`${years[0].year}, ${writingsLabel(years[0].count)}`}>
-                    <span class="home-archive__figure" data-home-figure="">{`${years[0].year}↗`}</span>
-                  </a>
-                ) : null}
               </div>
 
-              {/* 指针固定在第一格；原生滚动让刻度与年份一起经过它。 */}
+              {/* 指针固定在第一格；年份仅在刻度上出现一次，经过指针时连续放大聚焦。 */}
               {years.length ? (
                 <div class="home-archive__scale">
                   <span class="home-archive__needle" aria-hidden="true"></span>
-                  <section class="home-archive__viewport" tabindex="0" aria-label="Scroll to choose a year. Use the arrow keys, then open the year above.">
+                  <section class="home-archive__viewport" tabindex="0" aria-label="Scroll to choose a year. Use the arrow keys, then open the tuned year.">
                     <ul class="home-archive__years">
                       {years.map(({ year, count }, index) => (
                         <li key={year}>
                           <a
                             class="home-archive__year"
                             href={yearUrl(year)}
+                            style={index === 0 ? "--focus:1" : "--focus:0"}
                             data-home-year={year}
                             data-home-year-count={count}
                             data-tuned={index === 0 ? "true" : undefined}
@@ -273,11 +291,14 @@ module.exports = class extends Component {
                             aria-label={`${year}, ${writingsLabel(count)}`}
                           >
                             <span class="home-archive__tick"></span>
-                            <span class="home-archive__year-value">{String(year).slice(-2)}</span>
+                            <span class="home-archive__year-value">
+                              <span>{year}</span>
+                              <span class="home-archive__year-arrow" aria-hidden="true">↗</span>
+                            </span>
                           </a>
                         </li>
                       ))}
-                      {/* 一屏减一格的尾段，保证最早一年也能停在指针下，不伪造更多年份。 */}
+                      {/* 尾段留白，保证最早一年也能停在指针下，不伪造更多年份。 */}
                       <li class="home-archive__origin" aria-hidden="true"></li>
                     </ul>
                   </section>
