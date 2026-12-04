@@ -179,14 +179,15 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
   let galleryFilterLabel = null;
   if (page.gallery) {
     const chinese = String(helper.language_locale(page)).startsWith("zh");
-    const mode = page.galleryMode || "topics";
+    const mode = page.galleryMode || "time";
+    const ensureSlash = (url) => (url.endsWith("/") ? url : `${url}/`);
     const views = [
-      ["time", "/gallery/all/", chinese ? "照片" : "Photos", "clock"],
-      ["topics", "/gallery/", chinese ? "相册" : "Albums", "layout-grid"],
+      ["time", "/gallery/", chinese ? "照片" : "Photos", "clock"],
+      ["topics", "/gallery/albums/", chinese ? "相册" : "Albums", "layout-grid"],
       ["map", "/gallery/map/", chinese ? "地图" : "Map", "map"],
     ].map(([key, path, label, icon]) => ({
       key,
-      url: helper.localized_url_for(path, langKey),
+      url: ensureSlash(helper.localized_url_for(path, langKey)),
       label,
       icon,
       current: key === (mode === "map" ? "map" : mode === "topics" ? "topics" : mode === "time" ? "time" : ""),
@@ -195,7 +196,7 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
     const detail = page.topic || page.location;
     context = {
       kind: "gallery-views",
-      label: detail ? (chinese ? detail.title : detail.titleEn) : currentView?.label || (chinese ? "相册" : "Albums"),
+      label: detail ? (chinese ? detail.title : detail.titleEn) : currentView?.label || (chinese ? "照片" : "Photos"),
       menuLabel: chinese ? "切换视图" : "Switch view",
       views,
     };

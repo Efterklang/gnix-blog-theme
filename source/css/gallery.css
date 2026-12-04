@@ -1,4 +1,4 @@
-/* Gallery shares the site navbar and unified editorial title typography. */
+/* Gallery shares the site navbar, sharp unrounded photographs, and unified editorial titles. */
 .main-content:has(> .gallery-page) {
   max-width: 96rem;
   padding: 1rem var(--page-margin) 2.5rem;
@@ -26,6 +26,11 @@
   --popup-inset: var(--popup-top) auto auto var(--page-margin);
   --popup-width: 12rem;
   --popup-padding: 0.375rem;
+}
+
+.gallery-view-popover::backdrop,
+.gallery-sheet::backdrop {
+  background: color-mix(in oklab, var(--title-text-color) 10%, transparent);
 }
 
 @media (max-width: 1023px) {
@@ -173,7 +178,7 @@
 
 .gallery-story-link {
   padding: 0.375rem 0.625rem;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   color: var(--sub-text-color);
   font: var(--type-ui-font);
   white-space: nowrap;
@@ -268,6 +273,7 @@
   min-height: 1.875rem;
   padding: 0 0.5rem;
   border: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--sub-text-color);
   font: var(--type-ui-font);
@@ -280,8 +286,9 @@
 
 .gallery-sheet {
   --popup-inset: var(--popup-top) var(--page-margin) auto auto;
-  --popup-width: min(22.5rem, calc(100vw - 2rem));
+  --popup-width: min(26rem, calc(100vw - 2rem));
   --popup-padding: 0;
+  max-height: min(36rem, calc(100dvh - var(--popup-top) - 1rem - env(safe-area-inset-bottom)));
   overflow: hidden;
 }
 
@@ -296,151 +303,149 @@
   }
 }
 
-.gallery-sheet__head {
+.gallery-sheet__label {
+  margin: 0;
+  color: var(--sub-text-color);
+  font-family: var(--font-label);
+  font-size: var(--label-size);
+  font-weight: var(--label-weight);
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Row 1: Year — compact inline Swiss segmented row matching preference-quick__row. */
+.gallery-sheet__row {
   flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.875rem 0.75rem 0.75rem 1rem;
-  border-bottom: 0.5px solid var(--rule);
+  padding: 0.625rem 0.875rem;
 }
 
-.gallery-sheet__title {
-  margin: 0;
-  color: var(--title-text-color);
-  font: var(--font-weight-semibold) var(--type-body-size) / 1.2 var(--font-sans-serif);
-}
-
-.gallery-sheet__head-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-.gallery-sheet__reset {
-  min-height: 2rem;
-  padding: 0 0.5rem;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--sub-text-color);
-  font: var(--type-ui-font);
-  cursor: pointer;
-}
-
-.gallery-sheet__reset:hover {
-  background: var(--hover-fill);
-  color: var(--title-text-color);
-}
-
-.gallery-sheet__reset[hidden] {
-  display: none;
-}
-
-.gallery-sheet__close {
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--sub-text-color);
-  cursor: pointer;
-}
-
-.gallery-sheet__close:hover {
-  background: var(--hover-fill);
-  color: var(--title-text-color);
-}
-
-.gallery-sheet__body {
-  display: flex;
-  flex-direction: column;
-  gap: 1.125rem;
-  min-height: 0;
-  padding: 0.9rem 1rem 1rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.gallery-sheet__section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.gallery-sheet__label {
-  margin: 0;
-  color: var(--sub-text-color);
-  font: var(--label-weight) var(--type-caption-size) / 1.2 var(--font-sans-serif);
-  letter-spacing: 0.04em;
-}
-
-.gallery-sheet__pills {
-  display: flex;
+.gallery-sheet__years {
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--hover-fill);
 }
 
-.gallery-pill {
-  min-height: 2rem;
-  padding: 0 0.75rem;
+.gallery-sheet__year {
+  min-width: 3.125rem;
+  min-height: 1.875rem;
+  padding: 0 0.625rem;
   border: 0;
-  border-radius: 999px;
-  background: var(--hover-fill);
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
   color: var(--sub-text-color);
-  font: var(--type-ui-font);
+  font: var(--type-ui-size) / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition:
     background-color 120ms ease,
     color 120ms ease;
 }
 
-.gallery-pill:hover {
-  background: color-mix(in oklab, var(--title-text-color) 11%, transparent);
+.gallery-sheet__year:hover {
   color: var(--title-text-color);
 }
 
-.gallery-pill[aria-pressed="true"] {
+.gallery-sheet__year[aria-pressed="true"] {
   background: var(--title-text-color);
   color: var(--base);
   font-weight: 500;
 }
 
+/* Row 2 & 3: Places (3-col aligned grid) and Albums (single scrollable 2-col grid). */
+.gallery-sheet__section {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.625rem 0.875rem 0.75rem;
+  border-top: 0.5px solid var(--rule);
+}
+
+.gallery-sheet__section--albums {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-bottom: 0;
+}
+
+.gallery-sheet__section-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.gallery-sheet__search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  max-width: 13.5rem;
+}
+
+.gallery-sheet__search-icon {
+  position: absolute;
+  left: 0.55rem;
+  color: var(--sub-text-color);
+  pointer-events: none;
+}
+
 .gallery-sheet__search {
   box-sizing: border-box;
   width: 100%;
-  min-height: 2.25rem;
-  padding: 0.375rem 0.75rem;
+  min-height: 1.875rem;
+  padding: 0.25rem 0.625rem 0.25rem 1.75rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: 7px;
   background: var(--hover-fill);
   color: var(--title-text-color);
   font: var(--type-ui-font);
 }
 
-.gallery-sheet__list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: 13.5rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+.gallery-sheet__search:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -1px;
 }
 
-.gallery-sheet__option {
+.gallery-sheet__places {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.gallery-sheet__albums {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 3px 6px;
+  margin-inline: -0.25rem;
+  padding: 0 0.25rem 0.75rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--overlay0) transparent;
+}
+
+.gallery-sheet__cell {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  width: 100%;
-  min-height: 2.25rem;
-  padding: 0.375rem 0.625rem;
+  gap: 0.45rem;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0.25rem 0.55rem;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 7px;
   background: transparent;
   color: var(--sub-text-color);
   font: var(--type-ui-font);
@@ -451,37 +456,87 @@
     color 120ms ease;
 }
 
-.gallery-sheet__option[hidden] {
+.gallery-sheet__cell[hidden] {
   display: none;
 }
 
-.gallery-sheet__option:hover {
+.gallery-sheet__cell:hover {
   background: var(--hover-fill);
   color: var(--title-text-color);
 }
 
-.gallery-sheet__option[aria-pressed="true"] {
+.gallery-sheet__cell[aria-pressed="true"] {
   background: var(--title-text-color);
   color: var(--base);
   font-weight: 500;
 }
 
-.gallery-sheet__option-name {
+.gallery-sheet__cell-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.gallery-sheet__option-count {
+.gallery-sheet__cell-count {
   flex: none;
-  opacity: 0.72;
+  opacity: 0.62;
   font: var(--type-caption-size) / 1 var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
+.gallery-sheet__empty {
+  margin: 0;
+  padding: 1.25rem 0 1.5rem;
+  color: var(--sub-text-color);
+  font: var(--type-ui-font);
+  text-align: center;
+}
+
+.gallery-sheet__empty[hidden] {
+  display: none;
+}
+
+.gallery-sheet__footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.875rem;
+  border-top: 0.5px solid var(--rule);
+  background: var(--mantle);
+}
+
+.gallery-sheet__footer[hidden] {
+  display: none;
+}
+
+.gallery-sheet__status {
+  color: var(--sub-text-color);
+  font: var(--type-caption-size) / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.gallery-sheet__reset {
+  min-height: 1.875rem;
+  padding: 0 0.5rem;
+  margin-right: -0.5rem;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--title-text-color);
+  font: var(--font-weight-medium) var(--type-ui-size) / 1 var(--font-sans-serif);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.gallery-sheet__reset:hover {
+  background: var(--hover-fill);
+}
+
 /* ==========================================================================
-   4. Orderly Albums Grid (cover + clean title & count below)
+   4. Orderly Albums Grid (sharp 4:3 covers, title & count revealed on hover)
    ========================================================================== */
 
 .gallery-surface {
@@ -489,22 +544,19 @@
   touch-action: pan-y;
 }
 
-.gallery-surface.is-pinching {
-  will-change: transform;
-}
-
 .gallery-albums {
   display: grid;
   grid-template-columns: repeat(var(--gallery-album-cols, 4), minmax(0, 1fr));
-  gap: clamp(1rem, 1.8vw, 1.5rem) clamp(0.75rem, 1.4vw, 1.25rem);
+  gap: 16px;
 }
 
 .gallery-album {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  position: relative;
+  display: block;
   min-width: 0;
   color: inherit;
+  overflow: hidden;
+  contain: layout style paint;
 }
 
 .gallery-album[hidden] {
@@ -514,9 +566,8 @@
 .gallery-album__cover {
   position: relative;
   aspect-ratio: 4 / 3;
-  border-radius: 10px;
+  border-radius: 0;
   background-color: var(--hover-fill);
-  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.06);
   overflow: hidden;
 }
 
@@ -528,23 +579,47 @@
   transition: transform 280ms var(--ease-out);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .gallery-album:hover .gallery-album__cover img {
-    transform: scale(1.03);
-  }
-}
-
 .gallery-album__meta {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  box-sizing: border-box;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 0.5rem;
-  padding-inline: 2px;
+  padding: 2rem 0.75rem 0.55rem;
+  color: #fff;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.62));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
+.gallery-album:focus-visible .gallery-album__meta {
+  opacity: 1;
+  transition: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .gallery-album:hover .gallery-album__cover img {
+    transform: scale(1.03);
+  }
+
+  .gallery-album:hover .gallery-album__meta {
+    opacity: 1;
+  }
+}
+
+@media (hover: none) {
+  .gallery-album__meta {
+    opacity: 1;
+  }
 }
 
 .gallery-album__title {
   min-width: 0;
-  color: var(--title-text-color);
+  color: inherit;
   font: var(--font-weight-medium) var(--type-body-size) / 1.3 var(--font-sans-serif);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -553,17 +628,77 @@
 
 .gallery-album__count {
   flex: none;
-  color: var(--sub-text-color);
+  color: rgb(255 255 255 / 0.78);
   font: var(--type-caption-size) / 1 var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
+/* OneDrive-style viewport-clipped dual-layer crossfade-scale stage during zoom. */
+.gallery-zoom-stage {
+  position: fixed;
+  top: 0;
+  height: 100vh;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+  contain: strict;
+}
+
+.gallery-zoom-stage[hidden] {
+  display: none;
+}
+
+.gallery-zoom-layer {
+  position: absolute;
+  inset: 0;
+  will-change: opacity;
+}
+
+.gallery-zoom-scaler {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+.gallery-zoom-tile {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background-color: var(--hover-fill);
+  background-size: cover;
+  background-position: center;
+  overflow: hidden;
+}
+
+.gallery-zoom-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gallery-zoom-year {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.5rem;
+  color: var(--title-text-color);
+  font: var(--font-weight-semibold) var(--type-subtitle-size) / 1.2 var(--font-sans-serif);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+}
+
 /* ==========================================================================
-   5. Uncropped Photo Wall (Time & Album Detail, FLIP pinch-to-zoom masonry)
+   5. Uncropped Photo Wall (Time & Album Detail, pure-math GPU masonry)
    ========================================================================== */
 
 .gallery-year-group + .gallery-year-group {
-  margin-top: clamp(2rem, 3.5vw, 2.75rem);
+  margin-top: 40px;
 }
 
 .gallery-year-group[hidden] {
@@ -576,7 +711,7 @@
   justify-content: space-between;
   gap: 1rem;
   padding-bottom: 0.5rem;
-  margin-bottom: 0.75rem;
+  margin-bottom: 12px;
 }
 
 .gallery-year-heading {
@@ -598,6 +733,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--gallery-gap);
   align-items: start;
+  contain: layout style;
 }
 
 .gallery-grid[data-masonry] {
@@ -607,6 +743,9 @@
 
 [data-masonry] > .gallery-photo {
   position: absolute;
+  left: 0;
+  top: 0;
+  contain: layout style paint;
 }
 
 .gallery-photo {
@@ -614,7 +753,7 @@
   display: block;
   min-width: 0;
   margin: 0;
-  border-radius: 4px;
+  border-radius: 0;
   overflow: hidden;
 }
 
@@ -629,10 +768,20 @@
   cursor: zoom-in;
 }
 
+[data-masonry] .gallery-image-link {
+  width: 100%;
+  height: 100%;
+}
+
 .gallery-image-link img {
   display: block;
   width: 100%;
   height: auto;
+}
+
+[data-masonry] .gallery-image-link img {
+  height: 100%;
+  object-fit: cover;
 }
 
 /* Subtle hover title on desktop; mobile photo wall remains clean & unobstructed. */
@@ -689,7 +838,7 @@
 }
 
 /* ==========================================================================
-   6. Map View (MapLibre GL, framed photo pins & clean selection drawer)
+   6. Map View (MapLibre GL, sharp framed photo pins & selection drawer)
    ========================================================================== */
 
 .gallery-map {
@@ -697,7 +846,7 @@
   width: 100%;
   height: clamp(480px, calc(100dvh - var(--navbar-height) - 10rem), 920px);
   border: 0.5px solid var(--edge-color);
-  border-radius: 12px;
+  border-radius: var(--radius);
   overflow: hidden;
   background: var(--mantle);
 }
@@ -778,7 +927,7 @@
   position: absolute;
   inset: -3px 3px 3px -3px;
   border: 1.5px solid var(--base);
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background: var(--surface1);
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.16);
 }
@@ -790,7 +939,7 @@
   height: 100%;
   box-sizing: border-box;
   border: 2px solid var(--base);
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background-color: var(--surface0);
   background-size: cover;
   background-position: center;
@@ -852,7 +1001,7 @@
   width: min(21rem, calc(100% - 4.5rem));
   max-height: calc(100% - 1.5rem);
   border: 0.5px solid var(--edge-color);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--base);
   color: var(--title-text-color);
   box-shadow: var(--shadow-soft);
@@ -935,7 +1084,7 @@
   max-height: 15rem;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background-color: var(--surface0);
   background-size: cover;
   background-position: center;
@@ -993,7 +1142,7 @@
   aspect-ratio: 1;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: 0;
   background-color: var(--surface0);
   background-size: cover;
   background-position: center;
@@ -1154,7 +1303,7 @@ html:has(.gallery-viewer[open]) {
 }
 
 .gallery-viewer-photo.is-animating {
-  transition: transform 260ms var(--ease-out);
+  transition: transform 240ms var(--ease-out);
 }
 
 .gallery-viewer-photo > img {
@@ -1245,15 +1394,20 @@ html:has(.gallery-viewer[open]) {
 
 @media (pointer: coarse) {
   .gallery-view-menu__item,
-  .gallery-pill,
-  .gallery-sheet__option {
-    min-height: 2.75rem;
+  .gallery-sheet__year,
+  .gallery-sheet__cell,
+  .gallery-sheet__reset {
+    min-height: 2.5rem;
+  }
+
+  .gallery-sheet__search {
+    min-height: 2.375rem;
+    font-size: 1rem;
   }
 
   .gallery-icon-btn,
   .gallery-map__btn,
-  .gallery-map__panel-close,
-  .gallery-sheet__close {
+  .gallery-map__panel-close {
     width: 2.75rem;
     height: 2.75rem;
   }
@@ -1300,13 +1454,17 @@ html:has(.gallery-viewer[open]) {
     inset: auto 0 0 0;
     width: 100%;
     max-width: none;
-    max-height: 78dvh;
+    max-height: 80dvh;
     border-radius: 16px 16px 0 0;
     padding-bottom: env(safe-area-inset-bottom);
   }
 
-  .gallery-sheet__list {
-    max-height: 36dvh;
+  .gallery-sheet__search-box {
+    max-width: 11.5rem;
+  }
+
+  .gallery-sheet__albums {
+    max-height: 40dvh;
   }
 
   .gallery-map {

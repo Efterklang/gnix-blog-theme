@@ -70,7 +70,8 @@ module.exports = (hexo) => {
     const allLocations = buildLocations(allPhotos);
     const mapPhotos = buildMapData(allPhotos);
     const routes = [
-      { suffix: "", mode: "topics" },
+      { suffix: "", mode: "time" },
+      { suffix: "albums/", mode: "topics" },
       { suffix: "all/", mode: "time" },
       { suffix: "map/", mode: "map" },
       { suffix: "locations/", mode: "locations" },
@@ -87,7 +88,14 @@ module.exports = (hexo) => {
         data: {
           gallery: true,
           galleryMode: mode,
-          title: topic || location ? `${(topic || location).title} · Gallery` : mode === "map" ? "Map · Gallery" : "Gallery",
+          title:
+            topic || location
+              ? `${(topic || location).title} · Gallery`
+              : mode === "map"
+                ? "Map · Gallery"
+                : mode === "topics"
+                  ? "Albums · Gallery"
+                  : "Gallery",
           topic,
           location,
           relatedPost: topic ? relatedPost(topic, posts) : null,

@@ -5,7 +5,7 @@ import { attachGridZoom } from "./gallery-zoom.js";
 
 const ZOOM_STORAGE_KEY = "gnix:gallery-zoom";
 const ALBUM_ZOOM_STORAGE_KEY = "gnix:gallery-album-zoom";
-const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
+const GRID_THUMB_MAX_DIM = 720;
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 function photoColumnBounds(width) {
@@ -37,11 +37,53 @@ function saveZoomOffset(key, value) {
   }
 }
 
+// Downscale 12–24MP originals once into crisp <=720px WebP blobs for grid tiles
+// so GPU texture memory drops ~40x while the Lightbox still loads full originals.
+let thumbCanvas = null;
+let thumbCtx = null;
+const createdBlobUrls = [];
+
+async function createGridThumbBlobUrl(image) {
+  const nw = image.naturalWidth;
+  const nh = image.naturalHeight;
+  if (!nw || !nh || (nw <= GRID_THUMB_MAX_DIM && nh <= GRID_THUMB_MAX_DIM) || typeof createImageBitmap !== "function") {
+    return null;
+  }
+  const scale = GRID_THUMB_MAX_DIM / Math.max(nw, nh);
+  const tw = Math.max(1, Math.round(nw * scale));
+  const th = Math.max(1, Math.round(nh * scale));
+  try {
+    const bitmap = await createImageBitmap(image, { resizeWidth: tw, resizeHeight: th, resizeQuality: "medium" });
+    thumbCanvas ||= document.createElement("canvas");
+    thumbCanvas.width = tw;
+    thumbCanvas.height = th;
+    thumbCtx ||= thumbCanvas.getContext("2d");
+    if (!thumbCtx) {
+      bitmap.close();
+      return null;
+    }
+    thumbCtx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    const blob = await new Promise((resolve) => thumbCanvas.toBlob(resolve, "image/webp", 0.85));
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
+    createdBlobUrls.push(url);
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+window.addEventListener("pagehide", () => {
+  for (const url of createdBlobUrls) URL.revokeObjectURL(url);
+  createdBlobUrls.length = 0;
+});
+
 function initGallery() {
   const root = document.querySelector("[data-gallery]");
   if (!root) return;
 
-  const mode = root.dataset.galleryMode || "topics";
+  const mode = root.dataset.galleryMode || "time";
   const isMap = mode === "map";
   const overview = mode === "topics" || mode === "locations";
   const removeFilterLabel = root.dataset.removeFilterLabel || "Remove filter";
@@ -51,6 +93,9 @@ function initGallery() {
   const viewLinks = [...document.querySelectorAll("[data-gallery-view-link]")];
   const sheet = document.querySelector("[data-filter-sheet]");
   const sheetTrigger = document.querySelector("[data-filter-sheet-trigger]");
+  const sheetFooter = sheet?.querySelector("[data-sheet-footer]");
+  const sheetStatus = sheet?.querySelector("[data-sheet-status]");
+  const albumEmpty = sheet?.querySelector("[data-gallery-album-empty]");
   const filterBadge = document.querySelector("[data-filter-badge]");
   const chipsBar = root.querySelector("[data-gallery-chips]");
   const chipsList = root.querySelector("[data-gallery-chips-list]");
@@ -66,9 +111,45 @@ function initGallery() {
     viewTrigger?.setAttribute("aria-expanded", String(event.newState === "open"));
   });
 
+  // Dismiss open gallery popovers on outside tap/click without click-through.
+  const galleryPopovers = [sheet, viewPopover].filter(Boolean);
+  let dismissedPointerId = null;
+  let blockOutsideClick = false;
+  let clearBlockTimer = 0;
+
+  document.addEventListener("pointerdown", (event) => {
+    const open = galleryPopovers.find((popover) => popover.matches(":popover-open"));
+    if (!open || open.contains(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dismissedPointerId = event.pointerId;
+    blockOutsideClick = true;
+    clearTimeout(clearBlockTimer);
+    open.hidePopover();
+  }, { capture: true });
+
+  function finishOutsideDismiss(event) {
+    if (dismissedPointerId === null || event.pointerId !== dismissedPointerId) return;
+    dismissedPointerId = null;
+    clearTimeout(clearBlockTimer);
+    clearBlockTimer = setTimeout(() => {
+      blockOutsideClick = false;
+    }, 120);
+  }
+  document.addEventListener("pointerup", finishOutsideDismiss, { capture: true, passive: true });
+  document.addEventListener("pointercancel", finishOutsideDismiss, { capture: true, passive: true });
+
+  document.addEventListener("click", (event) => {
+    if (!blockOutsideClick) return;
+    blockOutsideClick = false;
+    clearTimeout(clearBlockTimer);
+    event.preventDefault();
+    event.stopPropagation();
+  }, { capture: true });
+
   const views = new Map([
-    ["time", new URL(root.dataset.galleryUrlTime || "/gallery/all/", location.href).href],
-    ["topics", new URL(root.dataset.galleryUrlTopics || "/gallery/", location.href).href],
+    ["time", new URL(root.dataset.galleryUrlTime || "/gallery/", location.href).href],
+    ["topics", new URL(root.dataset.galleryUrlTopics || "/gallery/albums/", location.href).href],
     ["map", new URL(root.dataset.galleryUrlMap || "/gallery/map/", location.href).href],
   ]);
 
@@ -86,7 +167,7 @@ function initGallery() {
   function labelForValue(controls, attribute, id) {
     const match = controls.find((button) => button.dataset[attribute] === id);
     if (!match) return id;
-    const labelSpan = match.querySelector(".gallery-sheet__option-name") || match.querySelector("span:first-child");
+    const labelSpan = match.querySelector(".gallery-sheet__cell-name") || match.querySelector("span:first-child");
     return (labelSpan || match).textContent.trim();
   }
 
@@ -145,9 +226,15 @@ function initGallery() {
 
     const visibleChips = activeFilterEntries(state);
     const anyFilter = state.year !== "all" || state.topics.size > 0 || state.places.size > 0;
+    const activeTotal = (state.year === "all" ? 0 : 1) + state.topics.size + state.places.size;
     const hasChips = visibleChips.length > 0;
     if (sheetTrigger) sheetTrigger.dataset.active = hasChips ? "true" : "false";
     if (filterBadge) filterBadge.hidden = !hasChips;
+    if (sheetFooter) sheetFooter.hidden = !anyFilter;
+    if (sheetStatus) {
+      const zh = sheet?.dataset.locale === "zh";
+      sheetStatus.textContent = zh ? `已选 ${activeTotal} 项` : `${activeTotal} active`;
+    }
     for (const btn of clearButtons) btn.hidden = !anyFilter;
     renderChips(state);
 
@@ -187,6 +274,7 @@ function initGallery() {
     if (topicSearch) {
       topicSearch.value = "";
       for (const button of topicControls) button.hidden = false;
+      if (albumEmpty) albumEmpty.hidden = true;
     }
     syncFilterControls(readFilters());
   });
@@ -222,9 +310,13 @@ function initGallery() {
 
   topicSearch?.addEventListener("input", () => {
     const query = topicSearch.value.trim().toLocaleLowerCase();
+    let shownCount = 0;
     for (const button of topicControls) {
-      button.hidden = button.dataset.galleryTopicFilter !== "all" && !button.textContent.toLocaleLowerCase().includes(query);
+      const matches = !query || button.textContent.toLocaleLowerCase().includes(query);
+      button.hidden = !matches;
+      if (matches) shownCount += 1;
     }
+    if (albumEmpty) albumEmpty.hidden = shownCount > 0;
   });
 
   chipsBar?.addEventListener("click", (event) => {
@@ -266,10 +358,11 @@ function initGallery() {
 
   const popoverElements = [siteMenu, viewPopover, sheet].filter(Boolean);
   let menuOpen = popoverElements.some((el) => el.matches(":popover-open"));
+  let zoomSession = null;
 
   const viewer = createGalleryViewer(viewerEl, {
     onShow: (item) => {
-      if (item.sourceEntry?.image.dataset.gallerySrc) imageQueue.loadNow(item.sourceEntry);
+      if (item.sourceEntry && !item.sourceEntry.loaded) imageQueue.loadNow(item.sourceEntry);
     },
     onClose: () => imageQueue.resume(),
   });
@@ -278,91 +371,186 @@ function initGallery() {
   let zoomOffset = readZoomOffset(zoomKey);
   let lastWidth = 0;
   let resizeFrame = 0;
-  const activeFlipAnimations = new WeakMap();
+  let scrollFrame = 0;
+
+  function parsePlaceholder(image) {
+    const bg = image.parentElement?.style.backgroundImage || "";
+    const match = bg.match(/^url\(["']?(.*?)["']?\)$/);
+    return match ? match[1] : "";
+  }
 
   const gridBlocks = overview
     ? [
         {
           grid: albumGrid,
           group: null,
+          head: null,
+          yearLabel: "",
           countEl: null,
-          entries: [...albumGrid.querySelectorAll("[data-gallery-topic]")].map((element) => ({
-            element,
-            image: element.querySelector("img"),
-            ratio: 4 / 3,
-            filterGroups: JSON.parse(element.dataset.filterGroups || "[]"),
-          })),
+          top: 0,
+          headHeight: 0,
+          entries: [...albumGrid.querySelectorAll("[data-gallery-topic]")].map((element) => {
+            const image = element.querySelector("img");
+            return {
+              element,
+              image,
+              title: element.querySelector(".gallery-album__title")?.textContent?.trim() || "",
+              src: image.dataset.gallerySrc || "",
+              placeholder: parsePlaceholder(image),
+              thumbSrc: "",
+              ratio: 4 / 3,
+              filterGroups: JSON.parse(element.dataset.filterGroups || "[]"),
+              loaded: false,
+              mounted: true,
+              x: 0,
+              y: 0,
+              w: 0,
+              h: 0,
+              block: null,
+              hidden: false,
+            };
+          }),
         },
       ]
-    : masonryGrids.map((grid) => ({
-        grid,
-        group: grid.closest("[data-gallery-year-group]"),
-        countEl: grid.closest("[data-gallery-year-group]")?.querySelector("[data-year-count]") || null,
-        entries: [...grid.querySelectorAll("[data-gallery-photo]")].map((element) => ({
-          element,
-          image: element.querySelector("img"),
-          ratio: Number(element.dataset.ratio) || 1,
-          filterGroups: [[element.dataset.year, element.dataset.topic, element.dataset.place]],
-        })),
-      }));
+    : masonryGrids.map((grid) => {
+        const group = grid.closest("[data-gallery-year-group]");
+        const head = group?.querySelector(".gallery-year-head") || null;
+        const block = {
+          grid,
+          group,
+          head,
+          yearLabel: group?.dataset.galleryYearGroup || "",
+          countEl: group?.querySelector("[data-year-count]") || null,
+          top: 0,
+          headHeight: head ? head.offsetHeight + 12 : 0,
+          entries: [],
+        };
+        block.entries = [...grid.querySelectorAll("[data-gallery-photo]")].map((element) => {
+          const image = element.querySelector("img");
+          const a = element.querySelector("a");
+          return {
+            element,
+            image,
+            title: element.dataset.title || "",
+            originalSrc: a?.dataset.original || a?.href || image.dataset.gallerySrc || "",
+            src: image.dataset.gallerySrc || a?.href || "",
+            placeholder: parsePlaceholder(image),
+            thumbSrc: "",
+            date: element.dataset.date || "",
+            location: element.dataset.location || "",
+            latitude: element.dataset.latitude,
+            longitude: element.dataset.longitude,
+            ratio: Number(element.dataset.ratio) || 1,
+            filterGroups: [[element.dataset.year, element.dataset.topic, element.dataset.place]],
+            loaded: false,
+            mounted: false,
+            x: 0,
+            y: 0,
+            w: 0,
+            h: 0,
+            block,
+            hidden: false,
+          };
+        });
+        grid.replaceChildren();
+        grid.dataset.masonry = "";
+        return block;
+      });
+
+  if (overview) {
+    for (const entry of gridBlocks[0].entries) entry.block = gridBlocks[0];
+  }
 
   const entries = gridBlocks.flatMap((block) => block.entries);
   const entryByImage = new Map(entries.map((entry) => [entry.image, entry]));
   const cardLinks = overview ? [...albumGrid.querySelectorAll("a.gallery-album[href]")].map((link) => ({ link, url: new URL(link.href) })) : [];
   let visible = entries;
+  const mountedSet = new Set();
+
+  function loadWithFallback(image, src) {
+    return new Promise((resolve) => {
+      let triedCors = true;
+      function cleanup() {
+        image.removeEventListener("load", onLoad);
+        image.removeEventListener("error", onError);
+      }
+      function onLoad() {
+        if (image.naturalWidth <= 1) return;
+        cleanup();
+        resolve(true);
+      }
+      function onError() {
+        if (triedCors) {
+          triedCors = false;
+          image.removeAttribute("crossorigin");
+          image.src = src;
+          return;
+        }
+        cleanup();
+        resolve(false);
+      }
+      image.addEventListener("load", onLoad);
+      image.addEventListener("error", onError);
+      image.loading = "eager";
+      image.crossOrigin = "anonymous";
+      image.src = src;
+    });
+  }
 
   async function finishImage(entry) {
-    if (entry.image.naturalWidth <= 1) return;
+    const image = entry.image;
+    if (image.naturalWidth <= 1) return;
     try {
-      await entry.image.decode();
+      await image.decode();
     } catch {
       return;
     }
-    entry.image.classList.add("is-loaded");
-    entry.image.parentElement.style.backgroundImage = "none";
+    entry.loaded = true;
     if (!overview) {
-      entry.image.style.removeProperty("aspect-ratio");
-      const ratio = entry.image.naturalWidth / entry.image.naturalHeight;
-      if (Math.abs(ratio - entry.ratio) > 0.005) {
+      image.style.removeProperty("aspect-ratio");
+      const ratio = image.naturalWidth / image.naturalHeight;
+      if (Math.abs(ratio - entry.ratio) > 0.01) {
         entry.ratio = ratio;
-        if (!resizeFrame) {
+        if (!resizeFrame && !zoomSession) {
           resizeFrame = requestAnimationFrame(() => {
             resizeFrame = 0;
             layout();
+            syncWindow();
           });
         }
       }
     }
+    const blobUrl = await createGridThumbBlobUrl(image);
+    if (blobUrl) {
+      entry.thumbSrc = blobUrl;
+      image.removeAttribute("crossorigin");
+      image.src = blobUrl;
+    } else {
+      entry.thumbSrc = image.currentSrc || entry.src;
+    }
+    image.classList.add("is-loaded");
+    if (image.parentElement) image.parentElement.style.backgroundImage = "none";
   }
 
   const imageQueue = createImageQueue({
-    isPaused: () => menuOpen || Boolean(viewer?.isOpen()),
+    isPaused: () => menuOpen || Boolean(zoomSession) || Boolean(viewer?.isOpen()),
     canStart: (entry) => {
-      if (entry.element.hidden || !entry.image.dataset.gallerySrc) return false;
-      const rect = entry.image.getBoundingClientRect();
-      return rect.bottom > 0 && rect.top < innerHeight;
+      if (entry.hidden || entry.loaded || !entry.src) return false;
+      if (overview) {
+        const rect = entry.image.getBoundingClientRect();
+        return rect.bottom > -80 && rect.top < innerHeight + 80;
+      }
+      if (!entry.mounted) return false;
+      const surfaceTop = surface.getBoundingClientRect().top;
+      const top = surfaceTop + entry.block.top + entry.y;
+      return top + entry.h > -120 && top < innerHeight + 120;
     },
     load: async (entry) => {
-      const image = entry.image;
-      if (!image.dataset.gallerySrc) return;
-      const loaded = await new Promise((resolve) => {
-        function settle(ok) {
-          image.removeEventListener("load", onLoad);
-          image.removeEventListener("error", onError);
-          resolve(ok);
-        }
-        const onLoad = () => {
-          if (image.naturalWidth > 1) settle(true);
-        };
-        const onError = () => settle(false);
-        image.addEventListener("load", onLoad);
-        image.addEventListener("error", onError);
-        image.loading = "eager";
-        image.src = image.dataset.gallerySrc;
-        delete image.dataset.gallerySrc;
-        imageObserver?.unobserve(image);
-      });
-      if (loaded) await finishImage(entry);
+      const src = entry.src;
+      if (!src || entry.loaded) return;
+      delete entry.image.dataset.gallerySrc;
+      const ok = await loadWithFallback(entry.image, src);
+      if (ok) await finishImage(entry);
     },
   });
 
@@ -373,31 +561,113 @@ function initGallery() {
     });
   }
 
-  const imageObserver =
-    typeof IntersectionObserver === "function"
+  const albumObserver =
+    overview && typeof IntersectionObserver === "function"
       ? new IntersectionObserver(
           (changes) => {
             for (const change of changes) {
               const entry = entryByImage.get(change.target);
+              if (!entry || entry.loaded) continue;
               if (change.isIntersecting) imageQueue.enqueue(entry);
               else imageQueue.remove(entry);
             }
           },
-          { rootMargin: "0px" },
+          { rootMargin: "120px 0px" },
         )
       : null;
 
-  function observeImages() {
+  function observeAlbums() {
+    if (!overview) return;
     imageQueue.clear();
-    imageObserver?.disconnect();
+    albumObserver?.disconnect();
     for (const entry of visible) {
-      if (entry.image.dataset.gallerySrc) {
-        if (imageObserver) imageObserver.observe(entry.image);
+      if (!entry.loaded) {
+        if (albumObserver) albumObserver.observe(entry.image);
         else imageQueue.enqueue(entry);
       }
     }
   }
-  if (!imageObserver) window.addEventListener("scroll", observeImages, { passive: true });
+
+  function applyEntryBox(entry) {
+    const s = entry.element.style;
+    s.width = `${entry.w}px`;
+    s.height = `${entry.h}px`;
+    s.transform = `translate3d(${entry.x}px, ${entry.y}px, 0)`;
+  }
+
+  function syncWindow() {
+    if (overview || !surface) return;
+    const surfaceTop = surface.getBoundingClientRect().top;
+    const overscan = Math.max(480, innerHeight * 0.75);
+    const mountTop = -surfaceTop - overscan;
+    const mountBottom = -surfaceTop + innerHeight + overscan;
+    const unmountTop = -surfaceTop - overscan * 1.6;
+    const unmountBottom = -surfaceTop + innerHeight + overscan * 1.6;
+    const loadTop = -surfaceTop - 120;
+    const loadBottom = -surfaceTop + innerHeight + 120;
+    const focused = document.activeElement;
+
+    const toAppend = new Map();
+    for (const entry of visible) {
+      const top = entry.block.top + entry.y;
+      const bottom = top + entry.h;
+      const inMount = bottom > mountTop && top < mountBottom;
+      const inKeep = bottom > unmountTop && top < unmountBottom;
+
+      if (inMount) {
+        if (!entry.mounted) {
+          entry.mounted = true;
+          mountedSet.add(entry);
+          applyEntryBox(entry);
+          let frag = toAppend.get(entry.block.grid);
+          if (!frag) {
+            frag = document.createDocumentFragment();
+            toAppend.set(entry.block.grid, frag);
+          }
+          frag.append(entry.element);
+        }
+        if (!entry.loaded && bottom > loadTop && top < loadBottom) {
+          imageQueue.enqueue(entry);
+        }
+      } else if (entry.mounted && !inKeep && !(focused && entry.element.contains(focused))) {
+        entry.mounted = false;
+        mountedSet.delete(entry);
+        imageQueue.remove(entry);
+        entry.element.remove();
+      }
+    }
+
+    for (const [grid, frag] of toAppend) grid.append(frag);
+  }
+
+  if (!overview) {
+    window.addEventListener("scroll", () => {
+      if (scrollFrame || zoomSession) return;
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = 0;
+        syncWindow();
+      });
+    }, { passive: true });
+  }
+
+  function getGap(columns) {
+    if (overview) return 16;
+    return columns >= 5 ? 4 : 6;
+  }
+
+  function getTileWidth(width, columns) {
+    const gap = getGap(columns);
+    return (width - gap * (columns - 1)) / columns;
+  }
+
+  function getStops(width) {
+    const bounds = overview ? albumColumnBounds(width) : photoColumnBounds(width);
+    const stops = [];
+    for (let cols = bounds.max; cols >= bounds.min; cols -= 1) {
+      stops.push({ cols, tileW: getTileWidth(width, cols) });
+    }
+    return { stops, bounds };
+  }
 
   function resolveColumns(width) {
     const bounds = overview ? albumColumnBounds(width) : photoColumnBounds(width);
@@ -412,6 +682,87 @@ function initGallery() {
     if (zoomOutBtn) zoomOutBtn.disabled = cols >= max;
   }
 
+  // Pure-math layout solver usable for BOTH live DOM and virtual zoom layers.
+  function computePlan(width, columns) {
+    const gap = getGap(columns);
+    const colW = (width - gap * (columns - 1)) / columns;
+    const positions = new Map();
+    const blockPlans = [];
+
+    if (overview) {
+      const tileH = colW / (4 / 3);
+      let idx = 0;
+      for (const entry of visible) {
+        const col = idx % columns;
+        const row = Math.floor(idx / columns);
+        positions.set(entry, {
+          x: col * (colW + gap),
+          y: row * (tileH + gap),
+          localTop: row * (tileH + gap),
+          w: colW,
+          h: tileH,
+        });
+        idx += 1;
+      }
+      const rows = Math.ceil(visible.length / columns);
+      const totalH = rows ? rows * tileH + (rows - 1) * gap : 0;
+      blockPlans.push({ block: gridBlocks[0], top: 0, headTop: 0, height: totalH, count: visible.length });
+      return { positions, blockPlans, totalH, colW };
+    }
+
+    const groupSpacing = gridBlocks.length > 1 ? 40 : 0;
+    let cursorY = 0;
+    let firstVisibleBlock = true;
+
+    for (const block of gridBlocks) {
+      const heights = new Float64Array(columns);
+      let blockCount = 0;
+      const headHeight = block.head ? block.head.offsetHeight + 12 || block.headHeight || 40 : 0;
+      if (headHeight) block.headHeight = headHeight;
+
+      const blockEntries = [];
+      for (const entry of block.entries) {
+        if (entry.hidden) continue;
+        blockCount += 1;
+        let col = 0;
+        let minH = heights[0];
+        for (let c = 1; c < columns; c += 1) {
+          if (heights[c] < minH) {
+            minH = heights[c];
+            col = c;
+          }
+        }
+        const x = col * (colW + gap);
+        const y = minH;
+        const h = colW / entry.ratio;
+        heights[col] = y + h + gap;
+        blockEntries.push({ entry, x, y, w: colW, h });
+      }
+
+      if (blockCount === 0) {
+        blockPlans.push({ block, top: cursorY, headTop: cursorY, height: 0, count: 0 });
+        continue;
+      }
+
+      if (!firstVisibleBlock) cursorY += groupSpacing;
+      firstVisibleBlock = false;
+      const headTop = cursorY;
+      const gridTop = cursorY + headHeight;
+
+      for (const item of blockEntries) {
+        positions.set(item.entry, { x: item.x, y: item.y, localTop: gridTop + item.y, w: item.w, h: item.h });
+      }
+
+      let maxH = 0;
+      for (let c = 0; c < columns; c += 1) if (heights[c] > maxH) maxH = heights[c];
+      const gridHeight = Math.max(0, maxH - gap);
+      cursorY = gridTop + gridHeight;
+      blockPlans.push({ block, top: gridTop, headTop, height: gridHeight, count: blockCount });
+    }
+
+    return { positions, blockPlans, totalH: cursorY, colW };
+  }
+
   function layout() {
     const width = surface?.clientWidth || 0;
     if (!width) return;
@@ -419,164 +770,371 @@ function initGallery() {
     const { cols: columns } = resolveColumns(width);
     updateDensityButtons(width);
 
-    const shown = new Set(visible);
-    const focused = surface?.contains(document.activeElement) ? document.activeElement : null;
-
     if (overview) {
       albumGrid.style.setProperty("--gallery-album-cols", String(columns));
-      for (const entry of entries) entry.element.hidden = !shown.has(entry);
-      focused?.focus({ preventScroll: true });
-      observeImages();
+      const plan = computePlan(width, columns);
+      for (const [entry, pos] of plan.positions) {
+        entry.x = pos.x;
+        entry.y = pos.y;
+        entry.w = pos.w;
+        entry.h = pos.h;
+      }
       return;
     }
 
-    const gap = columns >= 5 ? 4 : Number.parseFloat(getComputedStyle(masonryGrids[0]).columnGap) || 6;
-    for (const block of gridBlocks) {
-      const blockVisible = block.entries.filter((entry) => shown.has(entry));
-      if (block.group) block.group.hidden = blockVisible.length === 0;
-      if (block.countEl) block.countEl.textContent = String(blockVisible.length);
-      for (const entry of block.entries) entry.element.hidden = !shown.has(entry);
-      if (!blockVisible.length) {
-        block.grid.style.height = "0px";
-        continue;
-      }
-      const gridWidth = block.grid.clientWidth || width;
-      const columnWidth = (gridWidth - gap * (columns - 1)) / columns;
-      const heights = Array(columns).fill(0);
-      for (const entry of blockVisible) {
-        const column = heights.indexOf(Math.min(...heights));
-        entry.element.style.width = `${columnWidth}px`;
-        entry.element.style.left = `${column * (columnWidth + gap)}px`;
-        entry.element.style.top = `${heights[column]}px`;
-        heights[column] += columnWidth / entry.ratio + gap;
-      }
-      block.grid.style.height = `${Math.max(0, ...heights) - gap}px`;
-      block.grid.dataset.masonry = "";
+    const plan = computePlan(width, columns);
+    for (const bp of plan.blockPlans) {
+      bp.block.top = bp.top;
+      if (bp.block.group) bp.block.group.hidden = bp.count === 0;
+      if (bp.block.countEl) bp.block.countEl.textContent = String(bp.count);
+      bp.block.grid.style.height = `${bp.height}px`;
     }
-
-    focused?.focus({ preventScroll: true });
-    observeImages();
-  }
-
-  function snapshotVisibleRects() {
-    const rects = new Map();
-    const margin = 320;
-    for (const entry of visible) {
-      const el = entry.element;
-      const running = activeFlipAnimations.get(el);
-      if (running) {
-        // Capture current mid-flight visual bounds before cancelling for seamless interruption.
-        const current = el.getBoundingClientRect();
-        running.cancel();
-        activeFlipAnimations.delete(el);
-        if (current.width > 0 && current.height > 0 && current.bottom > -margin && current.top < innerHeight + margin) {
-          rects.set(el, current);
-        }
-        continue;
-      }
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0 && rect.bottom > -margin && rect.top < innerHeight + margin) {
-        rects.set(el, rect);
-      }
+    for (const [entry, pos] of plan.positions) {
+      entry.x = pos.x;
+      entry.y = pos.y;
+      entry.w = pos.w;
+      entry.h = pos.h;
     }
-    return rects;
-  }
-
-  function playFlip(oldRects) {
-    if (reducedMotion()) return;
-    const margin = 220;
-    for (const entry of visible) {
-      const el = entry.element;
-      const next = el.getBoundingClientRect();
-      if (next.width === 0 || next.height === 0 || next.bottom < -margin || next.top > innerHeight + margin) continue;
-      const prev = oldRects.get(el);
-      let anim = null;
-      if (prev) {
-        const dx = prev.left - next.left;
-        const dy = prev.top - next.top;
-        const sx = prev.width / next.width;
-        const sy = prev.height / next.height;
-        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.005 && Math.abs(sy - 1) < 0.005) continue;
-        el.style.transformOrigin = "0 0";
-        anim = el.animate(
-          [
-            { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})` },
-            { transform: "translate3d(0, 0, 0) scale(1, 1)" },
-          ],
-          { duration: 300, easing: EASE_OUT },
-        );
+    for (const entry of mountedSet) {
+      if (entry.hidden) {
+        entry.mounted = false;
+        mountedSet.delete(entry);
+        entry.element.remove();
       } else {
-        anim = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+        applyEntryBox(entry);
       }
-      activeFlipAnimations.set(el, anim);
-      anim.onfinish = anim.oncancel = () => {
-        if (activeFlipAnimations.get(el) === anim) {
-          activeFlipAnimations.delete(el);
-          el.style.removeProperty("transform-origin");
-        }
-      };
     }
   }
 
-  function findAnchorElement(x, y) {
+  // =========================================================================
+  // OneDrive-style Dual-Layer Crossfade-Scale Zoom Engine
+  // Only 2 viewport-clipped layers animate (opacity + scale) at 120fps;
+  // ZERO per-tile reflow, ZERO 28,000px composite layer, ZERO image decoding.
+  // =========================================================================
+
+  let zoomStageEl = null;
+
+  function ensureZoomStage() {
+    if (!zoomStageEl) {
+      zoomStageEl = document.createElement("div");
+      zoomStageEl.className = "gallery-zoom-stage";
+      zoomStageEl.setAttribute("aria-hidden", "true");
+      zoomStageEl.hidden = true;
+      document.body.append(zoomStageEl);
+    }
+    return zoomStageEl;
+  }
+
+  function findAnchor(localX, localY) {
     let best = null;
     let bestDist = Infinity;
     for (const entry of visible) {
-      const rect = entry.element.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0) continue;
-      if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return entry.element;
-      const cx = (rect.left + rect.right) / 2;
-      const cy = (rect.top + rect.bottom) / 2;
-      const d = Math.hypot(cx - x, cy - y);
+      const top = entry.block.top + entry.y;
+      if (localX >= entry.x && localX <= entry.x + entry.w && localY >= top && localY <= top + entry.h) {
+        return entry;
+      }
+      const d = Math.hypot(entry.x + entry.w / 2 - localX, top + entry.h / 2 - localY);
       if (d < bestDist) {
         bestDist = d;
-        best = entry.element;
+        best = entry;
       }
     }
     return best;
   }
 
-  function stepZoom(direction, { anchorX, anchorY, releasePreview } = {}) {
+  function buildZoomLayer(session, stopIdx) {
+    const cached = session.layers.get(stopIdx);
+    if (cached) return cached;
+
+    const { cols } = session.stops[stopIdx];
+    const plan = computePlan(session.width, cols);
+    const anchorPos = session.anchor ? plan.positions.get(session.anchor) : null;
+    const anchorLocalY = anchorPos ? anchorPos.localTop + session.fracY * anchorPos.h : 0;
+    const anchorStageY = session.pinTop ? 0 : session.anchorScreenY - session.clipTop;
+    const offsetY = session.pinTop ? 0 : anchorStageY - anchorLocalY;
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "gallery-zoom-layer";
+    wrapper.style.opacity = "0";
+    wrapper.style.display = "none";
+
+    const scaler = document.createElement("div");
+    scaler.className = "gallery-zoom-scaler";
+    scaler.style.transformOrigin = `${session.originX}px ${anchorStageY}px`;
+
+    // Render ONLY tiles intersecting the clipped stage (plus buffer for scaling down).
+    const pad = Math.max(360, session.stageHeight * 0.7);
+    const minY = -pad;
+    const maxY = session.stageHeight + pad;
+    const frag = document.createDocumentFragment();
+
+    if (!overview) {
+      for (const bp of plan.blockPlans) {
+        if (!bp.count || !bp.block.yearLabel) continue;
+        const headY = bp.headTop + offsetY;
+        if (headY < minY || headY > maxY) continue;
+        const h = document.createElement("div");
+        h.className = "gallery-zoom-year";
+        h.style.transform = `translate3d(0, ${headY}px, 0)`;
+        const label = document.createElement("span");
+        label.textContent = bp.block.yearLabel;
+        const cnt = document.createElement("span");
+        cnt.className = "gallery-year-count";
+        cnt.textContent = String(bp.count);
+        h.append(label, cnt);
+        frag.append(h);
+      }
+    }
+
+    for (const [entry, pos] of plan.positions) {
+      const tileY = pos.localTop + offsetY;
+      if (tileY + pos.h < minY || tileY > maxY) continue;
+      const tile = document.createElement("div");
+      tile.className = "gallery-zoom-tile";
+      tile.style.width = `${pos.w}px`;
+      tile.style.height = `${pos.h}px`;
+      tile.style.transform = `translate3d(${pos.x}px, ${tileY}px, 0)`;
+      if (entry.placeholder) tile.style.backgroundImage = `url('${entry.placeholder}')`;
+      const imgSrc = entry.thumbSrc || (entry.loaded ? entry.image.currentSrc : "");
+      if (imgSrc) {
+        const img = document.createElement("img");
+        img.src = imgSrc;
+        img.alt = "";
+        img.decoding = "sync";
+        tile.append(img);
+      }
+      frag.append(tile);
+    }
+
+    scaler.append(frag);
+    wrapper.append(scaler);
+    session.stage.append(wrapper);
+
+    const layer = { stopIdx, cols, plan, offsetY, wrapper, scaler };
+    session.layers.set(stopIdx, layer);
+    return layer;
+  }
+
+  function renderDualLayerFrame(session, virtualW) {
+    const { stops } = session;
+    const minW = stops[0].tileW;
+    const maxW = stops.at(-1).tileW;
+
+    // Soft rubber-band outside min/max zoom bounds.
+    let clampedW = virtualW;
+    if (virtualW < minW) clampedW = minW * (1 - Math.tanh((1 - virtualW / minW) * 1.4) * 0.08);
+    else if (virtualW > maxW) clampedW = maxW * (1 + Math.tanh((virtualW / maxW - 1) * 1.4) * 0.08);
+
+    let lo = 0;
+    for (let i = 0; i < stops.length - 1; i += 1) {
+      if (clampedW >= stops[i].tileW) lo = i;
+    }
+    const hi = Math.min(lo + 1, stops.length - 1);
+    const wLo = stops[lo].tileW;
+    const wHi = stops[hi].tileW;
+    const t = hi === lo ? 0 : Math.max(0, Math.min(1, Math.log(Math.max(wLo, Math.min(wHi, clampedW)) / wLo) / Math.log(wHi / wLo)));
+
+    const layerLo = buildZoomLayer(session, lo);
+    const layerHi = hi !== lo && t > 0.002 ? buildZoomLayer(session, hi) : null;
+
+    // Hide any other layers cached from earlier stops in this gesture.
+    for (const [idx, layer] of session.layers) {
+      if (idx !== lo && idx !== (layerHi ? hi : -1)) {
+        layer.wrapper.style.display = "none";
+        layer.wrapper.style.opacity = "0";
+      }
+    }
+
+    const scaleLo = clampedW / wLo;
+    layerLo.wrapper.style.display = "block";
+    layerLo.wrapper.style.opacity = String(layerHi ? 1 - t : 1);
+    layerLo.scaler.style.transform = `scale(${scaleLo})`;
+
+    if (layerHi) {
+      const scaleHi = clampedW / wHi;
+      layerHi.wrapper.style.display = "block";
+      layerHi.wrapper.style.opacity = String(t);
+      layerHi.scaler.style.transform = `scale(${scaleHi})`;
+    }
+
+    session.virtualW = virtualW;
+    session.lo = lo;
+    session.hi = hi;
+    session.t = t;
+  }
+
+  function startZoomSession(fx, fy) {
     const width = lastWidth || surface?.clientWidth || 0;
-    if (!width) return false;
-    const bounds = overview ? albumColumnBounds(width) : photoColumnBounds(width);
+    if (!width || !visible.length) return null;
+
+    // Interrupt an in-flight settle seamlessly if user pinches again mid-animation!
+    if (zoomSession) {
+      cancelAnimationFrame(zoomSession.settleFrame);
+      zoomSession.settleFrame = 0;
+      zoomSession.startW = zoomSession.virtualW;
+      return zoomSession;
+    }
+
+    const surfaceRect = surface.getBoundingClientRect();
+    const navbar = document.querySelector(".navbar");
+    const navbarBottom = navbar ? Math.max(0, navbar.getBoundingClientRect().bottom) : 0;
+    const clipTop = Math.max(navbarBottom, Math.min(surfaceRect.top, innerHeight));
+    const stageHeight = Math.max(1, innerHeight - clipTop);
+    const pinTop = window.scrollY < 40 && surfaceRect.top >= navbarBottom - 2;
+
+    const { stops, bounds } = getStops(width);
     const currentCols = Math.max(bounds.min, Math.min(bounds.max, bounds.base - zoomOffset));
-    const nextCols = Math.max(bounds.min, Math.min(bounds.max, currentCols - direction));
-    if (nextCols === currentCols) return false;
+    const startIdx = Math.max(0, stops.findIndex((s) => s.cols === currentCols));
+    const startW = stops[startIdx].tileW;
 
-    const fx = anchorX ?? window.innerWidth / 2;
-    const fy = anchorY ?? Math.min(window.innerHeight * 0.45, Math.max(120, window.innerHeight / 2));
-    // Capture live visual positions (including active pinch scale) before resetting surface transform.
-    const oldRects = snapshotVisibleRects();
-    const anchor = findAnchorElement(fx, fy);
-    const before = anchor ? oldRects.get(anchor) || anchor.getBoundingClientRect() : null;
-    const fracY = before?.height ? Math.min(1, Math.max(0, (fy - before.top) / before.height)) : 0.5;
+    const anchorX = fx ?? surfaceRect.left + width / 2;
+    const anchorY = fy ?? Math.max(clipTop + 40, Math.min(innerHeight * 0.48, clipTop + stageHeight * 0.4));
+    const localX = anchorX - surfaceRect.left;
+    const localY = anchorY - surfaceRect.top;
+    const anchor = pinTop ? null : findAnchor(localX, localY);
+    const anchorTop = anchor ? anchor.block.top + anchor.y : 0;
+    const fracY = anchor?.h ? Math.min(1, Math.max(0, (localY - anchorTop) / anchor.h)) : 0.5;
+    const anchorScreenY = anchor ? surfaceRect.top + anchorTop + fracY * anchor.h : anchorY;
 
-    releasePreview?.();
-    zoomOffset = bounds.base - nextCols;
+    const stage = ensureZoomStage();
+    stage.replaceChildren();
+    stage.style.left = `${surfaceRect.left}px`;
+    stage.style.top = `${clipTop}px`;
+    stage.style.width = `${width}px`;
+    stage.style.height = `${stageHeight}px`;
+    stage.hidden = false;
+
+    const session = {
+      width,
+      clipTop,
+      stageHeight,
+      pinTop,
+      stops,
+      bounds,
+      startIdx,
+      targetIdx: startIdx,
+      startW,
+      virtualW: startW,
+      lo: startIdx,
+      hi: startIdx,
+      t: 0,
+      anchor,
+      fracY,
+      anchorScreenY,
+      originX: width / 2,
+      stage,
+      layers: new Map(),
+      settleFrame: 0,
+    };
+
+    zoomSession = session;
+    renderDualLayerFrame(session, startW);
+    surface.style.visibility = "hidden";
+    return session;
+  }
+
+  function finishZoomSession(session, targetIdx) {
+    if (zoomSession !== session) return;
+    cancelAnimationFrame(session.settleFrame);
+    const targetCols = session.stops[targetIdx].cols;
+    zoomOffset = session.bounds.base - targetCols;
     saveZoomOffset(zoomKey, zoomOffset);
-    layout();
+    zoomSession = null;
 
-    if (anchor) {
-      const after = anchor.getBoundingClientRect();
-      const deltaY = after.top + fracY * after.height - fy;
+    layout();
+    if (session.anchor) {
+      const surfaceTop = surface.getBoundingClientRect().top;
+      const newLocalY = session.anchor.block.top + session.anchor.y + session.fracY * session.anchor.h;
+      const deltaY = surfaceTop + newLocalY - session.anchorScreenY;
       if (Math.abs(deltaY) > 1) window.scrollBy(0, deltaY);
     }
-    playFlip(oldRects);
-    return true;
+    if (!overview) syncWindow();
+
+    surface.style.visibility = "";
+    session.stage.hidden = true;
+    session.stage.replaceChildren();
+    imageQueue.resume();
+  }
+
+  function settleZoomSession(targetIdxOverride = null, durationMs = 220) {
+    const session = zoomSession;
+    if (!session) return;
+
+    let targetIdx = targetIdxOverride;
+    if (targetIdx === null) {
+      const { stops, startIdx, virtualW, lo, hi, t } = session;
+      if (virtualW <= stops[0].tileW) targetIdx = 0;
+      else if (virtualW >= stops.at(-1).tileW) targetIdx = stops.length - 1;
+      else if (lo === startIdx && t > 0.22) targetIdx = hi;
+      else if (hi === startIdx && t < 0.78) targetIdx = lo;
+      else targetIdx = t >= 0.5 ? hi : lo;
+    }
+    targetIdx = Math.max(0, Math.min(session.stops.length - 1, targetIdx));
+    session.targetIdx = targetIdx;
+    const targetW = session.stops[targetIdx].tileW;
+
+    if (reducedMotion() || Math.abs(session.virtualW - targetW) < 0.5) {
+      finishZoomSession(session, targetIdx);
+      return;
+    }
+
+    const fromW = session.virtualW;
+    const t0 = performance.now();
+    cancelAnimationFrame(session.settleFrame);
+    const tick = (now) => {
+      if (zoomSession !== session) return;
+      const p = Math.min(1, (now - t0) / durationMs);
+      const eased = 1 - (1 - p) ** 3;
+      renderDualLayerFrame(session, fromW + (targetW - fromW) * eased);
+      if (p < 1) {
+        session.settleFrame = requestAnimationFrame(tick);
+      } else {
+        finishZoomSession(session, targetIdx);
+      }
+    };
+    session.settleFrame = requestAnimationFrame(tick);
   }
 
   attachGridZoom(surface, {
     isDisabled: () => menuOpen || Boolean(viewer?.isOpen()),
-    step: stepZoom,
+    onZoomStart: (fx, fy) => {
+      startZoomSession(fx, fy);
+    },
+    onZoomScale: (factor, fx, fy) => {
+      const session = zoomSession || startZoomSession(fx, fy);
+      if (!session) return;
+      renderDualLayerFrame(session, session.startW * factor);
+    },
+    onZoomEnd: () => {
+      settleZoomSession(null, 210);
+    },
   });
 
-  zoomInBtn?.addEventListener("click", () => stepZoom(1));
-  zoomOutBtn?.addEventListener("click", () => stepZoom(-1));
+  function stepZoomButton(direction) {
+    const width = lastWidth || surface?.clientWidth || 0;
+    if (!width) return;
+    const wasActive = Boolean(zoomSession);
+    const session = startZoomSession(undefined, undefined);
+    if (!session) return;
+    const baseIdx = wasActive ? session.targetIdx : session.startIdx;
+    const targetIdx = Math.max(0, Math.min(session.stops.length - 1, baseIdx + direction));
+    settleZoomSession(targetIdx, 240);
+  }
+
+  zoomInBtn?.addEventListener("click", () => stepZoomButton(1));
+  zoomOutBtn?.addEventListener("click", () => stepZoomButton(-1));
 
   applyFilters = () => {
+    if (zoomSession) finishZoomSession(zoomSession, zoomSession.startIdx);
     const state = readFilters();
-    visible = entries.filter((entry) => matchesGalleryFilters(entry.filterGroups, state));
+    const nextVisible = [];
+    for (const entry of entries) {
+      const matched = matchesGalleryFilters(entry.filterGroups, state);
+      entry.hidden = !matched;
+      if (overview) entry.element.hidden = !matched;
+      if (matched) nextVisible.push(entry);
+    }
+    visible = nextVisible;
     syncFilterControls(state);
 
     if (countEl) {
@@ -592,6 +1150,8 @@ function initGallery() {
 
     if (empty) empty.hidden = visible.length > 0;
     layout();
+    if (overview) observeAlbums();
+    else syncWindow();
   };
 
   window.addEventListener("popstate", applyFilters);
@@ -600,10 +1160,11 @@ function initGallery() {
   if (surface) {
     new ResizeObserver((changes) => {
       const nextWidth = changes[0].contentRect.width;
-      if (Math.abs(nextWidth - lastWidth) <= 1 || resizeFrame) return;
+      if (Math.abs(nextWidth - lastWidth) <= 1 || resizeFrame || zoomSession) return;
       resizeFrame = requestAnimationFrame(() => {
         resizeFrame = 0;
         layout();
+        syncWindow();
       });
     }).observe(surface);
   }
@@ -616,25 +1177,19 @@ function initGallery() {
       const photoEl = link.closest("[data-gallery-photo]");
       const index = visible.findIndex((entry) => entry.element === photoEl);
       if (index < 0) return;
-      const items = visible.map((entry) => {
-        const el = entry.element;
-        const a = el.querySelector("a");
-        const bg = entry.image.parentElement.style.backgroundImage;
-        const placeholderMatch = bg.match(/^url\(["']?(.*?)["']?\)$/);
-        return {
-          title: el.dataset.title || "",
-          src: a?.href || "",
-          original: a?.dataset.original || a?.href || "",
-          placeholder: placeholderMatch ? placeholderMatch[1] : "",
-          thumbSrc: entry.image.currentSrc && !entry.image.currentSrc.startsWith("data:") ? entry.image.currentSrc : "",
-          ratio: entry.ratio,
-          date: el.dataset.date || "",
-          location: el.dataset.location || "",
-          latitude: el.dataset.latitude,
-          longitude: el.dataset.longitude,
-          sourceEntry: entry,
-        };
-      });
+      const items = visible.map((entry) => ({
+        title: entry.title,
+        src: entry.originalSrc,
+        original: entry.originalSrc,
+        placeholder: entry.placeholder,
+        thumbSrc: entry.thumbSrc || (entry.loaded ? entry.image.currentSrc : ""),
+        ratio: entry.ratio,
+        date: entry.date,
+        location: entry.location,
+        latitude: entry.latitude,
+        longitude: entry.longitude,
+        sourceEntry: entry,
+      }));
       viewer.open(items, index, link);
     });
   }

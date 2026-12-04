@@ -1,11 +1,10 @@
-// Smooth pinch-to-zoom for the gallery wall (OneDrive-style grid density scaling
-// with continuous FLIP handoff) and single-photo zoom/pan inside the lightbox viewer.
+// Continuous rAF-coalesced pinch gesture controller for OneDrive-style
+// dual-layer crossfade-scale grid zooming, plus single-photo lightbox zoom/pan.
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 
-export function attachGridZoom(surface, { isDisabled = () => false, step }) {
+export function attachGridZoom(surface, { isDisabled = () => false, onZoomStart, onZoomScale, onZoomEnd } = {}) {
   if (!surface) return () => {};
   const controller = new AbortController();
   const { signal } = controller;
@@ -13,61 +12,25 @@ export function attachGridZoom(surface, { isDisabled = () => false, step }) {
   let touchPinching = false;
   let touchBaseDist = 0;
   let suppressClickUntil = 0;
+  let gestureActive = false;
   let gestureBaseScale = 1;
-  let wheelRatio = 1;
-  let wheelTimer = 0;
-  let settleAnimation = null;
+  let wheelActive = false;
+  let wheelScale = 1;
+  let wheelSettleTimer = 0;
+  let pending = null;
+  let frame = 0;
 
-  function cancelSettle() {
-    settleAnimation?.cancel();
-    settleAnimation = null;
+  function flush() {
+    frame = 0;
+    if (!pending) return;
+    const { scale, x, y } = pending;
+    pending = null;
+    onZoomScale?.(scale, x, y);
   }
 
-  function setPreviewScale(ratio, originX, originY) {
-    if (reducedMotion()) return;
-    cancelSettle();
-    // Smooth logarithmic resistance feels softer and more natural than linear clamping.
-    const delta = Math.tanh((ratio - 1) * 1.4) * 0.085;
-    const clamped = 1 + delta;
-    const rect = surface.getBoundingClientRect();
-    const ox = clamp(originX - rect.left, 0, Math.max(rect.width, 1));
-    const oy = clamp(originY - rect.top, 0, Math.max(rect.height, 1));
-    surface.classList.add("is-pinching");
-    surface.style.transformOrigin = `${ox}px ${oy}px`;
-    surface.style.transform = `scale(${clamped})`;
-  }
-
-  function clearPreviewImmediate() {
-    cancelSettle();
-    surface.classList.remove("is-pinching");
-    surface.style.removeProperty("transform");
-    surface.style.removeProperty("transform-origin");
-  }
-
-  function springBackPreview() {
-    if (reducedMotion() || !surface.style.transform) {
-      clearPreviewImmediate();
-      return;
-    }
-    const from = getComputedStyle(surface).transform;
-    clearPreviewImmediate();
-    if (!from || from === "none") return;
-    settleAnimation = surface.animate(
-      [{ transform: from }, { transform: "scale(1)" }],
-      { duration: 240, easing: EASE_OUT },
-    );
-    settleAnimation.onfinish = () => {
-      settleAnimation = null;
-    };
-  }
-
-  function triggerStep(direction, anchorX, anchorY) {
-    // Hand releasePreview to step() so it captures live scaled rects before resetting surface scale.
-    return step(direction, {
-      anchorX,
-      anchorY,
-      releasePreview: clearPreviewImmediate,
-    });
+  function scheduleScale(scale, x, y) {
+    pending = { scale, x, y };
+    if (!frame) frame = requestAnimationFrame(flush);
   }
 
   function touchMetrics(touches) {
@@ -82,39 +45,25 @@ export function attachGridZoom(surface, { isDisabled = () => false, step }) {
   surface.addEventListener("touchstart", (event) => {
     if (isDisabled() || event.touches.length < 2) return;
     event.preventDefault();
-    cancelSettle();
+    const m = touchMetrics(event.touches);
     touchPinching = true;
-    touchBaseDist = touchMetrics(event.touches).dist || 1;
+    touchBaseDist = m.dist || 1;
+    onZoomStart?.(m.x, m.y);
   }, { passive: false, signal });
 
   surface.addEventListener("touchmove", (event) => {
     if (!touchPinching) return;
     if (event.touches.length < 2 || isDisabled()) {
       touchPinching = false;
-      springBackPreview();
+      pending = null;
+      onZoomEnd?.();
       return;
     }
     event.preventDefault();
-    const { dist, x, y } = touchMetrics(event.touches);
-    if (!touchBaseDist || !dist) return;
-    const ratio = dist / touchBaseDist;
-    if (ratio >= 1.22) {
-      if (triggerStep(1, x, y)) {
-        touchBaseDist = dist;
-        suppressClickUntil = Date.now() + 300;
-      } else {
-        setPreviewScale(ratio, x, y);
-      }
-    } else if (ratio <= 0.82) {
-      if (triggerStep(-1, x, y)) {
-        touchBaseDist = dist;
-        suppressClickUntil = Date.now() + 300;
-      } else {
-        setPreviewScale(ratio, x, y);
-      }
-    } else {
-      setPreviewScale(ratio, x, y);
-    }
+    const m = touchMetrics(event.touches);
+    if (!touchBaseDist || !m.dist) return;
+    suppressClickUntil = Date.now() + 280;
+    scheduleScale(m.dist / touchBaseDist, m.x, m.y);
   }, { passive: false, signal });
 
   function endTouchPinch(event) {
@@ -122,8 +71,9 @@ export function attachGridZoom(surface, { isDisabled = () => false, step }) {
     if (event.touches && event.touches.length >= 2) return;
     touchPinching = false;
     touchBaseDist = 0;
-    suppressClickUntil = Date.now() + 250;
-    springBackPreview();
+    pending = null;
+    suppressClickUntil = Date.now() + 240;
+    onZoomEnd?.();
   }
   surface.addEventListener("touchend", endTouchPinch, { passive: true, signal });
   surface.addEventListener("touchcancel", endTouchPinch, { passive: true, signal });
@@ -135,61 +85,58 @@ export function attachGridZoom(surface, { isDisabled = () => false, step }) {
     }
   }, { capture: true, signal });
 
+  // Trackpad pinch & Ctrl+Wheel on Chromium/Edge/Firefox.
   surface.addEventListener("wheel", (event) => {
     if (!event.ctrlKey || isDisabled()) return;
     event.preventDefault();
-    const dy = clamp(event.deltaY, -40, 40);
-    wheelRatio *= Math.exp(-dy * 0.012);
-    if (wheelRatio >= 1.18) {
-      if (triggerStep(1, event.clientX, event.clientY)) wheelRatio = 1;
-      else setPreviewScale(wheelRatio, event.clientX, event.clientY);
-    } else if (wheelRatio <= 0.84) {
-      if (triggerStep(-1, event.clientX, event.clientY)) wheelRatio = 1;
-      else setPreviewScale(wheelRatio, event.clientX, event.clientY);
-    } else {
-      setPreviewScale(wheelRatio, event.clientX, event.clientY);
+    if (!wheelActive) {
+      wheelActive = true;
+      wheelScale = 1;
+      onZoomStart?.(event.clientX, event.clientY);
     }
-    clearTimeout(wheelTimer);
-    wheelTimer = setTimeout(() => {
-      wheelRatio = 1;
-      springBackPreview();
-    }, 150);
+    const dy = clamp(event.deltaY, -40, 40);
+    wheelScale *= Math.exp(-dy * 0.0095);
+    scheduleScale(wheelScale, event.clientX, event.clientY);
+    clearTimeout(wheelSettleTimer);
+    wheelSettleTimer = setTimeout(() => {
+      if (!wheelActive) return;
+      wheelActive = false;
+      wheelScale = 1;
+      pending = null;
+      onZoomEnd?.();
+    }, 120);
   }, { passive: false, signal });
 
+  // Safari trackpad pinch (and prevent Safari iOS native page zoom).
   surface.addEventListener("gesturestart", (event) => {
     if (isDisabled()) return;
     event.preventDefault();
-    cancelSettle();
+    if (touchPinching) return;
+    gestureActive = true;
     gestureBaseScale = event.scale || 1;
+    onZoomStart?.(event.clientX, event.clientY);
   }, { passive: false, signal });
 
   surface.addEventListener("gesturechange", (event) => {
     if (isDisabled()) return;
     event.preventDefault();
-    if (touchPinching) return;
-    const current = event.scale || 1;
-    const ratio = current / (gestureBaseScale || 1);
-    if (ratio >= 1.2) {
-      if (triggerStep(1, event.clientX, event.clientY)) gestureBaseScale = current;
-      else setPreviewScale(ratio, event.clientX, event.clientY);
-    } else if (ratio <= 0.83) {
-      if (triggerStep(-1, event.clientX, event.clientY)) gestureBaseScale = current;
-      else setPreviewScale(ratio, event.clientX, event.clientY);
-    } else {
-      setPreviewScale(ratio, event.clientX, event.clientY);
-    }
+    if (touchPinching || !gestureActive) return;
+    scheduleScale((event.scale || 1) / (gestureBaseScale || 1), event.clientX, event.clientY);
   }, { passive: false, signal });
 
   surface.addEventListener("gestureend", (event) => {
     if (isDisabled()) return;
     event.preventDefault();
+    if (!gestureActive) return;
+    gestureActive = false;
     gestureBaseScale = 1;
-    springBackPreview();
+    pending = null;
+    onZoomEnd?.();
   }, { passive: false, signal });
 
   return () => {
-    clearTimeout(wheelTimer);
-    clearPreviewImmediate();
+    clearTimeout(wheelSettleTimer);
+    cancelAnimationFrame(frame);
     controller.abort();
   };
 }
