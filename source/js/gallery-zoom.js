@@ -4,8 +4,8 @@
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-export function attachGridZoom(surface, { isDisabled = () => false, onZoomStart, onZoomScale, onZoomEnd } = {}) {
-  if (!surface) return () => {};
+export function attachGridZoom(host, surface, { isDisabled = () => false, isZooming = () => false, onZoomStart, onZoomScale, onZoomEnd } = {}) {
+  if (!host || !surface) return () => {};
   const controller = new AbortController();
   const { signal } = controller;
 
@@ -19,6 +19,10 @@ export function attachGridZoom(surface, { isDisabled = () => false, onZoomStart,
   let wheelSettleTimer = 0;
   let pending = null;
   let frame = 0;
+
+  function insideTarget(event) {
+    return isZooming() || surface.contains(event.target);
+  }
 
   function flush() {
     frame = 0;
@@ -42,8 +46,8 @@ export function attachGridZoom(surface, { isDisabled = () => false, onZoomStart,
     };
   }
 
-  surface.addEventListener("touchstart", (event) => {
-    if (isDisabled() || event.touches.length < 2) return;
+  host.addEventListener("touchstart", (event) => {
+    if (isDisabled() || event.touches.length < 2 || !insideTarget(event)) return;
     event.preventDefault();
     const m = touchMetrics(event.touches);
     touchPinching = true;
@@ -51,7 +55,7 @@ export function attachGridZoom(surface, { isDisabled = () => false, onZoomStart,
     onZoomStart?.(m.x, m.y);
   }, { passive: false, signal });
 
-  surface.addEventListener("touchmove", (event) => {
+  host.addEventListener("touchmove", (event) => {
     if (!touchPinching) return;
     if (event.touches.length < 2 || isDisabled()) {
       touchPinching = false;
@@ -75,19 +79,21 @@ export function attachGridZoom(surface, { isDisabled = () => false, onZoomStart,
     suppressClickUntil = Date.now() + 240;
     onZoomEnd?.();
   }
-  surface.addEventListener("touchend", endTouchPinch, { passive: true, signal });
-  surface.addEventListener("touchcancel", endTouchPinch, { passive: true, signal });
+  host.addEventListener("touchend", endTouchPinch, { passive: true, signal });
+  host.addEventListener("touchcancel", endTouchPinch, { passive: true, signal });
 
-  surface.addEventListener("click", (event) => {
+  host.addEventListener("click", (event) => {
     if (Date.now() < suppressClickUntil) {
       event.preventDefault();
       event.stopPropagation();
     }
   }, { capture: true, signal });
 
-  // Trackpad pinch & Ctrl+Wheel on Chromium/Edge/Firefox.
-  surface.addEventListener("wheel", (event) => {
+  // Trackpad pinch & Ctrl+Wheel on Chromium/Edge/Firefox. Listen on window so
+  // pinch never drops or falls through to browser page zoom even if cursor drifts.
+  window.addEventListener("wheel", (event) => {
     if (!event.ctrlKey || isDisabled()) return;
+    if (!wheelActive && !insideTarget(event)) return;
     event.preventDefault();
     if (!wheelActive) {
       wheelActive = true;
@@ -95,7 +101,7 @@ export function attachGridZoom(surface, { isDisabled = () => false, onZoomStart,
       onZoomStart?.(event.clientX, event.clientY);
     }
     const dy = clamp(event.deltaY, -40, 40);
-    wheelScale *= Math.exp(-dy * 0.0095);
+    wheelScale *= Math.exp(-dy * 0.011);
     scheduleScale(wheelScale, event.clientX, event.clientY);
     clearTimeout(wheelSettleTimer);
     wheelSettleTimer = setTimeout(() => {
@@ -108,26 +114,23 @@ export function attachGridZoom(surface, { isDisabled = () => false, onZoomStart,
   }, { passive: false, signal });
 
   // Safari trackpad pinch (and prevent Safari iOS native page zoom).
-  surface.addEventListener("gesturestart", (event) => {
-    if (isDisabled()) return;
+  window.addEventListener("gesturestart", (event) => {
+    if (isDisabled() || touchPinching || !insideTarget(event)) return;
     event.preventDefault();
-    if (touchPinching) return;
     gestureActive = true;
     gestureBaseScale = event.scale || 1;
     onZoomStart?.(event.clientX, event.clientY);
   }, { passive: false, signal });
 
-  surface.addEventListener("gesturechange", (event) => {
-    if (isDisabled()) return;
+  window.addEventListener("gesturechange", (event) => {
+    if (!gestureActive || touchPinching || isDisabled()) return;
     event.preventDefault();
-    if (touchPinching || !gestureActive) return;
     scheduleScale((event.scale || 1) / (gestureBaseScale || 1), event.clientX, event.clientY);
   }, { passive: false, signal });
 
-  surface.addEventListener("gestureend", (event) => {
-    if (isDisabled()) return;
-    event.preventDefault();
+  window.addEventListener("gestureend", (event) => {
     if (!gestureActive) return;
+    event.preventDefault();
     gestureActive = false;
     gestureBaseScale = 1;
     pending = null;

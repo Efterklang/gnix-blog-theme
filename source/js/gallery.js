@@ -37,41 +37,87 @@ function saveZoomOffset(key, value) {
   }
 }
 
-// Downscale 12–24MP originals once into crisp <=720px WebP blobs for grid tiles
-// so GPU texture memory drops ~40x while the Lightbox still loads full originals.
-let thumbCanvas = null;
-let thumbCtx = null;
+// Decode & downscale 12–24MP originals directly off-main-thread via fetch +
+// createImageBitmap into crisp <=720px WebP blobs (fresh canvas per image so
+// concurrent loads never race, and zero CORS cache collision with <img>).
 const createdBlobUrls = [];
 
-async function createGridThumbBlobUrl(image) {
-  const nw = image.naturalWidth;
-  const nh = image.naturalHeight;
-  if (!nw || !nh || (nw <= GRID_THUMB_MAX_DIM && nh <= GRID_THUMB_MAX_DIM) || typeof createImageBitmap !== "function") {
+async function fetchDownscaledThumb(src, expectedRatio) {
+  if (typeof createImageBitmap !== "function") return null;
+  const response = await fetch(src, { mode: "cors", credentials: "omit" });
+  if (!response.ok) return null;
+  const sourceBlob = await response.blob();
+  const full = await createImageBitmap(sourceBlob);
+  const nw = full.width;
+  const nh = full.height;
+  if (!nw || !nh) {
+    full.close();
     return null;
   }
-  const scale = GRID_THUMB_MAX_DIM / Math.max(nw, nh);
-  const tw = Math.max(1, Math.round(nw * scale));
-  const th = Math.max(1, Math.round(nh * scale));
-  try {
-    const bitmap = await createImageBitmap(image, { resizeWidth: tw, resizeHeight: th, resizeQuality: "medium" });
-    thumbCanvas ||= document.createElement("canvas");
-    thumbCanvas.width = tw;
-    thumbCanvas.height = th;
-    thumbCtx ||= thumbCanvas.getContext("2d");
-    if (!thumbCtx) {
-      bitmap.close();
-      return null;
-    }
-    thumbCtx.drawImage(bitmap, 0, 0);
+  const ratio = nw / nh;
+  let bitmap = full;
+  if (nw > GRID_THUMB_MAX_DIM || nh > GRID_THUMB_MAX_DIM) {
+    const scale = GRID_THUMB_MAX_DIM / Math.max(nw, nh);
+    const tw = Math.max(1, Math.round(nw * scale));
+    const th = Math.max(1, Math.round(nh * scale));
+    full.close();
+    bitmap = await createImageBitmap(sourceBlob, { resizeWidth: tw, resizeHeight: th, resizeQuality: "medium" });
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
     bitmap.close();
-    const blob = await new Promise((resolve) => thumbCanvas.toBlob(resolve, "image/webp", 0.85));
-    if (!blob) return null;
-    const url = URL.createObjectURL(blob);
-    createdBlobUrls.push(url);
-    return url;
-  } catch {
     return null;
   }
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const webpBlob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.85));
+  if (!webpBlob) return null;
+  const url = URL.createObjectURL(webpBlob);
+  createdBlobUrls.push(url);
+  return { url, ratio: ratio || expectedRatio };
+}
+
+function loadDetachedImage(src) {
+  return new Promise((resolve, reject) => {
+    const loader = new Image();
+    loader.decoding = "async";
+    loader.onload = async () => {
+      if (loader.naturalWidth <= 1) {
+        reject(new Error("Empty image"));
+        return;
+      }
+      try {
+        await loader.decode();
+      } catch {
+        // Still usable if already loaded.
+      }
+      resolve({ url: src, ratio: loader.naturalWidth / loader.naturalHeight });
+    };
+    loader.onerror = () => reject(new Error("Image load failed"));
+    loader.src = src;
+  });
+}
+
+async function loadGridImageWithRetry(src, expectedRatio) {
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, attempt === 1 ? 400 : 1200));
+    try {
+      const thumb = await fetchDownscaledThumb(src, expectedRatio);
+      if (thumb) return thumb;
+    } catch {
+      // Fall back to standard detached Image load without CORS restrictions.
+    }
+    try {
+      return await loadDetachedImage(src);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError || new Error("Unable to load image");
 }
 
 window.addEventListener("pagehide", () => {
@@ -467,71 +513,6 @@ function initGallery() {
   let visible = entries;
   const mountedSet = new Set();
 
-  function loadWithFallback(image, src) {
-    return new Promise((resolve) => {
-      let triedCors = true;
-      function cleanup() {
-        image.removeEventListener("load", onLoad);
-        image.removeEventListener("error", onError);
-      }
-      function onLoad() {
-        if (image.naturalWidth <= 1) return;
-        cleanup();
-        resolve(true);
-      }
-      function onError() {
-        if (triedCors) {
-          triedCors = false;
-          image.removeAttribute("crossorigin");
-          image.src = src;
-          return;
-        }
-        cleanup();
-        resolve(false);
-      }
-      image.addEventListener("load", onLoad);
-      image.addEventListener("error", onError);
-      image.loading = "eager";
-      image.crossOrigin = "anonymous";
-      image.src = src;
-    });
-  }
-
-  async function finishImage(entry) {
-    const image = entry.image;
-    if (image.naturalWidth <= 1) return;
-    try {
-      await image.decode();
-    } catch {
-      return;
-    }
-    entry.loaded = true;
-    if (!overview) {
-      image.style.removeProperty("aspect-ratio");
-      const ratio = image.naturalWidth / image.naturalHeight;
-      if (Math.abs(ratio - entry.ratio) > 0.01) {
-        entry.ratio = ratio;
-        if (!resizeFrame && !zoomSession) {
-          resizeFrame = requestAnimationFrame(() => {
-            resizeFrame = 0;
-            layout();
-            syncWindow();
-          });
-        }
-      }
-    }
-    const blobUrl = await createGridThumbBlobUrl(image);
-    if (blobUrl) {
-      entry.thumbSrc = blobUrl;
-      image.removeAttribute("crossorigin");
-      image.src = blobUrl;
-    } else {
-      entry.thumbSrc = image.currentSrc || entry.src;
-    }
-    image.classList.add("is-loaded");
-    if (image.parentElement) image.parentElement.style.backgroundImage = "none";
-  }
-
   const imageQueue = createImageQueue({
     isPaused: () => menuOpen || Boolean(zoomSession) || Boolean(viewer?.isOpen()),
     canStart: (entry) => {
@@ -548,9 +529,34 @@ function initGallery() {
     load: async (entry) => {
       const src = entry.src;
       if (!src || entry.loaded) return;
-      delete entry.image.dataset.gallerySrc;
-      const ok = await loadWithFallback(entry.image, src);
-      if (ok) await finishImage(entry);
+      const result = await loadGridImageWithRetry(src, entry.ratio);
+      if (!result?.url) return;
+      const image = entry.image;
+      entry.loaded = true;
+      entry.thumbSrc = result.url;
+      delete image.dataset.gallerySrc;
+      image.loading = "eager";
+      image.src = result.url;
+      try {
+        await image.decode();
+      } catch {
+        // Blob/cached image still paints cleanly.
+      }
+      if (!overview) {
+        image.style.removeProperty("aspect-ratio");
+        if (result.ratio && Math.abs(result.ratio - entry.ratio) > 0.01) {
+          entry.ratio = result.ratio;
+          if (!resizeFrame && !zoomSession) {
+            resizeFrame = requestAnimationFrame(() => {
+              resizeFrame = 0;
+              layout();
+              syncWindow();
+            });
+          }
+        }
+      }
+      image.classList.add("is-loaded");
+      if (image.parentElement) image.parentElement.style.backgroundImage = "none";
     },
   });
 
@@ -1029,7 +1035,9 @@ function initGallery() {
 
     zoomSession = session;
     renderDualLayerFrame(session, startW);
-    surface.style.visibility = "hidden";
+    // Keep surface hit-testable (opacity: 0, NOT visibility: hidden) so ongoing
+    // pinch/wheel events never fall through to document and trigger browser page zoom!
+    surface.style.opacity = "0";
     return session;
   }
 
@@ -1050,7 +1058,7 @@ function initGallery() {
     }
     if (!overview) syncWindow();
 
-    surface.style.visibility = "";
+    surface.style.opacity = "";
     session.stage.hidden = true;
     session.stage.replaceChildren();
     imageQueue.resume();
@@ -1095,8 +1103,9 @@ function initGallery() {
     session.settleFrame = requestAnimationFrame(tick);
   }
 
-  attachGridZoom(surface, {
+  attachGridZoom(root, surface, {
     isDisabled: () => menuOpen || Boolean(viewer?.isOpen()),
+    isZooming: () => Boolean(zoomSession),
     onZoomStart: (fx, fy) => {
       startZoomSession(fx, fy);
     },
