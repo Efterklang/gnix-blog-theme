@@ -1,7 +1,5 @@
-// Continuous rAF-coalesced pinch gesture controller for OneDrive-style
-// dual-layer crossfade-scale grid zooming, plus single-photo lightbox zoom/pan.
-
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+// Pinch & wheel zoom controller for Gallery dual-layer grid zoom and fullscreen viewer zoom/pan.
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 export function attachGridZoom(host, surface, { isDisabled = () => false, isZooming = () => false, onZoomStart, onZoomScale, onZoomEnd } = {}) {
@@ -9,164 +7,87 @@ export function attachGridZoom(host, surface, { isDisabled = () => false, isZoom
   const controller = new AbortController();
   const { signal } = controller;
 
-  let touchPinching = false;
-  let touchBaseDist = 0;
-  let suppressClickUntil = 0;
-  let gestureActive = false;
-  let gestureBaseScale = 1;
-  let wheelActive = false;
-  let wheelScale = 1;
-  let wheelSettleTimer = 0;
-  let pending = null;
-  let frame = 0;
+  let touchPinching = false, touchBaseDist = 0, suppressClickUntil = 0;
+  let gestureActive = false, gestureBaseScale = 1;
+  let wheelActive = false, wheelScale = 1, wheelSettleTimer = 0;
+  let pending = null, frame = 0;
 
-  function insideTarget(event) {
-    return isZooming() || surface.contains(event.target);
-  }
-
-  function flush() {
-    frame = 0;
-    if (!pending) return;
-    const { scale, x, y } = pending;
-    pending = null;
-    onZoomScale?.(scale, x, y);
-  }
-
-  function scheduleScale(scale, x, y) {
+  const inside = (e) => isZooming() || surface.contains(e.target);
+  const schedule = (scale, x, y) => {
     pending = { scale, x, y };
-    if (!frame) frame = requestAnimationFrame(flush);
-  }
+    if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (!pending) return; const p = pending; pending = null; onZoomScale?.(p.scale, p.x, p.y); });
+  };
+  const touchMetrics = ([a, b]) => ({ dist: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
 
-  function touchMetrics(touches) {
-    const [a, b] = [touches[0], touches[1]];
-    return {
-      dist: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY),
-      x: (a.clientX + b.clientX) / 2,
-      y: (a.clientY + b.clientY) / 2,
-    };
-  }
-
-  host.addEventListener("touchstart", (event) => {
-    if (isDisabled() || event.touches.length < 2 || !insideTarget(event)) return;
-    event.preventDefault();
-    const m = touchMetrics(event.touches);
+  host.addEventListener("touchstart", (e) => {
+    if (isDisabled() || e.touches.length < 2 || !inside(e)) return;
+    e.preventDefault();
+    const m = touchMetrics(e.touches);
     touchPinching = true;
     touchBaseDist = m.dist || 1;
     onZoomStart?.(m.x, m.y);
   }, { passive: false, signal });
 
-  host.addEventListener("touchmove", (event) => {
+  host.addEventListener("touchmove", (e) => {
     if (!touchPinching) return;
-    if (event.touches.length < 2 || isDisabled()) {
-      touchPinching = false;
-      pending = null;
-      onZoomEnd?.();
-      return;
-    }
-    event.preventDefault();
-    const m = touchMetrics(event.touches);
+    if (e.touches.length < 2 || isDisabled()) { touchPinching = false; pending = null; onZoomEnd?.(); return; }
+    e.preventDefault();
+    const m = touchMetrics(e.touches);
     if (!touchBaseDist || !m.dist) return;
     suppressClickUntil = Date.now() + 280;
-    scheduleScale(m.dist / touchBaseDist, m.x, m.y);
+    schedule(m.dist / touchBaseDist, m.x, m.y);
   }, { passive: false, signal });
 
-  function endTouchPinch(event) {
-    if (!touchPinching) return;
-    if (event.touches && event.touches.length >= 2) return;
-    touchPinching = false;
-    touchBaseDist = 0;
-    pending = null;
-    suppressClickUntil = Date.now() + 240;
+  const endTouch = (e) => {
+    if (!touchPinching || (e.touches && e.touches.length >= 2)) return;
+    touchPinching = false; touchBaseDist = 0; pending = null; suppressClickUntil = Date.now() + 240;
     onZoomEnd?.();
-  }
-  host.addEventListener("touchend", endTouchPinch, { passive: true, signal });
-  host.addEventListener("touchcancel", endTouchPinch, { passive: true, signal });
-
-  host.addEventListener("click", (event) => {
-    if (Date.now() < suppressClickUntil) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  }, { capture: true, signal });
-
-  // Trackpad pinch & Ctrl+Wheel on Chromium/Edge/Firefox. Listen on window so
-  // pinch never drops or falls through to browser page zoom even if cursor drifts.
-  window.addEventListener("wheel", (event) => {
-    if (!event.ctrlKey || isDisabled()) return;
-    if (!wheelActive && !insideTarget(event)) return;
-    event.preventDefault();
-    if (!wheelActive) {
-      wheelActive = true;
-      wheelScale = 1;
-      onZoomStart?.(event.clientX, event.clientY);
-    }
-    const dy = clamp(event.deltaY, -40, 40);
-    wheelScale *= Math.exp(-dy * 0.011);
-    scheduleScale(wheelScale, event.clientX, event.clientY);
-    clearTimeout(wheelSettleTimer);
-    wheelSettleTimer = setTimeout(() => {
-      if (!wheelActive) return;
-      wheelActive = false;
-      wheelScale = 1;
-      pending = null;
-      onZoomEnd?.();
-    }, 120);
-  }, { passive: false, signal });
-
-  // Safari trackpad pinch (and prevent Safari iOS native page zoom).
-  window.addEventListener("gesturestart", (event) => {
-    if (isDisabled() || touchPinching || !insideTarget(event)) return;
-    event.preventDefault();
-    gestureActive = true;
-    gestureBaseScale = event.scale || 1;
-    onZoomStart?.(event.clientX, event.clientY);
-  }, { passive: false, signal });
-
-  window.addEventListener("gesturechange", (event) => {
-    if (!gestureActive || touchPinching || isDisabled()) return;
-    event.preventDefault();
-    scheduleScale((event.scale || 1) / (gestureBaseScale || 1), event.clientX, event.clientY);
-  }, { passive: false, signal });
-
-  window.addEventListener("gestureend", (event) => {
-    if (!gestureActive) return;
-    event.preventDefault();
-    gestureActive = false;
-    gestureBaseScale = 1;
-    pending = null;
-    onZoomEnd?.();
-  }, { passive: false, signal });
-
-  return () => {
-    clearTimeout(wheelSettleTimer);
-    cancelAnimationFrame(frame);
-    controller.abort();
   };
+  host.addEventListener("touchend", endTouch, { passive: true, signal });
+  host.addEventListener("touchcancel", endTouch, { passive: true, signal });
+  host.addEventListener("click", (e) => { if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); } }, { capture: true, signal });
+
+  window.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey || isDisabled() || (!wheelActive && !inside(e))) return;
+    e.preventDefault();
+    if (!wheelActive) { wheelActive = true; wheelScale = 1; onZoomStart?.(e.clientX, e.clientY); }
+    wheelScale *= Math.exp(-clamp(e.deltaY, -40, 40) * 0.011);
+    schedule(wheelScale, e.clientX, e.clientY);
+    clearTimeout(wheelSettleTimer);
+    wheelSettleTimer = setTimeout(() => { if (!wheelActive) return; wheelActive = false; wheelScale = 1; pending = null; onZoomEnd?.(); }, 120);
+  }, { passive: false, signal });
+
+  window.addEventListener("gesturestart", (e) => {
+    if (isDisabled() || touchPinching || !inside(e)) return;
+    e.preventDefault();
+    gestureActive = true; gestureBaseScale = e.scale || 1;
+    onZoomStart?.(e.clientX, e.clientY);
+  }, { passive: false, signal });
+  window.addEventListener("gesturechange", (e) => {
+    if (!gestureActive || touchPinching || isDisabled()) return;
+    e.preventDefault();
+    schedule((e.scale || 1) / (gestureBaseScale || 1), e.clientX, e.clientY);
+  }, { passive: false, signal });
+  window.addEventListener("gestureend", (e) => {
+    if (!gestureActive) return;
+    e.preventDefault();
+    gestureActive = false; gestureBaseScale = 1; pending = null;
+    onZoomEnd?.();
+  }, { passive: false, signal });
+
+  return () => { clearTimeout(wheelSettleTimer); cancelAnimationFrame(frame); controller.abort(); };
 }
 
 export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSwipe } = {}) {
-  const MIN_SCALE = 1;
-  const MAX_SCALE = 5;
-  const RUBBER_MIN = 0.84;
-  const RUBBER_MAX = 5.6;
-  const DOUBLE_TAP_SCALE = 2.5;
-
-  let scale = 1;
-  let tx = 0;
-  let ty = 0;
+  const MIN = 1, MAX = 5, R_MIN = 0.84, R_MAX = 5.6, DOUBLE = 2.5;
+  let scale = 1, tx = 0, ty = 0, pinch = null, drag = null, lastTap = null, gestureBase = 1;
   const pointers = new Map();
-  let pinchStart = null;
-  let dragStart = null;
-  let lastTap = null;
-  let gestureStartScale = 1;
 
-  function clampPan(nextScale, x, y) {
-    if (nextScale <= 1.01) return { x: 0, y: 0 };
-    const stageRect = stage.getBoundingClientRect();
-    const baseW = photoFrame.offsetWidth || stageRect.width;
-    const baseH = photoFrame.offsetHeight || stageRect.height;
-    const maxX = Math.max(0, (baseW * nextScale - stageRect.width) / 2);
-    const maxY = Math.max(0, (baseH * nextScale - stageRect.height) / 2);
+  function clampPan(s, x, y) {
+    if (s <= 1.01) return { x: 0, y: 0 };
+    const r = stage.getBoundingClientRect();
+    const maxX = Math.max(0, ((photoFrame.offsetWidth || r.width) * s - r.width) / 2);
+    const maxY = Math.max(0, ((photoFrame.offsetHeight || r.height) * s - r.height) / 2);
     return { x: clamp(x, -maxX, maxX), y: clamp(y, -maxY, maxY) };
   }
 
@@ -174,247 +95,101 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
     photoFrame.classList.toggle("is-animating", animate && !reducedMotion());
     photoFrame.style.transform = Math.abs(scale - 1) > 0.001 || tx || ty ? `translate3d(${tx}px, ${ty}px, 0) scale(${scale})` : "";
     viewer.classList.toggle("is-zoomed", scale > 1.01);
-    onZoomChange?.(clamp(scale, MIN_SCALE, MAX_SCALE));
+    onZoomChange?.(clamp(scale, MIN, MAX));
   }
-
-  photoFrame.addEventListener("transitionend", () => {
-    photoFrame.classList.remove("is-animating");
-  });
+  photoFrame.addEventListener("transitionend", () => photoFrame.classList.remove("is-animating"));
 
   function reset(animate = false) {
-    scale = 1;
-    tx = 0;
-    ty = 0;
-    pinchStart = null;
-    dragStart = null;
-    pointers.clear();
+    scale = 1; tx = 0; ty = 0; pinch = null; drag = null; pointers.clear();
     viewer.classList.remove("is-panning");
     apply(animate);
   }
 
-  function zoomTo(targetScale, clientX, clientY, animate = false, allowRubber = false) {
-    const low = allowRubber ? RUBBER_MIN : MIN_SCALE;
-    const high = allowRubber ? RUBBER_MAX : MAX_SCALE;
-    const nextScale = clamp(targetScale, low, high);
-    if (!allowRubber && nextScale <= 1.02) {
-      scale = 1;
-      tx = 0;
-      ty = 0;
-      apply(animate);
-      return;
-    }
-    const stageRect = stage.getBoundingClientRect();
-    const cx = stageRect.left + stageRect.width / 2;
-    const cy = stageRect.top + stageRect.height / 2;
-    const fx = (clientX ?? cx) - cx;
-    const fy = (clientY ?? cy) - cy;
-    const ratio = nextScale / (scale || 1);
-    const clamped = clampPan(nextScale, fx - (fx - tx) * ratio, fy - (fy - ty) * ratio);
-    scale = nextScale;
-    tx = clamped.x;
-    ty = clamped.y;
+  function zoomTo(target, clientX, clientY, animate = false, rubber = false) {
+    const next = clamp(target, rubber ? R_MIN : MIN, rubber ? R_MAX : MAX);
+    if (!rubber && next <= 1.02) { scale = 1; tx = 0; ty = 0; return apply(animate); }
+    const r = stage.getBoundingClientRect();
+    const fx = (clientX ?? r.left + r.width / 2) - (r.left + r.width / 2);
+    const fy = (clientY ?? r.top + r.height / 2) - (r.top + r.height / 2);
+    const k = next / (scale || 1);
+    const p = clampPan(next, fx - (fx - tx) * k, fy - (fy - ty) * k);
+    scale = next; tx = p.x; ty = p.y;
     apply(animate);
   }
 
-  function settleBounds() {
-    if (scale < 1.04) {
-      reset(true);
-    } else if (scale > MAX_SCALE) {
-      zoomTo(MAX_SCALE, undefined, undefined, true, false);
-    }
-  }
+  const settleBounds = () => { if (scale < 1.04) reset(true); else if (scale > MAX) zoomTo(MAX, undefined, undefined, true, false); };
+  const toggleDouble = (x, y) => zoomTo(scale > 1.05 ? 1 : DOUBLE, x, y, true);
+  const pairMetrics = () => { const [a, b] = [...pointers.values()]; return { dist: Math.hypot(b.x - a.x, b.y - a.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
 
-  function toggleDoubleZoom(clientX, clientY) {
-    if (scale > 1.05) zoomTo(1, clientX, clientY, true);
-    else zoomTo(DOUBLE_TAP_SCALE, clientX, clientY, true);
-  }
-
-  function pairMetrics() {
-    const [a, b] = [...pointers.values()];
-    return {
-      dist: Math.hypot(b.x - a.x, b.y - a.y) || 1,
-      x: (a.x + b.x) / 2,
-      y: (a.y + b.y) / 2,
-    };
-  }
-
-  stage.addEventListener("touchmove", (event) => {
-    if (event.touches.length >= 2 || scale > 1.01) event.preventDefault();
-  }, { passive: false });
-
-  stage.addEventListener("pointerdown", (event) => {
-    if (event.target.closest("a, button")) return;
-    if (event.pointerType === "mouse" && event.button !== 0) return;
+  stage.addEventListener("touchmove", (e) => { if (e.touches.length >= 2 || scale > 1.01) e.preventDefault(); }, { passive: false });
+  stage.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("a, button") || (e.pointerType === "mouse" && e.button !== 0)) return;
     photoFrame.classList.remove("is-animating");
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
-    stage.setPointerCapture?.(event.pointerId);
-
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+    stage.setPointerCapture?.(e.pointerId);
     if (pointers.size === 2) {
-      dragStart = null;
-      const m = pairMetrics();
-      const stageRect = stage.getBoundingClientRect();
-      pinchStart = {
-        dist: m.dist,
-        x: m.x,
-        y: m.y,
-        cx: stageRect.left + stageRect.width / 2,
-        cy: stageRect.top + stageRect.height / 2,
-        scale,
-        tx,
-        ty,
-      };
+      drag = null;
+      const m = pairMetrics(), r = stage.getBoundingClientRect();
+      pinch = { ...m, cx: r.left + r.width / 2, cy: r.top + r.height / 2, scale, tx, ty };
       viewer.classList.remove("is-panning");
-      return;
-    }
-
-    if (pointers.size === 1) {
-      dragStart = {
-        id: event.pointerId,
-        type: event.pointerType,
-        x: event.clientX,
-        y: event.clientY,
-        tx,
-        ty,
-        moved: false,
-      };
+    } else if (pointers.size === 1) {
+      drag = { id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, tx, ty, moved: false };
       if (scale > 1.01) viewer.classList.add("is-panning");
     }
   });
 
-  stage.addEventListener("pointermove", (event) => {
-    if (!pointers.has(event.pointerId)) return;
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
-
-    if (pointers.size >= 2 && pinchStart) {
-      const m = pairMetrics();
-      const rawScale = pinchStart.scale * (m.dist / pinchStart.dist);
-      const nextScale =
-        rawScale < MIN_SCALE
-          ? MIN_SCALE - (MIN_SCALE - clamp(rawScale, RUBBER_MIN, MIN_SCALE)) * 0.45
-          : rawScale > MAX_SCALE
-            ? MAX_SCALE + (clamp(rawScale, MAX_SCALE, RUBBER_MAX) - MAX_SCALE) * 0.45
-            : rawScale;
-      const ratio = nextScale / pinchStart.scale;
-      const fx0 = pinchStart.x - pinchStart.cx;
-      const fy0 = pinchStart.y - pinchStart.cy;
-      const fx1 = m.x - pinchStart.cx;
-      const fy1 = m.y - pinchStart.cy;
-      const clamped = clampPan(nextScale, fx1 - (fx0 - pinchStart.tx) * ratio, fy1 - (fy0 - pinchStart.ty) * ratio);
-      scale = nextScale;
-      tx = clamped.x;
-      ty = clamped.y;
-      apply(false);
-      return;
+  stage.addEventListener("pointermove", (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+    if (pointers.size >= 2 && pinch) {
+      const m = pairMetrics(), raw = pinch.scale * (m.dist / pinch.dist);
+      const next = raw < MIN ? MIN - (MIN - clamp(raw, R_MIN, MIN)) * 0.45 : raw > MAX ? MAX + (clamp(raw, MAX, R_MAX) - MAX) * 0.45 : raw;
+      const k = next / pinch.scale;
+      const p = clampPan(next, (m.x - pinch.cx) - ((pinch.x - pinch.cx) - pinch.tx) * k, (m.y - pinch.cy) - ((pinch.y - pinch.cy) - pinch.ty) * k);
+      scale = next; tx = p.x; ty = p.y;
+      return apply(false);
     }
-
-    if (dragStart && dragStart.id === event.pointerId) {
-      const dx = event.clientX - dragStart.x;
-      const dy = event.clientY - dragStart.y;
-      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragStart.moved = true;
-      if (scale > 1.01) {
-        const clamped = clampPan(scale, dragStart.tx + dx, dragStart.ty + dy);
-        tx = clamped.x;
-        ty = clamped.y;
-        apply(false);
-      }
+    if (drag && drag.id === e.pointerId) {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) drag.moved = true;
+      if (scale > 1.01) { const p = clampPan(scale, drag.tx + dx, drag.ty + dy); tx = p.x; ty = p.y; apply(false); }
     }
   });
 
-  function endPointer(event) {
-    if (!pointers.has(event.pointerId)) return;
-    pointers.delete(event.pointerId);
-    if (stage.hasPointerCapture?.(event.pointerId)) stage.releasePointerCapture(event.pointerId);
-
-    if (pinchStart) {
-      if (pointers.size < 2) {
-        pinchStart = null;
-        settleBounds();
-      }
-      dragStart = null;
+  const endPointer = (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (stage.hasPointerCapture?.(e.pointerId)) stage.releasePointerCapture(e.pointerId);
+    if (pinch) {
+      if (pointers.size < 2) { pinch = null; settleBounds(); }
+      drag = null;
       return;
     }
-
-    if (dragStart && dragStart.id === event.pointerId) {
-      const dx = event.clientX - dragStart.x;
-      const dy = event.clientY - dragStart.y;
-      const wasTouch = dragStart.type === "touch";
-      const moved = dragStart.moved;
-      dragStart = null;
+    if (drag && drag.id === e.pointerId) {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y, isTouch = drag.type === "touch", moved = drag.moved;
+      drag = null;
       viewer.classList.remove("is-panning");
-
-      if (scale <= 1.01 && wasTouch && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-        onSwipe?.(dx < 0 ? 1 : -1);
-        lastTap = null;
-        return;
-      }
-      if (wasTouch && !moved) {
+      if (scale <= 1.01 && isTouch && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { onSwipe?.(dx < 0 ? 1 : -1); lastTap = null; return; }
+      if (isTouch && !moved) {
         const now = Date.now();
-        if (lastTap && now - lastTap.time < 300 && Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 28) {
-          lastTap = null;
-          toggleDoubleZoom(event.clientX, event.clientY);
-        } else {
-          lastTap = { time: now, x: event.clientX, y: event.clientY };
-        }
+        if (lastTap && now - lastTap.time < 300 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 28) { lastTap = null; toggleDouble(e.clientX, e.clientY); }
+        else lastTap = { time: now, x: e.clientX, y: e.clientY };
       }
     }
-  }
-
+  };
   stage.addEventListener("pointerup", endPointer);
   stage.addEventListener("pointercancel", endPointer);
+  stage.addEventListener("dblclick", (e) => { if (!e.target.closest("a, button")) { e.preventDefault(); toggleDouble(e.clientX, e.clientY); } });
 
-  stage.addEventListener("dblclick", (event) => {
-    if (event.target.closest("a, button")) return;
-    event.preventDefault();
-    toggleDoubleZoom(event.clientX, event.clientY);
-  });
-
-  viewer.addEventListener("wheel", (event) => {
+  viewer.addEventListener("wheel", (e) => {
     if (!viewer.open) return;
     photoFrame.classList.remove("is-animating");
-    if (event.ctrlKey) {
-      event.preventDefault();
-      const dy = clamp(event.deltaY, -40, 40);
-      zoomTo(scale * Math.exp(-dy * 0.015), event.clientX, event.clientY, false);
-    } else if (scale > 1.01) {
-      event.preventDefault();
-      const clamped = clampPan(scale, tx - event.deltaX, ty - event.deltaY);
-      tx = clamped.x;
-      ty = clamped.y;
-      apply(false);
-    }
+    if (e.ctrlKey) { e.preventDefault(); zoomTo(scale * Math.exp(-clamp(e.deltaY, -40, 40) * 0.015), e.clientX, e.clientY, false); }
+    else if (scale > 1.01) { e.preventDefault(); const p = clampPan(scale, tx - e.deltaX, ty - e.deltaY); tx = p.x; ty = p.y; apply(false); }
   }, { passive: false });
+  viewer.addEventListener("gesturestart", (e) => { if (viewer.open) { e.preventDefault(); photoFrame.classList.remove("is-animating"); gestureBase = scale; } }, { passive: false });
+  viewer.addEventListener("gesturechange", (e) => { if (viewer.open) { e.preventDefault(); if (!pinch) zoomTo(gestureBase * (e.scale || 1), e.clientX, e.clientY, false, true); } }, { passive: false });
+  viewer.addEventListener("gestureend", (e) => { if (viewer.open) { e.preventDefault(); settleBounds(); } }, { passive: false });
 
-  viewer.addEventListener("gesturestart", (event) => {
-    if (!viewer.open) return;
-    event.preventDefault();
-    photoFrame.classList.remove("is-animating");
-    gestureStartScale = scale;
-  }, { passive: false });
-
-  viewer.addEventListener("gesturechange", (event) => {
-    if (!viewer.open) return;
-    event.preventDefault();
-    if (pinchStart) return;
-    zoomTo(gestureStartScale * (event.scale || 1), event.clientX, event.clientY, false, true);
-  }, { passive: false });
-
-  viewer.addEventListener("gestureend", (event) => {
-    if (!viewer.open) return;
-    event.preventDefault();
-    settleBounds();
-  }, { passive: false });
-
-  return {
-    reset,
-    zoomBy(factor) {
-      zoomTo(scale * factor, undefined, undefined, true);
-    },
-    getScale: () => scale,
-    reclamp() {
-      const clamped = clampPan(scale, tx, ty);
-      tx = clamped.x;
-      ty = clamped.y;
-      apply(false);
-    },
-  };
+  return { reset, zoomBy: (f) => zoomTo(scale * f, undefined, undefined, true), getScale: () => scale, reclamp: () => { const p = clampPan(scale, tx, ty); tx = p.x; ty = p.y; apply(false); } };
 }

@@ -106,155 +106,29 @@ const SPECIAL_FILES = {
 };
 
 const STYLES = `
-  :host {
-    display: block;
-    margin: 1.5em 0;
-    font-family: var(--font-mono, 'SF Mono', 'Fira Code', monospace);
-    font-size: var(--type-ui-size);
-    line-height: 1.6;
-  }
-
-  .file-tree {
-    background: var(--mantle, #1e1e2e);
-    border: 1px solid var(--surface0, #313244);
-    border-radius: 10px;
-    padding: 16px 20px;
-    overflow-x: auto;
-    position: relative;
-  }
-
-  .file-tree::before {
-    content: attr(data-root);
-    display: block;
-    font-size: var(--type-label-size);
-    font-weight: 600;
-    color: var(--sub-text-color, #8e99b2);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    margin-bottom: 12px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--surface0, #313244);
-  }
-
-  .tree-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .tree-item {
-    position: relative;
-  }
-
-  .tree-row {
-    display: flex;
-    align-items: center;
-    gap: .75rem;
-    padding: 3px 0;
-    cursor: default;
-    border-radius: 4px;
-    transition: background 0.15s ease;
-    white-space: nowrap;
-  }
-
-  .tree-row:hover {
-    background: var(--surface0, #313244);
-  }
-
-  .tree-toggle {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    border: none;
-    background: transparent;
-    color: var(--sub-text-color, #8e99b2);
-    cursor: pointer;
-    padding: 0;
-    border-radius: 3px;
-    transition: transform 0.2s ease, color 0.15s ease;
-    flex-shrink: 0;
-  }
-
-  .tree-toggle:hover {
-    color: var(--title-text-color, #e1e7f6);
-    background: var(--surface1, #45475a);
-  }
-
-  .tree-toggle.collapsed {
-    transform: rotate(-90deg);
-  }
-
-  .tree-toggle-placeholder {
-    width: 18px;
-    flex-shrink: 0;
-  }
-
-  .tree-icon {
-    flex-shrink: 0;
-    color: var(--blue, #89b4fa);
-    display: inline-flex;
-    align-items: center;
-    font-family: var(--font-symbols, "Symbols Nerd Font Mono");
-    font-size: var(--type-ui-size);
-    line-height: 1;
-  }
-
-  .tree-icon.folder {
-    color: var(--yellow, #f9e2af);
-  }
-
-  .tree-icon.js, .tree-icon.ts, .tree-icon.mjs {
-    color: var(--yellow, #f9e2af);
-  }
-
-  .tree-icon.css, .tree-icon.scss, .tree-icon.less {
-    color: var(--mauve, #cba6f7);
-  }
-
-  .tree-icon.py {
-    color: var(--green, #a6e3a1);
-  }
-
-  .tree-icon.md {
-    color: var(--peach, #fab387);
-  }
-
-  .tree-icon.go {
-    color: var(--blue, #89dceb);
-  }
-
-  .tree-icon.rs {
-    color: var(--red, #f38ba8);
-  }
-
-  .tree-icon.vue {
-    color: var(--green, #a6e3a1);
-  }
-
-  .tree-icon.svelte {
-    color: var(--red, #f38ba8);
-  }
-
-  .tree-label {
-    color: var(--sub-text-color, #bac4de);
-    font-size: var(--type-caption-size);
-  }
-
-  .tree-children {
-    list-style: none;
-    margin: 0;
-    padding: 0 0 0 20px;
-    overflow: hidden;
-    transition: max-height 0.3s ease;
-  }
-
-  .tree-children.collapsed {
-    max-height: 0 !important;
-    display: none;
-  }
-
+:host{display:block;margin:1.5em 0;font-family:var(--font-mono, "SF Mono", "Fira Code", monospace);font-size:var(--type-ui-size);line-height:1.6}
+.file-tree{background:var(--mantle, #1e1e2e);border:1px solid var(--surface0, #313244);border-radius:10px;padding:16px 20px;overflow-x:auto;position:relative}
+.file-tree:before{content:attr(data-root);display:block;font-size:var(--type-label-size);font-weight:600;color:var(--sub-text-color, #8e99b2);text-transform:uppercase;letter-spacing:.05em;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--surface0, #313244)}
+.tree-list{list-style:none;margin:0;padding:0}
+.tree-item{position:relative}
+.tree-row{display:flex;align-items:center;gap:.75rem;padding:3px 0;cursor:default;border-radius:4px;transition:background .15s ease;white-space:nowrap}
+.tree-row:hover{background:var(--surface0, #313244)}
+.tree-toggle{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:none;background:transparent;color:var(--sub-text-color, #8e99b2);cursor:pointer;padding:0;border-radius:3px;transition:transform .2s ease,color .15s ease;flex-shrink:0}
+.tree-toggle:hover{color:var(--title-text-color, #e1e7f6);background:var(--surface1, #45475a)}
+.tree-toggle.collapsed{transform:rotate(-90deg)}
+.tree-toggle-placeholder{width:18px;flex-shrink:0}
+.tree-icon{flex-shrink:0;color:var(--blue, #89b4fa);display:inline-flex;align-items:center;font-family:var(--font-symbols, "Symbols Nerd Font Mono");font-size:var(--type-ui-size);line-height:1}
+.tree-icon.folder,.tree-icon.js,.tree-icon.ts,.tree-icon.mjs{color:var(--yellow, #f9e2af)}
+.tree-icon.css,.tree-icon.scss,.tree-icon.less{color:var(--mauve, #cba6f7)}
+.tree-icon.py{color:var(--green, #a6e3a1)}
+.tree-icon.md{color:var(--peach, #fab387)}
+.tree-icon.go{color:var(--blue, #89dceb)}
+.tree-icon.rs{color:var(--red, #f38ba8)}
+.tree-icon.vue{color:var(--green, #a6e3a1)}
+.tree-icon.svelte{color:var(--red, #f38ba8)}
+.tree-label{color:var(--sub-text-color, #bac4de);font-size:var(--type-caption-size)}
+.tree-children{list-style:none;margin:0;padding:0 0 0 20px;overflow:hidden;transition:max-height .3s ease}
+.tree-children.collapsed{max-height:0!important;display:none}
 `;
 
 class XTree extends HTMLElement {

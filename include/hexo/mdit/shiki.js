@@ -1,15 +1,16 @@
+const { createHash } = require("node:crypto");
+const { existsSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { dirname, join } = require("node:path");
 const { codeToHtml } = require("shiki");
 const t = require("@shikijs/transformers");
 const { transformerColorizedBrackets } = require("@shikijs/colorized-brackets");
-const { mkdir, writeFile } = require("node:fs/promises");
-const { dirname } = require("node:path");
 const { monoDark, monoLight } = require("./shiki-mono");
 
 const THEMES = {
   light: "catppuccin-latte",
   dark: "catppuccin-mocha",
   song: "everforest-light",
-  // Shiki 内置 nord 只有深色版本，Nord Light 使用独立的浅色主题。
   "nord-light": "github-light",
   nord: "nord",
   tokyo: "tokyo-night",
@@ -30,7 +31,6 @@ const TRANSFORMERS = [
   t.transformerRemoveLineBreak(),
   t.transformerRemoveNotationEscape(),
   t.transformerRenderWhitespace(),
-  // 括号配色只内置了 shiki 自带主题，自定义主题需显式给出（末位为不匹配括号色）
   transformerColorizedBrackets({
     themes: {
       [monoDark.name]: ["#90bce9", "#e4a0bf", "#e9b082", "#ef958e"],
@@ -49,31 +49,87 @@ const SVG_COLLAPSE =
   '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="collapse-icon"><path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/></svg>';
 
 const RE_LINE = /<span class="line/g;
+const RE_TOKEN_STYLE = /<span style="([^"]*--shiki-[^"]*)"/g;
+const CACHE_VERSION = "v2";
+const CACHE_PATH = join(tmpdir(), "gnix-build-cache", "shiki-cache.json");
+
+// Global deduplicated Shiki token style registry -> emitted once as /css/shiki/tokens.css
+const tokenClassMap = new Map(); // styleStr -> className
+let diskCache = null;
+let cacheDirty = false;
+
+function loadDiskCache() {
+  if (diskCache) return diskCache;
+  try {
+    if (existsSync(CACHE_PATH)) {
+      const parsed = JSON.parse(readFileSync(CACHE_PATH, "utf8"));
+      if (parsed && parsed.v === CACHE_VERSION && parsed.entries) {
+        diskCache = parsed;
+        if (parsed.classes) {
+          for (const [cls, style] of Object.entries(parsed.classes)) tokenClassMap.set(style, cls);
+        }
+        return diskCache;
+      }
+    }
+  } catch {
+    // Ignore corrupt cache and rebuild cleanly.
+  }
+  diskCache = { v: CACHE_VERSION, classes: {}, entries: {} };
+  return diskCache;
+}
+
+function saveShikiCache() {
+  if (!cacheDirty || !diskCache) return;
+  try {
+    mkdirSync(dirname(CACHE_PATH), { recursive: true });
+    const classes = {};
+    for (const [style, cls] of tokenClassMap) classes[cls] = style;
+    diskCache.classes = classes;
+    writeFileSync(CACHE_PATH, JSON.stringify(diskCache));
+    cacheDirty = false;
+  } catch {
+    // Cache persistence is best-effort.
+  }
+}
+
+function classForStyle(style) {
+  let cls = tokenClassMap.get(style);
+  if (!cls) {
+    cls = `_s${tokenClassMap.size.toString(36)}`;
+    tokenClassMap.set(style, cls);
+    cacheDirty = true;
+  }
+  return cls;
+}
+
+// Replace repeated 9-theme inline style attributes with compact CSS classes (~20x smaller HTML).
+function extractTokenClasses(html) {
+  return html.replace(RE_TOKEN_STYLE, (_, style) => `<span class="${classForStyle(style)}"`);
+}
+
+function getShikiTokensCss() {
+  loadDiskCache();
+  let css = "";
+  for (const [style, cls] of tokenClassMap) {
+    css += `.${cls}{${style}}`;
+  }
+  return css;
+}
 
 function escapeHtml(code) {
   return code.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
 function createShikiTools(lang, title, { lang: showLang, title: showTitle, wrapToggle, copyButton }) {
-  // 顶栏只放语言与标题两枚小字；两者都没有时 CSS 让顶栏退出文档流，按钮浮在代码右上角
   let left = '<div class="left">';
   if (showLang && lang) left += `<span class="code-lang">${lang.toUpperCase()}</span>`;
   if (showTitle && title) left += `<span class="code-title">${title}</span>`;
   left += "</div>";
-
   let right = '<div class="right">';
   if (wrapToggle) right += `\n${SVG_WRAP}`;
   if (copyButton) right += `\n${SVG_COPY}`;
   right += "\n</div>";
-
   return `<div class="shiki-tools">${left}${right}</div>`;
-}
-
-async function writeCssAsync(cssGetter, cssOutputPath) {
-  if (!cssGetter || !cssOutputPath) return;
-  const css = cssGetter();
-  await mkdir(dirname(cssOutputPath), { recursive: true });
-  await writeFile(cssOutputPath, css, "utf8");
 }
 
 function computeCollapseAttributes(cfg, codeHtml) {
@@ -87,33 +143,17 @@ function computeCollapseAttributes(cfg, codeHtml) {
 
 function parseConfig(renderOptions) {
   const options = renderOptions || {};
-  const { toolbar_items: ti = {}, style_to_class: stc } = options;
-
-  let enabledTransformers;
-  if (!options.transformers || options.transformers.includes("all")) {
-    enabledTransformers = [...TRANSFORMERS];
-  } else {
-    enabledTransformers = options.transformers.map((name) => TRANSFORMERS.find((tr) => tr.name === name)).filter(Boolean);
-  }
-
-  let toClass = null;
-  if (stc?.enable) {
-    toClass = t.transformerStyleToClass({ classPrefix: stc.class_prefix || "_sk_" });
-    enabledTransformers.push(toClass);
-  }
-
+  const { toolbar_items: ti = {} } = options;
+  const enabledTransformers =
+    !options.transformers || options.transformers.includes("all")
+      ? [...TRANSFORMERS]
+      : options.transformers.map((name) => TRANSFORMERS.find((tr) => tr.name === name)).filter(Boolean);
   const maxLines = options.code_collapse != null ? options.code_collapse : 30;
-
   return {
     themes: THEMES,
     excludes: options.exclude_languages || ["mermaid"],
     aliases: options.language_aliases || {},
     collapseConfig: { enable: maxLines > 0, maxLines },
-    styleToClass: {
-      enable: !!stc?.enable,
-      cssGetter: toClass ? toClass.getCSS : undefined,
-      css_output_path: stc ? stc.css_output_path : undefined,
-    },
     transformers: enabledTransformers,
     toolbarItems: {
       lang: ti.lang != null ? ti.lang : true,
@@ -122,6 +162,27 @@ function parseConfig(renderOptions) {
       copyButton: ti.copyButton != null ? ti.copyButton : true,
     },
   };
+}
+
+async function highlightCached(code, lang, opts) {
+  const cache = loadDiskCache();
+  const key = createHash("sha256")
+    .update(`${opts.structure || "block"}\0${lang}\0${code}`)
+    .digest("base64url");
+  const hit = cache.entries[key];
+  if (hit) return hit;
+
+  let raw;
+  try {
+    raw = await codeToHtml(code, { lang, themes: opts.themes, transformers: opts.transformers, structure: opts.structure });
+  } catch {
+    console.warn(`[shiki] Language \`${lang}\` is not supported, falling back to \`txt\`.`);
+    raw = await codeToHtml(code, { lang: "txt", themes: opts.themes, transformers: opts.transformers, structure: opts.structure });
+  }
+  const html = extractTokenClasses(raw);
+  cache.entries[key] = html;
+  cacheDirty = true;
+  return html;
 }
 
 function renderCode(md, renderOptions) {
@@ -136,31 +197,17 @@ function renderCode(md, renderOptions) {
     const attrs = token.info.split(/\s+/).slice(1).join(" ");
 
     if (cfg.excludes.includes(lang)) {
-      const escaped = escapeHtml(code);
-      return `<pre><code class="${lang}">${escaped}</code></pre>`;
+      return `<pre><code class="${lang}">${escapeHtml(code)}</code></pre>`;
     }
     const normalizedCode = code.replace(/\r?\n$/, "");
     const mappedLang = cfg.aliases[lang] || lang;
-    let codeHtml;
-    try {
-      codeHtml = await codeToHtml(normalizedCode, {
-        lang: mappedLang,
-        themes: cfg.themes,
-        transformers: cfg.transformers,
-      });
-    } catch (_err) {
-      console.warn(`[shiki] Language \`${mappedLang}\` is not supported, falling back to \`txt\`.`);
-      codeHtml = await codeToHtml(normalizedCode, {
-        lang: "txt",
-        themes: cfg.themes,
-        transformers: cfg.transformers,
-      });
-    }
-    await writeCssAsync(cfg.styleToClass.cssGetter, cfg.styleToClass.css_output_path);
+    let codeHtml = await highlightCached(normalizedCode, mappedLang, {
+      themes: cfg.themes,
+      transformers: cfg.transformers,
+    });
     codeHtml = codeHtml.replace(/<pre[^>]*>/, (match) => match.replace(/\s*style\s*=\s*"[^"]*"\s*tabindex="0"/, ""));
 
-    const title = attrs || "";
-    const shikiToolsHtml = createShikiTools(lang || "", title, cfg.toolbarItems);
+    const shikiToolsHtml = createShikiTools(lang || "", attrs || "", cfg.toolbarItems);
     const { expandButton, collapseAttrs } = computeCollapseAttributes(cfg, codeHtml);
     return `<figure class="shiki" ${collapseAttrs}> ${shikiToolsHtml} ${codeHtml}${expandButton} </figure>`;
   };
@@ -176,24 +223,12 @@ function renderCode(md, renderOptions) {
     }
     const [, lang, code] = match;
     if (!lang || !code) return `<code>${content}</code>`;
-    let highlighted;
-    try {
-      highlighted = await codeToHtml(code, {
-        lang: lang,
-        themes: cfg.themes,
-        structure: "inline",
-      });
-    } catch (_err) {
-      console.warn(`[shiki] Language \`${lang}\` is not supported, falling back to \`txt\`.`);
-      highlighted = await codeToHtml(code, {
-        lang: "txt",
-        themes: cfg.themes,
-        structure: "inline",
-      });
-    }
+    const highlighted = await highlightCached(code, lang, { themes: cfg.themes, structure: "inline" });
     return `<code${self.renderAttrs(token)}>${highlighted}</code>`;
   };
 }
 
 module.exports = renderCode;
 module.exports.default = renderCode;
+module.exports.getShikiTokensCss = getShikiTokensCss;
+module.exports.saveShikiCache = saveShikiCache;

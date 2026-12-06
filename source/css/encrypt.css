@@ -1,18 +1,3 @@
-/* 文章页的加密占位：正文位置上的一块门禁。表单本身是 default.css 的 .gate 语汇，
-   这里只管占位块的居中与留白 */
-.encrypted-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 200px;
-  padding: 2rem 1rem;
-}
-
-.encrypted-content .gate {
-  max-width: 22rem;
-}
-
-.encrypted-data {
-  display: none;
-}
+.encrypted-content { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 200px; padding: 2rem 1rem; }
+.encrypted-content .gate { max-width: 22rem; }
+.encrypted-data { display: none; }

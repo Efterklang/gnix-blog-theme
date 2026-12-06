@@ -1,48 +1,9 @@
-.status-page {
-  display: flex;
-  justify-content: center;
-  padding: 3.5rem 1.25rem 0;
-}
-
-/* 三行规格表：左列等宽大写标签，右列数字，行间只有留白 */
-.status-sonnet {
-  width: min(100%, 34rem);
-  color: var(--sub-text-color);
-}
-
-.status-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 1.25rem;
-  margin: 0;
-  padding: 0.75rem 0;
-  line-height: 1.5;
-}
-
-.status-line__label {
-  min-width: 0;
-  color: var(--sub-text-color);
-  font-family: var(--font-label);
-  font-size: var(--label-size);
-  font-weight: var(--label-weight);
-  letter-spacing: var(--label-tracking);
-  text-transform: uppercase;
-}
-
-.status-line__value {
-  color: var(--title-text-color);
-  font-size: var(--type-subtitle-size);
-  font-weight: var(--font-weight-semibold);
-  font-variant-numeric: tabular-nums;
-}
-
+.status-page { display: flex; justify-content: center; padding: 3.5rem 1.25rem 0; }
+.status-sonnet { width: min(100%, 34rem); color: var(--sub-text-color); }
+.status-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 1.25rem; margin: 0; padding: 0.75rem 0; line-height: 1.5; }
+.status-line__label { min-width: 0; color: var(--sub-text-color); font-family: var(--font-label); font-size: var(--label-size); font-weight: var(--label-weight); letter-spacing: var(--label-tracking); text-transform: uppercase; }
+.status-line__value { color: var(--title-text-color); font-size: var(--type-subtitle-size); font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; }
 @media (max-width: 640px) {
-  .status-page {
-    padding: 2rem 0.875rem 0;
-  }
-
-  .status-line {
-    gap: 0.85rem;
-  }
+  .status-page { padding: 2rem 0.875rem 0; }
+  .status-line { gap: 0.85rem; }
 }

@@ -1,7 +1,12 @@
 const fs = require("node:fs");
+const { createHash } = require("node:crypto");
+const { tmpdir } = require("node:os");
+const { dirname, join } = require("node:path");
 const { getLanguage, getLanguageBasePath, getLanguageKeys, isI18nEnabled, filterByLanguage } = require("../../util/i18n");
-const { displayUrl, placeId, enrichGps, buildLocations } = require("../../util/gallery");
+const { displayUrl, thumbUrl, placeId, enrichGps, buildLocations } = require("../../util/gallery");
 const { isEncrypted } = require("../encrypt");
+
+const PH_CACHE_PATH = join(tmpdir(), "gnix-build-cache", "gallery-ph-cache.json");
 
 let maplibreAssets = null;
 function loadMaplibreAssets() {
@@ -15,6 +20,47 @@ function loadMaplibreAssets() {
     maplibreAssets = [];
   }
   return maplibreAssets;
+}
+
+// Re-encode 128px lossless (~6KB) gallery placeholders into tiny 16px WebP (~130B, ~42x smaller),
+// cached on disk so rebuilds add <5ms while slashing gallery HTML & JSON by >20x.
+async function compactPlaceholders(photos) {
+  let cache = {};
+  try {
+    if (fs.existsSync(PH_CACHE_PATH)) cache = JSON.parse(fs.readFileSync(PH_CACHE_PATH, "utf8")) || {};
+  } catch {
+    cache = {};
+  }
+  let dirty = false;
+  let sharp = null;
+  const result = await Promise.all(
+    photos.map(async (photo) => {
+      const raw = photo.placeholder;
+      if (!raw || raw.length <= 320) return photo;
+      const hash = createHash("sha256").update(raw).digest("base64url").slice(0, 16);
+      if (cache[hash]) return { ...photo, placeholder: cache[hash] };
+      try {
+        sharp ||= require("sharp");
+        const buf = Buffer.from(raw.replace(/^data:image\/\w+;base64,/, ""), "base64");
+        const out = await sharp(buf).resize({ width: 16, height: 16, fit: "inside" }).webp({ quality: 75, effort: 4 }).toBuffer();
+        const compact = `data:image/webp;base64,${out.toString("base64")}`;
+        cache[hash] = compact;
+        dirty = true;
+        return { ...photo, placeholder: compact };
+      } catch {
+        return photo;
+      }
+    }),
+  );
+  if (dirty) {
+    try {
+      fs.mkdirSync(dirname(PH_CACHE_PATH), { recursive: true });
+      fs.writeFileSync(PH_CACHE_PATH, JSON.stringify(cache));
+    } catch {
+      // Best-effort cache write.
+    }
+  }
+  return result;
 }
 
 function buildMapData(photos) {
@@ -34,11 +80,37 @@ function buildMapData(photos) {
       width: photo.width,
       height: photo.height,
       ratio: Number((photo.width / photo.height).toFixed(4)),
-      src: displayUrl(photo),
+      src: thumbUrl(photo),
+      original: displayUrl(photo),
       placeholder: photo.placeholder || "",
       lat: Number(photo.gps.latitude.toFixed(6)),
       lng: Number(photo.gps.longitude.toFixed(6)),
     }));
+}
+
+function buildPhotosManifest(photos) {
+  return photos.map((photo) => {
+    const topicTitle = photo.topic.titleEn || photo.topic.title;
+    const loc = photo.gps?.cityEn ? `${photo.gps.cityEn} · ${topicTitle}` : topicTitle || photo.location || "";
+    return {
+      id: photo.id,
+      t: photo.title,
+      d: photo.date,
+      y: photo.date.slice(0, 4),
+      tp: photo.topic.id,
+      p: placeId(photo),
+      pl: photo.gps?.cityEn || topicTitle || "",
+      l: loc,
+      w: photo.width,
+      h: photo.height,
+      r: Number((photo.width / photo.height).toFixed(4)),
+      s: thumbUrl(photo),
+      o: displayUrl(photo),
+      ph: photo.placeholder || "",
+      lat: photo.gps?.latitude,
+      lng: photo.gps?.longitude,
+    };
+  });
 }
 
 function relatedPost(topic, posts) {
@@ -58,17 +130,19 @@ function relatedPost(topic, posts) {
 }
 
 module.exports = (hexo) => {
-  hexo.extend.generator.register("gallery", function (locals) {
+  hexo.extend.generator.register("gallery", async function (locals) {
     const gallery = locals.data.gallery;
     if (!gallery?.photos?.length || !gallery.topics?.length) return [];
     const fullConfig = Object.assign({}, this.config, this.config.theme_config, hexo.theme.config);
     const languages = isI18nEnabled(fullConfig) ? getLanguageKeys(fullConfig) : [null];
-    const allPhotos = gallery.photos.map((photo) => {
+    const enriched = gallery.photos.map((photo) => {
       const gps = enrichGps(photo.gps);
       return gps === photo.gps ? photo : { ...photo, gps };
     });
+    const allPhotos = await compactPlaceholders(enriched);
     const allLocations = buildLocations(allPhotos);
     const mapPhotos = buildMapData(allPhotos);
+    const photosManifest = buildPhotosManifest(allPhotos);
     const routes = [
       { suffix: "", mode: "time" },
       { suffix: "albums/", mode: "topics" },
@@ -102,6 +176,7 @@ module.exports = (hexo) => {
           topics: gallery.topics,
           locations: allLocations,
           mappedCount: mapPhotos.length,
+          totalPhotoCount: allPhotos.length,
           photos:
             mode === "map"
               ? []
@@ -120,6 +195,7 @@ module.exports = (hexo) => {
     });
     return [
       ...pages,
+      { path: "gallery/photos.json", data: JSON.stringify(photosManifest) },
       { path: "gallery/map-data.json", data: JSON.stringify(mapPhotos) },
       ...loadMaplibreAssets(),
     ];

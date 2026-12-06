@@ -129,8 +129,6 @@ function getPostTags(post, tagUrl) {
     .map((tag) => ({ name: tag.name, url: tagUrl(tag) }));
 }
 
-const TITLE_FIT_SCRIPT = `(function() { window.__gnixFitArchiveTitle = function() {}; })();`;
-
 // 季节组：迁移为带微小序列计数的标题风格（如 Autumn / 02）
 function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, formatReadTime, coverSrc, tagUrl, url_for, date_xml, date }) {
   const countStr = String(posts.length).padStart(2, "0");
@@ -331,7 +329,6 @@ module.exports = class extends Component {
             </div>
           </div>
         </div>
-        <script dangerouslySetInnerHTML={{ __html: TITLE_FIT_SCRIPT }} />
 
         {renderTopicPicker({
           tags: topicTags,

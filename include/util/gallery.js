@@ -10,6 +10,12 @@ function displayUrl(photo) {
   return url.href;
 }
 
+function thumbUrl(photo, width = 720) {
+  const url = new URL(displayUrl(photo));
+  url.searchParams.set("w", String(width));
+  return url.href;
+}
+
 // Subjects come from directories. GPS independently supplies a nearby city, not a street address.
 const TOPICS = {
   UESTC: ["uestc", "UESTC"],
@@ -158,4 +164,4 @@ function enhanceGalleryLinks(content, gallery, helper) {
   });
 }
 
-module.exports = { topicFromPath, locationFromExif, enrichGps, buildTopics, buildLocations, enhanceGalleryLinks, displayUrl, placeId };
+module.exports = { topicFromPath, locationFromExif, enrichGps, buildTopics, buildLocations, enhanceGalleryLinks, displayUrl, thumbUrl, placeId };

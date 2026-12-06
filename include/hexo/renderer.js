@@ -197,4 +197,15 @@ module.exports = (hexo) => {
 
   hexo.extend.renderer.register("md", "html", markdownRenderer);
   hexo.extend.renderer.register("jsx", "html", renderer, true);
+
+  hexo.extend.generator.register("shiki_tokens", () => {
+    const css = code.getShikiTokensCss();
+    return css ? { path: "css/shiki/tokens.css", data: css } : [];
+  });
+  const flushRenderCaches = () => {
+    code.saveShikiCache();
+    ratex.saveRatexCache();
+  };
+  hexo.extend.filter.register("after_generate", flushRenderCaches);
+  hexo.extend.filter.register("before_exit", flushRenderCaches);
 };

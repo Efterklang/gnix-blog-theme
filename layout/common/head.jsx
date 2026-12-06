@@ -6,9 +6,12 @@ const Plugins = require("./plugins");
 const { getArticleFontInitScript } = require("../../include/util/article_font");
 const { getThemeInitScript } = require("../../include/util/theme");
 const { getDefaultLanguageKey, getLanguage, getPageLanguageKey, getPageLocale, isI18nEnabled, normalizeLocale } = require("../../include/util/i18n");
-const fs = require("node:fs");
-const path = require("node:path");
+const { transformSync } = require("esbuild");
 const { getPageAssets } = require("../../include/util/page_assets");
+
+const minifyInlineJs = (code) => transformSync(code, { loader: "js", minify: true }).code.trim();
+const MINIFIED_THEME_INIT = minifyInlineJs(getThemeInitScript());
+const MINIFIED_FONT_INIT = minifyInlineJs(getArticleFontInitScript());
 
 function getPageTitle(page, siteTitle, helper) {
   let title = page.title;
@@ -197,6 +200,9 @@ const PAGE_REVEAL_SCRIPT = `(function() {
   }
 })();`;
 
+const MINIFIED_PRERENDER_HELPER = minifyInlineJs(PRERENDER_HELPER_SCRIPT);
+const MINIFIED_PAGE_REVEAL = minifyInlineJs(PAGE_REVEAL_SCRIPT);
+
 function getHreflangLinks(_site, page, config, helper) {
   if (!isI18nEnabled(config)) return [];
 
@@ -271,20 +277,16 @@ module.exports = class extends Component {
       structuredImages = page.photos;
     }
 
-    const themeInitScript = getThemeInitScript();
-    const articleFontInitScript = getArticleFontInitScript();
-    const articleFontUtilsScript = fs.readFileSync(path.join(__dirname, "../../source/js/article-font-utils.js"), "utf8");
     const speculationRules = getSpeculationRules(head);
     const speculationRulesScript = speculationRules ? JSON.stringify(speculationRules) : null;
 
     return (
       <head>
         <meta charset="utf-8" />
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }}></script>
-        <script dangerouslySetInnerHTML={{ __html: articleFontUtilsScript }}></script>
-        <script dangerouslySetInnerHTML={{ __html: articleFontInitScript }}></script>
-        <script dangerouslySetInnerHTML={{ __html: PRERENDER_HELPER_SCRIPT }}></script>
-        <script dangerouslySetInnerHTML={{ __html: PAGE_REVEAL_SCRIPT }}></script>
+        <script dangerouslySetInnerHTML={{ __html: MINIFIED_THEME_INIT }}></script>
+        <script dangerouslySetInnerHTML={{ __html: MINIFIED_FONT_INIT }}></script>
+        <script dangerouslySetInnerHTML={{ __html: MINIFIED_PRERENDER_HELPER }}></script>
+        <script dangerouslySetInnerHTML={{ __html: MINIFIED_PAGE_REVEAL }}></script>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         {meta?.length ? <MetaTags meta={meta} /> : null}
         <title>{getPageTitle(page, config.title, helper)}</title>

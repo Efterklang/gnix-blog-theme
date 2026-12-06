@@ -68,16 +68,8 @@ function getTopTopics(siteTags, { page, config, helper }) {
     .slice(0, TOP_TOPIC_LIMIT);
 }
 
-function getQingdaoPolaroids(site) {
-  const galleryPhotos = site?.data?.gallery?.photos;
-  const byId = new Map(Array.isArray(galleryPhotos) ? galleryPhotos.map((photo) => [photo.id, photo]) : []);
-  return QINGDAO_POLAROIDS.map((item) => {
-    const match = byId.get(item.id);
-    return {
-      ...item,
-      placeholder: match?.placeholder || "",
-    };
-  });
+function getQingdaoPolaroids() {
+  return QINGDAO_POLAROIDS.map((item) => ({ ...item, placeholder: "" }));
 }
 
 function linkAttrs(href, helper, langKey) {
@@ -103,7 +95,7 @@ module.exports = class extends Component {
     }
     const years = [...yearCounts].map(([year, count]) => ({ year, count })).sort((a, b) => b.year - a.year);
     const topics = getTopTopics(site?.tags, { page, config, helper });
-    const polaroids = getQingdaoPolaroids(site);
+    const polaroids = getQingdaoPolaroids();
 
     const archiveUrl = ensureSlash(helper.localized_url_for(config.archive_generator?.path || "archives", langKey));
     const yearUrl = (year) => `${archiveUrl}?year=${year}`;

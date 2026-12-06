@@ -14,7 +14,12 @@ module.exports = class extends Component {
         {getPageAssets(page, helper).modules.map((src) => (
           <script type="module" src={url_for(src)}></script>
         ))}
-        {page.preferences === true ? <script defer src={url_for("/js/preferences.js")}></script> : null}
+        {page.preferences === true ? (
+          <Fragment>
+            <script defer src={url_for("/js/article-font-utils.js")}></script>
+            <script defer src={url_for("/js/preferences.js")}></script>
+          </Fragment>
+        ) : null}
       </Fragment>
     );
   }

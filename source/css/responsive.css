@@ -1,101 +1,25 @@
 @charset "UTF-8";
-
 @media screen and (max-width: 768px) {
-  table {
-    font-size: 0.875rem;
-  }
-
-  th,
-  td {
-    padding: 0.6em 0.75em;
-  }
-
-  /* 手机：所有页面左右各 1.25rem，页面自己不再叠加内边距 */
-  .main-content {
-    padding: 0.75rem 1.25rem 2rem;
-  }
-
-  .archive-page,
-  .home-page {
-    padding-inline: 0;
-  }
-
-  .navbar-menu__links {
-    gap: clamp(0.75rem, 2.5svh, 1.25rem);
-  }
-
-  .navbar-menu__item {
-    font-size: clamp(2.25rem, 12vw, 2.75rem);
-    letter-spacing: -0.02em;
-    line-height: 1.15;
-  }
-
-  .article-comment-popover,
-  .article-comment-popover-body {
-    width: calc(100vw - 1rem);
-    max-width: calc(100vw - 1rem);
-  }
-
-  .article-comment-popover-body {
-    max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  }
-
-  .article-comment-panel {
-    padding: 1rem 1.25rem 1.25rem;
-  }
-
-  .article-comment-popover-body {
-    padding: 0;
-  }
-
-  /* 命令面板：结果区给软键盘让出高度；触屏无键盘，按键提示不显示 */
-  .command-palette-body {
-    max-height: 50dvh;
-  }
-
-  .command-palette-footer {
-    display: none;
-  }
+  table { font-size: 0.875rem; }
+  th, td { padding: 0.6em 0.75em; }
+  .main-content { padding: 0.75rem 1.25rem 2rem; }
+  .archive-page, .home-page { padding-inline: 0; }
+  .navbar-menu__links { gap: clamp(0.75rem, 2.5svh, 1.25rem); }
+  .navbar-menu__item { font-size: clamp(2.25rem, 12vw, 2.75rem); letter-spacing: -0.02em; line-height: 1.15; }
+  .article-comment-popover, .article-comment-popover-body { width: calc(100vw - 1rem); max-width: calc(100vw - 1rem); }
+  .article-comment-popover-body { max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .article-comment-panel { padding: 1rem 1.25rem 1.25rem; }
+  .article-comment-popover-body { padding: 0; }
+  .command-palette-body { max-height: 50dvh; }
+  .command-palette-footer { display: none; }
 }
-
 @media screen and (max-width: 1023px) {
-  /* 窄屏顶栏与正文共用 --page-margin（小屏下为 1.25rem），保证站名与页面标题左缘一致 */
-  .navbar {
-    padding-inline: var(--page-margin);
-  }
-
-  /* 卡片贴着各自触发钮那一侧 */
-  .preference-popup {
-    --popup-inset: var(--popup-top) var(--page-margin) auto auto;
-  }
-
-  /* 栏目页的顶行与窄屏顶栏同一副左右内边距 */
-  .navbar-menu:popover-open {
-    padding-inline: var(--page-margin);
-  }
-
-  .command-palette-container {
-    top: 15px;
-    width: 90%;
-  }
+  .navbar { padding-inline: var(--page-margin); }
+  .preference-popup { --popup-inset: var(--popup-top) var(--page-margin) auto auto; }
+  .navbar-menu:popover-open { padding-inline: var(--page-margin); }
+  .command-palette-container { top: 15px; width: 90%; }
 }
-
 @media screen and (min-width: 1280px) {
-  /* Side note: float aside into the right margin so it doesn't squeeze .content
-     （.content 不建立 BFC，浮动伸出它的右缘、落进文章网格的 margin 栏） */
-  .content {
-    overflow: visible;
-  }
-
-  .content > aside {
-    float: right;
-    clear: right;
-    /* 落在文章网格右手的 margin 栏里：margin-right 取 -(栏宽 + 栏距)，把自己拉出 .content 的右缘 */
-    width: var(--margin-width, 11rem);
-    margin: 0 calc(-1 * (var(--margin-width, 11rem) + var(--margin-gap, 1.5rem))) 1rem var(--margin-gap, 1.5rem);
-    padding: 0 0 0 0.875rem;
-    font-size: 0.8em;
-  }
-
-  /* <side-note> uses its component stylesheet for measured placement. */
+  .content { overflow: visible; }
+  .content > aside { float: right; clear: right; width: var(--margin-width, 11rem); margin: 0 calc(-1 * (var(--margin-width, 11rem) + var(--margin-gap, 1.5rem))) 1rem var(--margin-gap, 1.5rem); padding: 0 0 0 0.875rem; font-size: 0.8em; }
 }

@@ -2,6 +2,12 @@ const util = require("hexo-util");
 const { filterByLanguage, getLanguageBasePath, getLanguageKeys, getLocalizedTagPath, isI18nEnabled } = require("../../util/i18n");
 const { isEncrypted } = require("../encrypt");
 
+function stripHeavyBlocks(html) {
+  return String(html || "")
+    .replace(/<figure\b[^>]*class=["'][^"']*\bshiki\b[^"']*["'][^>]*>[\s\S]*?<\/figure>/gi, " ")
+    .replace(/<(?:pre|svg|style|script)\b[^>]*>[\s\S]*?<\/(?:pre|svg|style|script)>/gi, " ");
+}
+
 function minify(str) {
   return util
     .stripHTML(str)
@@ -12,10 +18,20 @@ function minify(str) {
     });
 }
 
+function extractSearchText(html, maxChars = 420) {
+  const cleaned = stripHeavyBlocks(html);
+  const headings = [...cleaned.matchAll(/<h[2-4]\b[^>]*>([\s\S]*?)<\/h[2-4]>/gi)]
+    .map((m) => minify(m[1]))
+    .filter(Boolean)
+    .join(" · ");
+  const body = minify(cleaned).slice(0, maxChars);
+  return headings && !body.includes(headings.slice(0, 24)) ? `${headings} — ${body}`.slice(0, maxChars + 180) : body;
+}
+
 function mapPost(post, url_for) {
   return {
     title: util.escapeHTML(String(post.title || "")).trim(),
-    text: minify(post.content),
+    text: extractSearchText(post.excerpt || post.content),
     link: url_for(post.path),
   };
 }

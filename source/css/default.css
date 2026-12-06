@@ -2,18 +2,13 @@
   scrollbar-width: thin;
   scrollbar-color: var(--overlay0) var(--base);
   scrollbar-gutter: stable;
-  /* font */
   --font-symbols: "Symbols Nerd Font Mono";
   --font-serif: var(--font-symbols), serif;
-  /* Swiss 的无衬线：Helvetica 一系（mac 的 Helvetica Neue、Windows 的 Arial），退回系统字 */
   --font-sans-serif: "Helvetica Neue", Helvetica, Arial, system-ui, var(--font-symbols), sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", var(--font-symbols), monospace;
   --font-handwritten: "Bradley Hand", XingKai SC, var(--font-symbols), cursive;
-  /* 统一正文排版字号：移动端 16px，桌面自然过渡到 ~17px，兼顾中英文长文阅读节奏与 60–75ch 栏宽 */
   --article-font-size: clamp(1rem, 0.96rem + 0.18vw, 1.0625rem);
   --article-font-family: var(--font-sans-serif);
-  /* Palermo 的 Title / Body / Paragraph 分工：字号、行高、字重作为完整角色。
-     界面层级固定；博客 Display 和可调阅读字号独立于产品界面。见 docs/typography.md。 */
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
@@ -61,9 +56,7 @@
   --prose-h4-size: calc(var(--article-font-size) * 1.125);
   --article-font-weight: var(--font-weight-regular);
   --article-bold-font-weight: var(--font-weight-semibold);
-  /* 文章与归档的默认栏宽为最窄档；各档位显式定义，供偏好设置切换。 */
   --article-max-width: 42em;
-  /* 统一阅读节奏：段落一档，节前两档，标题后半档；em 随文字缩放。 */
   --spacing: 0.25rem;
   --prose-gap: 1em;
   --prose-heading-gap: 2em;
@@ -72,1195 +65,159 @@
   --prose-caption-gap: 0.75em;
   --prose-list-gap: 0.5em;
   --prose-divider-gap: 2em;
-  /* misc：面（弹层、菜单、卡片）用小圆角、0.5px 的浅描边与一点柔和的投影；
-     --rule 是表格的行线，--rule-strong 只用在表头下 */
   --radius: 12px;
   --radius-sm: 8px;
   --rule: color-mix(in oklab, var(--title-text-color) 10%, transparent);
   --rule-strong: var(--title-text-color);
   --edge-color: color-mix(in oklab, var(--title-text-color) 14%, transparent);
-  /* 投影两层：一道贴边的接触影 + 一道远而柔的投影，面才像搁在纸上而不是贴在纸上 */
   --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.04), 0 16px 40px -20px rgb(0 0 0 / 0.24);
   --hover-fill: color-mix(in oklab, var(--title-text-color) 6%, transparent);
   --focus-ring: 1px solid var(--title-text-color);
   --navbar-height: 3.5rem;
-  /* 版心：所有页面共用一条左缘——站名、Back、工具栏、首页/归档/相册的大字都落在这条线上 */
   --page-margin: clamp(1.25rem, 2.5vw, 2.5rem);
   --editorial-measure: 96rem;
   --editorial-top: clamp(1.5rem, 3.2svh, 2.5rem);
   --editorial-header-gap: clamp(1.25rem, 2.4svh, 1.75rem);
-  /* 标签：全站的小标签只用一副无衬线、大写、12px、中等字重、0.06em 字距；
-     等宽字只留给数据——日期、计数、代码、规格表的取值 */
   --font-label: var(--font-sans-serif);
   --label-size: var(--type-label-size);
   --label-tracking: 0.06em;
   --label-weight: 500;
-  /* motion：入场/位移的全站缓动基准（easeOutQuint，与归档页动效一致）；
-     纯色彩 hover 过渡仍用内置 ease */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --scroll-reveal-duration: 500ms;
   --scroll-reveal-distance: 8px;
-
-  &[data-article-font-family="sans-serif"] {
-    --article-font-family: var(--font-sans-serif);
-  }
-
-  &[data-article-font-family="serif"] {
-    --article-font-family: var(--font-serif);
-  }
-
-  &[data-article-font-family="mono"] {
-    --article-font-family: var(--font-mono);
-  }
-
-  &[data-article-font-family="handwriting"] {
-    --article-font-family: var(--font-handwritten);
-  }
-
-  &[data-article-font-weight="light"] {
-    --article-font-weight: 300;
-  }
-
-  &[data-article-font-weight="medium"] {
-    --article-font-weight: 500;
-  }
-
-  &[data-article-width="narrow"] {
-    --article-max-width: 42em;
-  }
-
-  &[data-article-width="medium-narrow"] {
-    --article-max-width: 46em;
-  }
-
-  &[data-article-width="medium"] {
-    --article-max-width: 50em;
-  }
-
-  &[data-article-width="medium-wide"] {
-    --article-max-width: 56em;
-  }
-
-  &[data-article-width="wide"] {
-    --article-max-width: 64em;
-  }
+  &[data-article-font-family="sans-serif"] { --article-font-family: var(--font-sans-serif); }
+  &[data-article-font-family="serif"] { --article-font-family: var(--font-serif); }
+  &[data-article-font-family="mono"] { --article-font-family: var(--font-mono); }
+  &[data-article-font-family="handwriting"] { --article-font-family: var(--font-handwritten); }
+  &[data-article-font-weight="light"] { --article-font-weight: 300; }
+  &[data-article-font-weight="medium"] { --article-font-weight: 500; }
+  &[data-article-width="narrow"] { --article-max-width: 42em; }
+  &[data-article-width="medium-narrow"] { --article-max-width: 46em; }
+  &[data-article-width="medium"] { --article-max-width: 50em; }
+  &[data-article-width="medium-wide"] { --article-max-width: 56em; }
+  &[data-article-width="wide"] { --article-max-width: 64em; }
 }
-
-/* #region Color */
-
-/* 每个主题独立定义固定色值，嵌套 data-theme 的预览也能拿到完整色板。
-   文字仅分前景、柔和两级；正文与辅助信息共用柔和色；中性色保留 base / mantle、surface0 / surface1、
-   overlay0 / overlay1，用于底色、边框与装饰。 */
 :where([data-theme]) {
   --surface-elevated: var(--base);
-
-  &:where([data-theme="latte"]) {
-    color-scheme: light;
-    --rosewater: #dc8a78;
-    --mauve: #8839ef;
-    --red: #d20f39;
-    --peach: #fe640b;
-    --yellow: #df8e1d;
-    --green: #40a02b;
-    --teal: #179299;
-    --blue: #1e66f5;
-    --lavender: #7287fd;
-    --title-text-color: #35384b;
-    --sub-text-color: #50546b;
-    --surface0: #dce0e8;
-    --surface1: #ccd0da;
-    --overlay0: #acb0be;
-    --overlay1: #9ca0b0;
-    --base: #eff1f5;
-    --mantle: #e6e9ef;
-  }
-
-  &:where([data-theme="rose_pine"]) {
-    color-scheme: dark;
-    --rosewater: #f6c177;
-    --mauve: #c4a7e7;
-    --red: #eb6f92;
-    --peach: #f2cdcd;
-    --yellow: #f6c177;
-    --green: #9ccfd8;
-    --teal: #31748f;
-    --blue: #9ccfd8;
-    --lavender: #c4a7e7;
-    --title-text-color: #e8e3f3;
-    --sub-text-color: #c6c1d4;
-    --surface0: #302c40;
-    --surface1: #3e394f;
-    --overlay0: #645d78;
-    --overlay1: #78718b;
-    --base: #191726;
-    --mantle: #161422;
-  }
-
-  &:where([data-theme="nord"]) {
-    color-scheme: light;
-    --rosewater: #bf616a;
-    --mauve: #b48ead;
-    --red: #bf616a;
-    --peach: #d08770;
-    --yellow: #ebcb8b;
-    --green: #a3be8c;
-    --teal: #8fbcbb;
-    --blue: #81a1c1;
-    --lavender: #5e81ac;
-    --title-text-color: #2e3440;
-    --sub-text-color: #4c566a;
-    --surface0: #d8dee9;
-    --surface1: #c9d1dd;
-    --overlay0: #a2afc1;
-    --overlay1: #8e9baf;
-    --base: #eceff4;
-    --mantle: #e5e9f0;
-  }
-
-  &:where([data-theme="song_ci"]) {
-    color-scheme: light;
-    --rosewater: #d8a48f;
-    --mauve: #7f5a83;
-    --red: #b13a2e;
-    --peach: #d68a3a;
-    --yellow: #c99a2e;
-    --green: #5f8f6f;
-    --teal: #2f7d73;
-    --blue: #2f5597;
-    --lavender: #6f6a9f;
-    --title-text-color: #263f32;
-    --sub-text-color: #46594a;
-    --surface0: #dedfd1;
-    --surface1: #cdd2c1;
-    --overlay0: #a4b296;
-    --overlay1: #8e9e80;
-    --base: #f4efe3;
-    --mantle: #f1efea;
-  }
-
-  &:where([data-theme="mocha"]) {
-    color-scheme: dark;
-    --rosewater: #f5e0dc;
-    --mauve: #cba6f7;
-    --red: #f38ba8;
-    --peach: #fab387;
-    --yellow: #f9e2af;
-    --green: #a6e3a1;
-    --teal: #94e2d5;
-    --blue: #89b4fa;
-    --lavender: #b4befe;
-    --title-text-color: #e1e7f6;
-    --sub-text-color: #bac4de;
-    --surface0: #313244;
-    --surface1: #45475a;
-    --overlay0: #6c7086;
-    --overlay1: #7f849c;
-    --base: #1e1e2e;
-    --mantle: #181825;
-  }
-
-  &:where([data-theme="tokyo_night"]) {
-    color-scheme: dark;
-    --rosewater: #f7768e;
-    --mauve: #bb9af7;
-    --red: #f7768e;
-    --peach: #ff9e64;
-    --yellow: #e0af68;
-    --green: #9ece6a;
-    --teal: #1abc9c;
-    --blue: #7aa2f7;
-    --lavender: #82aaff;
-    --title-text-color: #d5defa;
-    --sub-text-color: #b0bddf;
-    --surface0: #292d41;
-    --surface1: #363c54;
-    --overlay0: #59637f;
-    --overlay1: #6b7694;
-    --base: #1a1b26;
-    --mantle: #16161e;
-  }
-
-  &:where([data-theme="nord_night"]) {
-    color-scheme: dark;
-    --rosewater: #b48ead;
-    --mauve: #b48ead;
-    --red: #bf616a;
-    --peach: #d08770;
-    --yellow: #ebcb8b;
-    --green: #a3be8c;
-    --teal: #8fbcbb;
-    --blue: #5e81ac;
-    --lavender: #81a1c1;
-    --title-text-color: #eceff4;
-    --sub-text-color: #c0c8d4;
-    --surface0: #3b4252;
-    --surface1: #434c5e;
-    --overlay0: #606d82;
-    --overlay1: #738198;
-    --base: #2e3440;
-    --mantle: #292e39;
-  }
-
-  &:where([data-theme="mono_light"]) {
-    color-scheme: light;
-    --rosewater: #8c5a4d;
-    --mauve: #674689;
-    --red: #9a3936;
-    --peach: #e88aa0;
-    --yellow: #8c6c1f;
-    --green: #397247;
-    --teal: #1f7265;
-    --blue: #2e598f;
-    --lavender: #4e508e;
-    --title-text-color: lab(2.75381% 0 0);
-    --sub-text-color: lab(48.496% 0 0);
-    --surface0: #e5e5e5;
-    --surface1: #d4d4d4;
-    --overlay0: #a6a6a6;
-    --overlay1: #929292;
-    --base: #fff;
-    --mantle: #fff;
-  }
-
-  &:where([data-theme="mono_dark"]) {
-    color-scheme: dark;
-    --rosewater: #e2b9af;
-    --mauve: #c5a9e6;
-    --red: #ef958e;
-    --peach: #e9b082;
-    --yellow: #e6c686;
-    --green: #99cda3;
-    --teal: #8bcdbf;
-    --blue: #95baea;
-    --lavender: #adb2ea;
-    --title-text-color: #e8e8e8;
-    --sub-text-color: #999;
-    --surface0: #242424;
-    --surface1: #333333;
-    --overlay0: #575757;
-    --overlay1: #686868;
-    --base: #000;
-    --mantle: #000;
-  }
-
-  &:where([data-theme="rose_pine"], [data-theme="mocha"], [data-theme="tokyo_night"], [data-theme="nord_night"], [data-theme="mono_dark"]) {
-    --surface-elevated: color-mix(in oklab, var(--base) 34%, var(--surface0));
-  }
+  &:where([data-theme="latte"]) { color-scheme: light; --rosewater: #dc8a78; --mauve: #8839ef; --red: #d20f39; --peach: #fe640b; --yellow: #df8e1d; --green: #40a02b; --teal: #179299; --blue: #1e66f5; --lavender: #7287fd; --title-text-color: #35384b; --sub-text-color: #50546b; --surface0: #dce0e8; --surface1: #ccd0da; --overlay0: #acb0be; --overlay1: #9ca0b0; --base: #eff1f5; --mantle: #e6e9ef; }
+  &:where([data-theme="rose_pine"]) { color-scheme: dark; --rosewater: #f6c177; --mauve: #c4a7e7; --red: #eb6f92; --peach: #f2cdcd; --yellow: #f6c177; --green: #9ccfd8; --teal: #31748f; --blue: #9ccfd8; --lavender: #c4a7e7; --title-text-color: #e8e3f3; --sub-text-color: #c6c1d4; --surface0: #302c40; --surface1: #3e394f; --overlay0: #645d78; --overlay1: #78718b; --base: #191726; --mantle: #161422; }
+  &:where([data-theme="nord"]) { color-scheme: light; --rosewater: #bf616a; --mauve: #b48ead; --red: #bf616a; --peach: #d08770; --yellow: #ebcb8b; --green: #a3be8c; --teal: #8fbcbb; --blue: #81a1c1; --lavender: #5e81ac; --title-text-color: #2e3440; --sub-text-color: #4c566a; --surface0: #d8dee9; --surface1: #c9d1dd; --overlay0: #a2afc1; --overlay1: #8e9baf; --base: #eceff4; --mantle: #e5e9f0; }
+  &:where([data-theme="song_ci"]) { color-scheme: light; --rosewater: #d8a48f; --mauve: #7f5a83; --red: #b13a2e; --peach: #d68a3a; --yellow: #c99a2e; --green: #5f8f6f; --teal: #2f7d73; --blue: #2f5597; --lavender: #6f6a9f; --title-text-color: #263f32; --sub-text-color: #46594a; --surface0: #dedfd1; --surface1: #cdd2c1; --overlay0: #a4b296; --overlay1: #8e9e80; --base: #f4efe3; --mantle: #f1efea; }
+  &:where([data-theme="mocha"]) { color-scheme: dark; --rosewater: #f5e0dc; --mauve: #cba6f7; --red: #f38ba8; --peach: #fab387; --yellow: #f9e2af; --green: #a6e3a1; --teal: #94e2d5; --blue: #89b4fa; --lavender: #b4befe; --title-text-color: #e1e7f6; --sub-text-color: #bac4de; --surface0: #313244; --surface1: #45475a; --overlay0: #6c7086; --overlay1: #7f849c; --base: #1e1e2e; --mantle: #181825; }
+  &:where([data-theme="tokyo_night"]) { color-scheme: dark; --rosewater: #f7768e; --mauve: #bb9af7; --red: #f7768e; --peach: #ff9e64; --yellow: #e0af68; --green: #9ece6a; --teal: #1abc9c; --blue: #7aa2f7; --lavender: #82aaff; --title-text-color: #d5defa; --sub-text-color: #b0bddf; --surface0: #292d41; --surface1: #363c54; --overlay0: #59637f; --overlay1: #6b7694; --base: #1a1b26; --mantle: #16161e; }
+  &:where([data-theme="nord_night"]) { color-scheme: dark; --rosewater: #b48ead; --mauve: #b48ead; --red: #bf616a; --peach: #d08770; --yellow: #ebcb8b; --green: #a3be8c; --teal: #8fbcbb; --blue: #5e81ac; --lavender: #81a1c1; --title-text-color: #eceff4; --sub-text-color: #c0c8d4; --surface0: #3b4252; --surface1: #434c5e; --overlay0: #606d82; --overlay1: #738198; --base: #2e3440; --mantle: #292e39; }
+  &:where([data-theme="mono_light"]) { color-scheme: light; --rosewater: #8c5a4d; --mauve: #674689; --red: #9a3936; --peach: #e88aa0; --yellow: #8c6c1f; --green: #397247; --teal: #1f7265; --blue: #2e598f; --lavender: #4e508e; --title-text-color: lab(2.75381% 0 0); --sub-text-color: lab(48.496% 0 0); --surface0: #e5e5e5; --surface1: #d4d4d4; --overlay0: #a6a6a6; --overlay1: #929292; --base: #fff; --mantle: #fff; }
+  &:where([data-theme="mono_dark"]) { color-scheme: dark; --rosewater: #e2b9af; --mauve: #c5a9e6; --red: #ef958e; --peach: #e9b082; --yellow: #e6c686; --green: #99cda3; --teal: #8bcdbf; --blue: #95baea; --lavender: #adb2ea; --title-text-color: #e8e8e8; --sub-text-color: #999; --surface0: #242424; --surface1: #333333; --overlay0: #575757; --overlay1: #686868; --base: #000; --mantle: #000; }
+  &:where([data-theme="rose_pine"], [data-theme="mocha"], [data-theme="tokyo_night"], [data-theme="nord_night"], [data-theme="mono_dark"]) { --surface-elevated: color-mix(in oklab, var(--base) 34%, var(--surface0)); }
 }
-
-html {
-  font-size: 100%;
-  font-optical-sizing: auto;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-body {
-  background: var(--mantle);
-  color: var(--sub-text-color);
-  min-height: 100%;
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-leading);
-  display: flex;
-  flex-direction: column;
-  font-family: var(--font-sans-serif);
-}
-
-:where(h1, h2, h3, h4, h5, h6) {
-  color: var(--title-text-color);
-  font-weight: var(--font-weight-semibold);
-  text-wrap: balance;
-  overflow-wrap: break-word;
-}
-
-:where(h1) {
-  font: var(--type-page-font);
-  letter-spacing: var(--type-heading-tracking);
-}
-
-:where(h2) {
-  font-size: var(--type-title-size);
-  line-height: var(--type-title-leading);
-  letter-spacing: var(--type-title-tracking);
-}
-
-:where(h3, h4) {
-  font-size: var(--type-subtitle-size);
-  line-height: var(--type-subtitle-leading);
-  letter-spacing: var(--type-heading-tracking);
-}
-
-:where(h5, h6) {
-  font-size: var(--type-body-size);
-  line-height: var(--type-subtitle-leading);
-}
-
-:where(button, input, select, textarea) {
-  font: inherit;
-}
-
-/* 完整文字角色不设置颜色；页面与组件按语义使用，颜色由所在层级决定。 */
-.type-page-title {
-  font: var(--type-page-font);
-  letter-spacing: var(--type-heading-tracking);
-}
-.type-title {
-  font: var(--type-title-font);
-  letter-spacing: var(--type-heading-tracking);
-}
-.type-subtitle {
-  font: var(--type-subtitle-font);
-  letter-spacing: var(--type-heading-tracking);
-}
-.type-body {
-  font: var(--type-body-font);
-}
-.type-body-spaced {
-  font: var(--type-body-spaced-font);
-}
-.type-ui {
-  font: var(--type-ui-font);
-}
-.type-ui-spaced {
-  font: var(--type-ui-spaced-font);
-}
-.type-caption {
-  font: var(--type-caption-font);
-}
-.type-paragraph {
-  font: var(--type-paragraph-font);
-}
-.type-paragraph-small {
-  font: var(--type-paragraph-small-font);
-}
-
-/* 链接是墨色加一条细下划线；悬停退一档灰。强调色不再用于文字 */
+html { font-size: 100%; font-optical-sizing: auto; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+body { background: var(--mantle); color: var(--sub-text-color); min-height: 100%; font-size: var(--type-body-size); line-height: var(--type-body-leading); display: flex; flex-direction: column; font-family: var(--font-sans-serif); }
+:where(h1, h2, h3, h4, h5, h6) { color: var(--title-text-color); font-weight: var(--font-weight-semibold); text-wrap: balance; overflow-wrap: break-word; }
+:where(h1) { font: var(--type-page-font); letter-spacing: var(--type-heading-tracking); }
+:where(h2) { font-size: var(--type-title-size); line-height: var(--type-title-leading); letter-spacing: var(--type-title-tracking); }
+:where(h3, h4) { font-size: var(--type-subtitle-size); line-height: var(--type-subtitle-leading); letter-spacing: var(--type-heading-tracking); }
+:where(h5, h6) { font-size: var(--type-body-size); line-height: var(--type-subtitle-leading); }
+:where(button, input, select, textarea) { font: inherit; }
+.type-subtitle { font: var(--type-subtitle-font); letter-spacing: var(--type-heading-tracking); }
+.type-body { font: var(--type-body-font); }
+.type-ui { font: var(--type-ui-font); }
+.type-caption { font: var(--type-caption-font); }
+.type-paragraph { font: var(--type-paragraph-font); }
 a {
   color: var(--title-text-color);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.15em;
   text-decoration-skip-ink: auto;
-
-  &:hover {
-    color: var(--sub-text-color);
-  }
-}
-
-mark {
-  background-color: var(--yellow);
-}
-
-hr {
-  border: none;
-  display: block;
-  margin: 1.5rem 0;
-  background: transparent;
-  border-top: 1px solid var(--rule);
-}
-
-/* #endregion Color */
-
-/* #region Surface
-
-   面：纸色底、小圆角、0.5px 的浅描边、一点柔和的投影；不模糊。原先的液态玻璃（模糊、折射、按压弹簧）
-   已整体移除。.surface 给面板，.surface-button 给可点的面：悬停只换底色一档，按下反白 */
-.surface {
-  position: relative;
-  border-radius: var(--radius);
-  background-color: var(--base);
-  box-shadow:
-    0 0 0 0.5px var(--edge-color),
-    var(--shadow-soft);
-}
-
-.surface-button {
-  cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease;
-
-  @media (hover: hover) {
-    &:hover {
-      background-color: var(--hover-fill);
-    }
-  }
-
-  &:active {
-    background-color: var(--title-text-color);
-    color: var(--base);
-  }
-}
-
-/* #endregion Surface */
-
-/* #region Font */
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/bold.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/bold-italic.woff2") format("woff2");
-  font-style: italic;
-  font-weight: 700;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/book.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 450;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/book-bold.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 450;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/book-bold-italic.woff2") format("woff2");
-  font-style: italic;
-  font-weight: 450;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/book-italic.woff2") format("woff2");
-  font-style: italic;
-  font-weight: 450;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/book-medium.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/book-medium-italic.woff2") format("woff2");
-  font-style: italic;
-  font-weight: 500;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/book-semi-bold.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/book-semi-bold-italic.woff2") format("woff2");
-  font-style: italic;
-  font-weight: 600;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/extra-bold.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 800;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/extra-bold-italic.woff2") format("woff2");
-  font-style: italic;
-  font-weight: 800;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/italic.woff2") format("woff2");
-  font-style: italic;
-  font-weight: 400;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/medium.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/medium-italic.woff2") format("woff2");
-  font-style: italic;
-  font-weight: 500;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/main.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Gentium";
-  src: url("https://fontsapi.zeoseven.com/2105/semi-bold-italic.woff2") format("woff2");
-  font-style: italic;
-  font-weight: 600;
-  font-display: swap;
-}
-
-/* #region Nerd Font subsets (generated by tools/subset-nerd-font.py) */
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-common.62e14a96.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range:
-    U+26A1, U+E5FF, U+E60B, U+E626, U+E628, U+E62A, U+E697, U+E69F-E6A0, U+E71E, U+E73C, U+E749, U+E74E, U+E758, U+E781, U+E7A8, U+E7BA, U+F013, U+F016, U+F023, U+F02D, U+F03D, U+F07B, U+F0B3, U+F109, U+F120, U+F13B-F13C, U+F15B, U+F1C1, U+F1C5, U+F1D3, U+F2DB, U+F308, U+F410, U+F469, U+F481, U+F489-F48A, U+F4BC, U+F4D2, U+F0150, U+F02CA, U+F035B, U+F03D6, U+F04E1, U+F09E8, U+F0A5F;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-u2300.005c42ca.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+23FB-23FE;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-u2600.5594bea0.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+2630, U+2665;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-u2700.f83dfd7e.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+276C-2771;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-u2b00.591288c9.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+2B58;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-ue000.3b5e5b2f.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+E000-E00A, U+E0A0-E0A3, U+E0B0-E0C8, U+E0CA, U+E0CC-E0D2, U+E0D4, U+E0D6-E0D7;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-ue200.947321e6.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+E200-E2A9;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-ue300.982537ef.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+E300-E3E3;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-ue500.2e9483e3.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+E5FA-E5FE;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-ue600.f5a41bcd.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+E600-E60A, U+E60C-E625, U+E627, U+E629, U+E62B-E696, U+E698-E69E, U+E6A1-E6B8;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-ue700-a.f0ab451a.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+E700-E71D, U+E71F-E73B, U+E73D-E748, U+E74A-E74D, U+E74F-E757, U+E759-E780;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-ue700-b.bca8ac93.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+E782-E7A7, U+E7A9-E7B9, U+E7BB-E7FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-ue800-a.78834523.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+E800-E877;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-ue800-b.33a41369.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+E878-E8EF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uea00.a1967f21.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+EA60-EA88, U+EA8A-EA8C, U+EA8F-EAC7, U+EAC9, U+EACC-EAFF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-ueb00.c3c2d723.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+EB00-EB09, U+EB0B-EB4E, U+EB50-EBFF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uec00.7b5c823c.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+EC00-EC1E;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-ued00.6cda0ff3.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+ED00-EDFF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uee00.b500fbc6.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+EE00-EEFF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uef00.8a49217d.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+EF00-EFCE;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf000.77b42d16.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F000-F012, U+F014-F015, U+F017-F022, U+F024-F02C, U+F02E-F03C, U+F03E-F07A, U+F07C-F0B2, U+F0B4-F0FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf100.3c48e803.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F100-F108, U+F10A-F11F, U+F121-F13A, U+F13D-F15A, U+F15C-F1C0, U+F1C2-F1C4, U+F1C6-F1D2, U+F1D4-F1FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf200.b91a9254.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F200-F2DA, U+F2DC-F2FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf300.136d982f.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F300-F307, U+F309-F381;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf400.1c8cc766.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F400-F40F, U+F411-F468, U+F46A-F480, U+F482-F488, U+F48B-F4BB, U+F4BD-F4D1, U+F4D3-F4FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf500.9adf17ef.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F500-F533;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf0000.912bfa97.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F0001-F00FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf0100.f06b3fca.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F0100-F014F, U+F0151-F01FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf0200.70ddb2b4.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F0200-F02C9, U+F02CB-F02FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf0300.cddf6b3b.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F0300-F035A, U+F035C-F03D5, U+F03D7-F03FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf0400.8bcc67d2.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F0400-F04E0, U+F04E2-F04FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf0500.96cb0de8.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F0500-F05FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf0600.11b92079.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F0600-F06FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf0700.0bebb4e7.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F0700-F07FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf0800.0ca95458.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F0800-F08FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf0900.09d8613d.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F0900-F09E7, U+F09E9-F09FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf0a00.c0eb79dd.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F0A00-F0A5E, U+F0A60-F0AFF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf0b00.c2f1407b.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F0B00-F0BFF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf0c00.1f4bc865.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F0C00-F0CFF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf0d00.b16f41d9.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F0D00-F0DFF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf0e00.c8e8db59.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F0E00-F0EFF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf0f00.ea6cca37.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F0F00-F0FFF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf1000.404d8837.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F1000-F10FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf1100.f45e4f6f.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F1100-F11FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf1200.8f10b2df.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F1200-F12FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf1300.0c373f78.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F1300-F13FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf1400.c1e566c0.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F1400-F14FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf1500.7a653fe0.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F1500-F15FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf1600.18b3cc19.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F1600-F16FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf1700.af9c80ec.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F1700-F17FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf1800.6282a94d.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F1800-F18FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf1900.1d378e4b.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F1900-F19FF;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("font/woff2/SymbolsNerdFontMono-uf1a00.ac999edb.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  unicode-range: U+F1A00-F1AF0;
-}
-
-/* #endregion Nerd Font subsets */
-
-/* #endregion */
-
-body,
-dd,
-dl,
-dt,
-figure,
-h1,
-h2,
-h3,
-h4,
-h5,
-h6,
-html,
-iframe,
-legend,
-li,
-ol,
-p,
-pre,
-textarea {
+  &:hover { color: var(--sub-text-color); }
+}
+mark { background-color: var(--yellow); }
+hr { border: none; display: block; margin: 1.5rem 0; background: transparent; border-top: 1px solid var(--rule); }
+.surface { position: relative; border-radius: var(--radius); background-color: var(--base); box-shadow: 0 0 0 0.5px var(--edge-color), var(--shadow-soft); }
+@font-face { font-family: "Gentium"; src: url("https://fontsapi.zeoseven.com/2105/main.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Gentium"; src: url("https://fontsapi.zeoseven.com/2105/italic.woff2") format("woff2"); font-style: italic; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Gentium"; src: url("https://fontsapi.zeoseven.com/2105/bold.woff2") format("woff2"); font-style: normal; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Gentium"; src: url("https://fontsapi.zeoseven.com/2105/bold-italic.woff2") format("woff2"); font-style: italic; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-common.62e14a96.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+26A1, U+E5FF, U+E60B, U+E626, U+E628, U+E62A, U+E697, U+E69F-E6A0, U+E71E, U+E73C, U+E749, U+E74E, U+E758, U+E781, U+E7A8, U+E7BA, U+F013, U+F016, U+F023, U+F02D, U+F03D, U+F07B, U+F0B3, U+F109, U+F120, U+F13B-F13C, U+F15B, U+F1C1, U+F1C5, U+F1D3, U+F2DB, U+F308, U+F410, U+F469, U+F481, U+F489-F48A, U+F4BC, U+F4D2, U+F0150, U+F02CA, U+F035B, U+F03D6, U+F04E1, U+F09E8, U+F0A5F; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-u2300.005c42ca.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+23FB-23FE; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-u2600.5594bea0.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+2630, U+2665; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-u2700.f83dfd7e.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+276C-2771; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-u2b00.591288c9.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+2B58; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-ue000.3b5e5b2f.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+E000-E00A, U+E0A0-E0A3, U+E0B0-E0C8, U+E0CA, U+E0CC-E0D2, U+E0D4, U+E0D6-E0D7; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-ue200.947321e6.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+E200-E2A9; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-ue300.982537ef.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+E300-E3E3; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-ue500.2e9483e3.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+E5FA-E5FE; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-ue600.f5a41bcd.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+E600-E60A, U+E60C-E625, U+E627, U+E629, U+E62B-E696, U+E698-E69E, U+E6A1-E6B8; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-ue700-a.f0ab451a.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+E700-E71D, U+E71F-E73B, U+E73D-E748, U+E74A-E74D, U+E74F-E757, U+E759-E780; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-ue700-b.bca8ac93.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+E782-E7A7, U+E7A9-E7B9, U+E7BB-E7FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-ue800-a.78834523.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+E800-E877; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-ue800-b.33a41369.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+E878-E8EF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uea00.a1967f21.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+EA60-EA88, U+EA8A-EA8C, U+EA8F-EAC7, U+EAC9, U+EACC-EAFF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-ueb00.c3c2d723.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+EB00-EB09, U+EB0B-EB4E, U+EB50-EBFF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uec00.7b5c823c.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+EC00-EC1E; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-ued00.6cda0ff3.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+ED00-EDFF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uee00.b500fbc6.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+EE00-EEFF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uef00.8a49217d.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+EF00-EFCE; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf000.77b42d16.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F000-F012, U+F014-F015, U+F017-F022, U+F024-F02C, U+F02E-F03C, U+F03E-F07A, U+F07C-F0B2, U+F0B4-F0FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf100.3c48e803.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F100-F108, U+F10A-F11F, U+F121-F13A, U+F13D-F15A, U+F15C-F1C0, U+F1C2-F1C4, U+F1C6-F1D2, U+F1D4-F1FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf200.b91a9254.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F200-F2DA, U+F2DC-F2FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf300.136d982f.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F300-F307, U+F309-F381; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf400.1c8cc766.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F400-F40F, U+F411-F468, U+F46A-F480, U+F482-F488, U+F48B-F4BB, U+F4BD-F4D1, U+F4D3-F4FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf500.9adf17ef.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F500-F533; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf0000.912bfa97.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F0001-F00FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf0100.f06b3fca.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F0100-F014F, U+F0151-F01FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf0200.70ddb2b4.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F0200-F02C9, U+F02CB-F02FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf0300.cddf6b3b.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F0300-F035A, U+F035C-F03D5, U+F03D7-F03FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf0400.8bcc67d2.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F0400-F04E0, U+F04E2-F04FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf0500.96cb0de8.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F0500-F05FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf0600.11b92079.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F0600-F06FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf0700.0bebb4e7.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F0700-F07FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf0800.0ca95458.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F0800-F08FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf0900.09d8613d.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F0900-F09E7, U+F09E9-F09FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf0a00.c0eb79dd.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F0A00-F0A5E, U+F0A60-F0AFF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf0b00.c2f1407b.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F0B00-F0BFF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf0c00.1f4bc865.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F0C00-F0CFF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf0d00.b16f41d9.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F0D00-F0DFF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf0e00.c8e8db59.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F0E00-F0EFF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf0f00.ea6cca37.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F0F00-F0FFF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf1000.404d8837.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F1000-F10FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf1100.f45e4f6f.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F1100-F11FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf1200.8f10b2df.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F1200-F12FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf1300.0c373f78.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F1300-F13FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf1400.c1e566c0.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F1400-F14FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf1500.7a653fe0.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F1500-F15FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf1600.18b3cc19.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F1600-F16FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf1700.af9c80ec.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F1700-F17FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf1800.6282a94d.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F1800-F18FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf1900.1d378e4b.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F1900-F19FF; }
+@font-face { font-family: "Symbols Nerd Font Mono"; src: url("font/woff2/SymbolsNerdFontMono-uf1a00.ac999edb.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: block; unicode-range: U+F1A00-F1AF0; }
+body, dd, dl, dt, figure, h1, h2, h3, h4, h5, h6, html, iframe, legend, li, ol, p, pre, textarea {
   margin: 0;
   padding: 0;
-  ::selection {
-    color: var(--base);
-    background-color: var(--title-text-color);
-  }
+  ::selection { color: var(--base); background-color: var(--title-text-color); }
 }
-
-ul {
-  list-style: none;
-}
-
-button,
-input,
-select,
-textarea {
-  margin: 0;
-}
-
-html {
-  box-sizing: border-box;
-  height: 100%;
-  min-width: 300px;
-  overflow-x: hidden;
-  overflow-y: scroll;
-}
-
+ul { list-style: none; }
+button, input, select, textarea { margin: 0; }
+html { box-sizing: border-box; height: 100%; min-width: 300px; overflow-x: hidden; overflow-y: scroll; }
 @media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
+  html { scroll-behavior: smooth; }
 }
-
-:where([id], a[name]) {
-  /* 顶栏常驻吸顶：锚点让出顶栏的高度，再留一段阅读间距 */
-  scroll-margin-top: calc(var(--navbar-height) + env(safe-area-inset-top) + 1.5rem);
-}
-
-/* 触屏点按不画系统的高亮底色（iOS / Android 默认一块半透明色块，像文本被选中），按钮自己的
-   按压反馈（:active 反白）已足够；按钮文字也不因长按被选中、弹出系统菜单。
-   键盘聚焦仍由各控件的 :focus-visible 描边负责 */
-html {
-  -webkit-tap-highlight-color: transparent;
-}
-
-:where(button, [role="button"], [role="switch"], .surface-button, summary, select) {
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
-}
-
-/* #region Navbar */
-
-/* 键盘焦点有明确描边；鼠标操作保持简洁。 */
-:is([data-navbar-menu-trigger], .navbar-menu a, .navbar-menu button):focus-visible {
-  outline: 2px solid var(--title-text-color);
-  outline-offset: 3px;
-}
-
-/* 顶栏：文字浮在纸色渐变之上，向下淡出到滚动内容；不叠加背景模糊。 */
-.navbar {
-  position: sticky;
-  top: 0;
-  box-sizing: border-box;
-  min-height: var(--navbar-height);
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: env(safe-area-inset-top) var(--page-margin) 0;
-  z-index: 100;
-  background: transparent;
-}
-
-/* 与参考页的 120px 遮罩同样使用背景色 → 透明；顶栏在上方，淡出方向相应向下。
-   渐变只覆盖视觉，不拦截其下内容的点击，也不改变顶栏的布局高度。 */
-.navbar-material {
-  position: absolute;
-  inset: 0 1px auto;
-  height: calc(7.5rem + env(safe-area-inset-top));
-  min-height: 100%;
-  overflow: hidden;
-  pointer-events: none;
-  background: linear-gradient(to bottom, var(--mantle), transparent);
-}
-
+:where([id], a[name]) { scroll-margin-top: calc(var(--navbar-height) + env(safe-area-inset-top) + 1.5rem); }
+html { -webkit-tap-highlight-color: transparent; }
+:where(button, [role="button"], [role="switch"], .surface-button, summary, select) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+:is([data-navbar-menu-trigger], .navbar-menu a, .navbar-menu button):focus-visible { outline: 2px solid var(--title-text-color); outline-offset: 3px; }
+.navbar { position: sticky; top: 0; box-sizing: border-box; min-height: var(--navbar-height); display: flex; align-items: center; gap: 1rem; padding: env(safe-area-inset-top) var(--page-margin) 0; z-index: 100; background: transparent; }
+.navbar-material { position: absolute; inset: 0 1px auto; height: calc(7.5rem + env(safe-area-inset-top)); min-height: 100%; overflow: hidden; pointer-events: none; background: linear-gradient(to bottom, var(--mantle), transparent); }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  .navbar {
-    background: var(--mantle);
-  }
-
-  .navbar-material {
-    display: none;
-  }
+  .navbar { background: var(--mantle); }
+  .navbar-material { display: none; }
 }
-
 @media (prefers-contrast: more) {
-  .navbar {
-    border-bottom: 1px solid var(--title-text-color);
-  }
+  .navbar { border-bottom: 1px solid var(--title-text-color); }
 }
-
-:where(.navbar) button {
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-
-/* 站名：无衬线大写的小字标 */
-/* 左手一组：站名常驻；文章页后面接一节语境（/ 当前位置 ⌄），占去站名与图标之间的余量，放不下就省略 */
-.navbar-lead {
-  position: relative;
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 0.625rem;
-  min-width: 0;
-}
-
-.navbar-lead__sep {
-  flex: none;
-  color: color-mix(in oklab, var(--sub-text-color) 45%, transparent);
-  font-family: var(--font-label);
-  font-size: var(--label-size);
-}
-
-/* 统一面包屑组件（文章 / 归档 / Gallery 共用）：纯排印，热区一致，标签支持平滑纵向滚切。 */
+:where(.navbar) button { background: none; border: none; cursor: pointer; }
+.navbar-lead { position: relative; display: flex; flex: 1 1 auto; align-items: center; gap: 0.625rem; min-width: 0; }
+.navbar-lead__sep { flex: none; color: color-mix(in oklab, var(--sub-text-color) 45%, transparent); font-family: var(--font-label); font-size: var(--label-size); }
 .navbar-breadcrumb {
   display: inline-flex;
   align-items: center;
@@ -1277,60 +234,18 @@ html {
   font: var(--label-weight) var(--type-ui-size) / var(--type-ui-leading) var(--font-sans-serif);
   text-decoration: none;
   cursor: pointer;
-  transition:
-    color 120ms ease,
-    background-color 120ms ease,
-    transform 120ms var(--ease-out);
-
-  &:hover,
-  &[aria-expanded="true"] {
-    color: var(--title-text-color);
-    background: var(--hover-fill);
-  }
-
-  &:active {
-    transform: scale(0.97);
-  }
-
-  &:focus-visible {
-    outline: var(--focus-ring);
-    outline-offset: -2px;
-  }
+  transition: color 120ms ease, background-color 120ms ease, transform 120ms var(--ease-out);
+  &:hover, &[aria-expanded="true"] { color: var(--title-text-color); background: var(--hover-fill); }
+  &:active { transform: scale(0.97); }
+  &:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 }
-
-.navbar-breadcrumb__meta {
-  flex: none;
-  color: var(--sub-text-color);
-  font-family: var(--font-mono);
-  font-size: var(--type-label-size);
-  font-weight: var(--font-weight-regular);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-
-.navbar-breadcrumb__meta--progress {
-  min-inline-size: 4ch;
-  text-align: end;
-}
-
+.navbar-breadcrumb__meta { flex: none; color: var(--sub-text-color); font-family: var(--font-mono); font-size: var(--type-label-size); font-weight: var(--font-weight-regular); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; white-space: nowrap; }
+.navbar-breadcrumb__meta--progress { min-inline-size: 4ch; text-align: end; }
 @media (pointer: coarse) {
-  .navbar-breadcrumb {
-    height: 2.75rem;
-  }
+  .navbar-breadcrumb { height: 2.75rem; }
 }
-
-body:has(.archive-page[data-view="garden"]) :is([data-archive-topic-trigger], [data-archive-topic-separator]) {
-  display: none;
-}
-
-.navbar-breadcrumb__slot {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  overflow: hidden;
-}
-
+body:has(.archive-page[data-view="garden"]) :is([data-archive-topic-trigger], [data-archive-topic-separator]) { display: none; }
+.navbar-breadcrumb__slot { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; }
 .navbar-breadcrumb__label {
   display: block;
   min-width: 0;
@@ -1338,25 +253,12 @@ body:has(.archive-page[data-view="garden"]) :is([data-archive-topic-trigger], [d
   text-overflow: ellipsis;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  transition:
-    transform 220ms var(--ease-out),
-    opacity 180ms ease;
-
-  &.is-swapping {
-    opacity: 0;
-    transform: translateY(5px);
-    transition: none;
-  }
+  transition: transform 220ms var(--ease-out), opacity 180ms ease;
+  &.is-swapping { opacity: 0; transform: translateY(5px); transition: none; }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .navbar-breadcrumb,
-  .navbar-breadcrumb__label {
-    transition: none;
-    transform: none;
-  }
+  .navbar-breadcrumb, .navbar-breadcrumb__label { transition: none; transform: none; }
 }
-
 .navbar-brand {
   flex: 0 0 auto;
   color: var(--title-text-color);
@@ -1367,101 +269,35 @@ body:has(.archive-page[data-view="garden"]) :is([data-archive-topic-trigger], [d
   text-transform: uppercase;
   text-decoration: none;
   white-space: nowrap;
-
-  &:hover,
-  &:focus-visible {
-    color: var(--sub-text-color);
-  }
+  &:hover, &:focus-visible { color: var(--sub-text-color); }
 }
-
-/* #region Cross-document view transition
-   首页、归档与相册共用稳定的顶栏与温和的整页过渡：顶栏保持不动，上下文切换项柔和交融，
-   正文画布在同色底纸上轻退轻进，避免生硬跳切。 */
-@view-transition {
-  navigation: auto;
-}
-
-.navbar {
-  view-transition-name: site-navbar;
-}
-
-::view-transition {
-  background: var(--mantle);
-}
-
-::view-transition-group(site-navbar) {
-  z-index: 10;
-  animation-duration: 180ms;
-  animation-timing-function: var(--ease-out);
-}
-
-::view-transition-old(site-navbar) {
-  animation: gnix-vt-fade-out 180ms linear both;
-}
-
-::view-transition-new(site-navbar) {
-  animation: gnix-vt-fade-in 180ms linear both;
-}
-
-::view-transition-old(root) {
-  animation: gnix-vt-page-out 150ms cubic-bezier(0.4, 0, 1, 1) both;
-}
-
-::view-transition-new(root) {
-  animation: gnix-vt-page-in 260ms var(--ease-out) 40ms both;
-}
-
+@view-transition { navigation: auto; }
+.navbar { view-transition-name: site-navbar; }
+::view-transition { background: var(--mantle); }
+::view-transition-group(site-navbar) { z-index: 10; animation-duration: 180ms; animation-timing-function: var(--ease-out); }
+::view-transition-old(site-navbar) { animation: gnix-vt-fade-out 180ms linear both; }
+::view-transition-new(site-navbar) { animation: gnix-vt-fade-in 180ms linear both; }
+::view-transition-old(root) { animation: gnix-vt-page-out 150ms cubic-bezier(0.4, 0, 1, 1) both; }
+::view-transition-new(root) { animation: gnix-vt-page-in 260ms var(--ease-out) 40ms both; }
 @keyframes gnix-vt-fade-out {
-  to {
-    opacity: 0;
-  }
+  to { opacity: 0; }
 }
-
 @keyframes gnix-vt-fade-in {
-  from {
-    opacity: 0;
-  }
+  from { opacity: 0; }
 }
-
 @keyframes gnix-vt-page-out {
-  to {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
+  to { opacity: 0; transform: translateY(-4px); }
 }
-
 @keyframes gnix-vt-page-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
+  from { opacity: 0; transform: translateY(8px); }
 }
-
 @keyframes gnix-editorial-enter {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
+  from { opacity: 0; transform: translateY(8px); }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
-  }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
-/* #endregion */
-
-.navbar-actions {
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 0.25rem;
-  margin-left: auto;
-}
-
+.navbar-actions { position: relative; display: flex; flex: none; align-items: center; gap: 0.25rem; margin-left: auto; }
 .navbar-item {
   display: inline-flex;
   align-items: center;
@@ -1474,32 +310,12 @@ body:has(.archive-page[data-view="garden"]) :is([data-archive-topic-trigger], [d
   color: var(--sub-text-color);
   font: inherit;
   background: transparent;
-  transition:
-    color 120ms ease,
-    background-color 120ms ease;
-
-  &:hover {
-    color: var(--title-text-color);
-    background-color: var(--hover-fill);
-  }
-
-  &:focus-visible {
-    outline: var(--focus-ring);
-    outline-offset: -2px;
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.45;
-  }
-
-  svg {
-    width: 18px;
-    height: 18px;
-  }
+  transition: color 120ms ease, background-color 120ms ease;
+  &:hover { color: var(--title-text-color); background-color: var(--hover-fill); }
+  &:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+  &:disabled { cursor: not-allowed; opacity: 0.45; }
+  svg { width: 18px; height: 18px; }
 }
-
-/* 开关保持 44px 热区，字形左缘通过负外边距与页面左缘对齐，站名缩写与 Exit 落点一致。 */
 .navbar-menu-toggle {
   box-sizing: border-box;
   display: inline-flex;
@@ -1523,35 +339,14 @@ body:has(.archive-page[data-view="garden"]) :is([data-archive-topic-trigger], [d
   white-space: nowrap;
   cursor: pointer;
   transition: color 120ms ease, background-color 120ms ease;
-
-  &:hover {
-    color: var(--sub-text-color);
-    background-color: var(--hover-fill);
-  }
-
-  &:active {
-    color: var(--title-text-color);
-    background-color: color-mix(in oklab, var(--title-text-color) 10%, transparent);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--title-text-color);
-    outline-offset: -2px;
-  }
-
+  &:hover { color: var(--sub-text-color); background-color: var(--hover-fill); }
+  &:active { color: var(--title-text-color); background-color: color-mix(in oklab, var(--title-text-color) 10%, transparent); }
+  &:focus-visible { outline: 2px solid var(--title-text-color); outline-offset: -2px; }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .navbar-menu-toggle {
-    transition: none;
-  }
+  .navbar-menu-toggle { transition: none; }
 }
-
-/* 栏目页：点站名弹出的整屏一张纸（与页面同底色，不透出底下的内容）。
-   顶上一行与顶栏同高同边距：左边 Exit 关闭菜单；下面是大字栏目名，从上往下靠左排成一列、不编号。
-   栏目名一律墨色，悬停变灰。开关即时生效，避免整屏透明合成照片页 */
-.navbar-menu,
-.navbar-menu:popover-open {
+.navbar-menu, .navbar-menu:popover-open {
   flex-direction: column;
   position: fixed;
   inset: 0;
@@ -1564,41 +359,13 @@ body:has(.archive-page[data-view="garden"]) :is([data-archive-topic-trigger], [d
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--base);
-
-  &::before {
-    content: none;
-  }
-
-  &::backdrop {
-    background: transparent;
-  }
+  &::before { content: none; }
+  &::backdrop { background: transparent; }
 }
-
-.navbar-menu {
-  display: none;
-}
-
-.navbar-menu:popover-open {
-  display: flex;
-}
-
-.navbar-menu__bar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  min-height: var(--navbar-height);
-}
-
-.navbar-menu__links {
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
-  justify-content: flex-start;
-  align-items: flex-start;
-  gap: clamp(0.25rem, 1svh, 0.75rem);
-  padding-top: clamp(2rem, 10svh, 6rem);
-}
-
+.navbar-menu { display: none; }
+.navbar-menu:popover-open { display: flex; }
+.navbar-menu__bar { flex: none; display: flex; align-items: center; min-height: var(--navbar-height); }
+.navbar-menu__links { display: flex; flex: 1 0 auto; flex-direction: column; justify-content: flex-start; align-items: flex-start; gap: clamp(0.25rem, 1svh, 0.75rem); padding-top: clamp(2rem, 10svh, 6rem); }
 .navbar-menu__item {
   display: inline-flex;
   align-items: flex-start;
@@ -1612,169 +379,35 @@ body:has(.archive-page[data-view="garden"]) :is([data-archive-topic-trigger], [d
   line-height: 1;
   text-decoration: none;
   transition: color 160ms ease;
-
-  svg {
-    flex: none;
-    width: 0.32em;
-    height: 0.32em;
-    margin-top: 0.12em;
-  }
-
-  &:hover {
-    color: var(--sub-text-color);
-  }
-
-  &:focus-visible {
-    color: var(--sub-text-color);
-    transition: none;
-  }
+  svg { flex: none; width: 0.32em; height: 0.32em; margin-top: 0.12em; }
+  &:hover { color: var(--sub-text-color); }
+  &:focus-visible { color: var(--sub-text-color); transition: none; }
 }
-
-.navbar-menu__name {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* #endregion Navbar */
-
-.main-content {
-  flex-grow: 1;
-  box-sizing: border-box;
-  width: 100%;
-  /* 50em 正文列宽 + 两侧 1.5rem 内边距 */
-  max-width: calc(50em + 3rem);
-  margin: 0 auto;
-  padding: 3rem 1.5rem;
-  position: relative;
-  counter-reset: h2-counter;
-}
-
-/* #region Footer */
-
-/* 页尾是页面的最后一行：一行等宽大写小字分左右排开，靠上方的留白与正文分开 */
-.footer {
-  position: relative;
-  margin-top: 5rem;
-  padding: 1.25rem var(--page-margin) calc(2rem + env(safe-area-inset-bottom));
-  color: var(--sub-text-color);
-  font-family: var(--font-mono);
-  font-size: var(--type-label-size);
-  font-weight: var(--font-weight-regular);
-  text-align: start;
-}
-
-.footer-brand {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.5rem 2rem;
-}
-
-.footer-credit,
-.footer-credit > a {
-  font-size: inherit;
-  margin: 0;
-  color: inherit;
-}
-
+.navbar-menu__name { min-width: 0; overflow-wrap: anywhere; }
+.main-content { flex-grow: 1; box-sizing: border-box; width: 100%; max-width: calc(50em + 3rem); margin: 0 auto; padding: 3rem 1.5rem; position: relative; counter-reset: h2-counter; }
+.footer { position: relative; margin-top: 5rem; padding: 1.25rem var(--page-margin) calc(2rem + env(safe-area-inset-bottom)); color: var(--sub-text-color); font-family: var(--font-mono); font-size: var(--type-label-size); font-weight: var(--font-weight-regular); text-align: start; }
+.footer-brand { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 2rem; }
+.footer-credit, .footer-credit > a { font-size: inherit; margin: 0; color: inherit; }
 .footer a {
   text-decoration: none;
   transition: color 0.2s ease;
-
-  &:hover {
-    color: var(--title-text-color);
-  }
+  &:hover { color: var(--title-text-color); }
 }
-
-.footer-author {
-  color: var(--title-text-color);
-}
-
-.footer-meta {
-  font-size: inherit;
-  font-weight: 400;
-  margin: 0;
-  line-height: 1.8;
-}
-
-.footer-icp {
-  color: inherit;
-}
-
-/* #endregion Footer */
-
-.skip-link {
-  position: fixed;
-  inset-block-start: 0.75rem;
-  inset-inline-start: var(--page-margin);
-  z-index: 1000;
-  padding: 0.75rem 1rem;
-  color: var(--title-text-color);
-  background: var(--base);
-  border: 1px solid currentColor;
-  border-radius: var(--radius-sm);
-  transform: translateY(calc(-100% - 1rem));
-}
-
-.skip-link:focus {
-  transform: none;
-}
-
+.footer-author { color: var(--title-text-color); }
+.footer-meta { font-size: inherit; font-weight: 400; margin: 0; line-height: 1.8; }
+.footer-icp { color: inherit; }
+.skip-link { position: fixed; inset-block-start: 0.75rem; inset-inline-start: var(--page-margin); z-index: 1000; padding: 0.75rem 1rem; color: var(--title-text-color); background: var(--base); border: 1px solid currentColor; border-radius: var(--radius-sm); transform: translateY(calc(-100% - 1rem)); }
+.skip-link:focus { transform: none; }
 @supports not (scrollbar-color: auto) {
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  ::-webkit-scrollbar-thumb {
-    background: var(--overlay0);
-  }
-  ::-webkit-scrollbar-track {
-    background: var(--base);
-  }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--overlay0); }
+  ::-webkit-scrollbar-track { background: var(--base); }
 }
-
-article,
-figure,
-footer,
-header,
-hgroup,
-section {
-  display: block;
-}
-
-input[type="checkbox"],
-input[type="radio"] {
-  vertical-align: baseline;
-}
-
-small {
-  font-size: 0.875em;
-}
-
-/* #region Gate（密码门禁）
-
-   文章页的加密提示与归档页「秘密花园」共用同一套语汇：没有边框、没有底色块，
-   「这里是输入框」交给光标、占位文字与右侧的提交词去说，聚焦时整行上强调色
-   （站内一贯用颜色而不是描边表达状态）。强调色取 --archive-accent，归档页外回退到 lavender */
-
-.gate {
-  --gate-accent: var(--archive-accent, var(--title-text-color));
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  width: 100%;
-  margin: 0;
-}
-
-.gate__message {
-  margin: 0;
-  color: var(--sub-text-color);
-  font-family: var(--article-font-family);
-  font-size: var(--article-font-size);
-  line-height: var(--type-body-leading);
-  text-align: center;
-}
-
+article, figure, footer, header, hgroup, section { display: block; }
+input[type="checkbox"], input[type="radio"] { vertical-align: baseline; }
+small { font-size: 0.875em; }
+.gate { --gate-accent: var(--archive-accent, var(--title-text-color)); display: flex; flex-direction: column; gap: 0.75rem; width: 100%; margin: 0; }
+.gate__message { margin: 0; color: var(--sub-text-color); font-family: var(--article-font-family); font-size: var(--article-font-size); line-height: var(--type-body-leading); text-align: center; }
 .gate__field {
   display: flex;
   align-items: center;
@@ -1783,27 +416,10 @@ small {
   padding-block: 0.25rem;
   color: var(--sub-text-color);
   transition: color 160ms var(--ease-out);
-
-  &:focus-within {
-    color: var(--gate-accent);
-  }
-
-  /* 输入框自身不画描边，键盘聚焦的可见指示交给整行 */
-  &:has(input:focus-visible) {
-    outline: auto;
-    outline-offset: 3px;
-    border-radius: 2px;
-  }
+  &:focus-within { color: var(--gate-accent); }
+  &:has(input:focus-visible) { outline: auto; outline-offset: 3px; border-radius: 2px; }
 }
-
-.gate__mark {
-  flex: none;
-  color: var(--gate-accent);
-  font-family: var(--font-mono);
-  font-size: var(--type-caption-size);
-  line-height: 1;
-}
-
+.gate__mark { flex: none; color: var(--gate-accent); font-family: var(--font-mono); font-size: var(--type-caption-size); line-height: 1; }
 input.gate__input {
   flex: 1 1 auto;
   min-width: 0;
@@ -1815,17 +431,9 @@ input.gate__input {
   font-size: var(--type-body-size);
   letter-spacing: 0.02em;
   outline: none;
-
-  &::placeholder {
-    color: color-mix(in oklch, var(--sub-text-color) 75%, transparent);
-  }
-
-  /* 触屏上 16px 起 iOS 才不会为了可读性放大整页 */
-  @media (pointer: coarse), (max-width: 768px) {
-    font-size: 1rem;
-  }
+  &::placeholder { color: color-mix(in oklch, var(--sub-text-color) 75%, transparent); }
+  @media (pointer: coarse), (max-width: 768px) { font-size: 1rem; }
 }
-
 .gate__submit {
   flex: none;
   padding: 0.35rem 0;
@@ -1837,29 +445,9 @@ input.gate__input {
   font-size: var(--type-caption-size);
   letter-spacing: 0.08em;
   transition: color 140ms var(--ease-out);
-
-  &:hover,
-  &:focus-visible {
-    color: var(--gate-accent);
-  }
+  &:hover, &:focus-visible { color: var(--gate-accent); }
 }
-
-.gate__error {
-  margin: 0;
-  color: var(--red);
-  font-family: var(--font-mono);
-  font-size: var(--type-caption-size);
-  line-height: 1.5;
-}
-
-/* #endregion */
-
-/* #region Command palette（搜索 + 命令）
-
-   原搜索框升级：同一输入框检索文章 / 页面 / 标签与内置命令，`>` 只搜命令、`#` 只搜标签，
-   空查询列出命令与最近文章；主题 / 字体等选项多的命令进入子列表，输入框前显示范围标签。
-   鼠标与方向键共用选中态，指示条与底色一律即时落位，整段不做过渡 */
-
+.gate__error { margin: 0; color: var(--red); font-family: var(--font-mono); font-size: var(--type-caption-size); line-height: 1.5; }
 input.command-palette-input {
   color: inherit;
   background-color: transparent;
@@ -1871,68 +459,16 @@ input.command-palette-input {
   min-width: 0;
   box-sizing: border-box;
   padding: 1em 0;
-
-  &::placeholder {
-    color: var(--sub-text-color);
-  }
+  &::placeholder { color: var(--sub-text-color); }
 }
-
 @media (pointer: coarse), (max-width: 768px) {
-  input.command-palette-input {
-    font-size: 1rem;
-  }
+  input.command-palette-input { font-size: 1rem; }
 }
-
-.command-palette,
-.command-palette-container {
-  align-items: center;
-  flex-direction: column;
-  line-height: var(--type-ui-leading);
-}
-
-/* 面板是一张纸：纸色底、一条墨线描边，不投影不模糊 */
-.command-palette-container {
-  font-size: var(--type-ui-size);
-  color: var(--sub-text-color);
-  position: fixed;
-  z-index: 101;
-  display: flex;
-  overflow: hidden;
-  border: 0.5px solid var(--edge-color);
-  border-radius: var(--radius);
-  width: min(640px, 92vw);
-  top: 10vh;
-  background: var(--surface-elevated);
-  box-shadow: var(--shadow-soft);
-}
-
-.command-palette-input-container {
-  width: 100%;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 0.75em;
-  padding-inline: 1.25em;
-  line-height: 1.5em;
-  min-height: 3.25rem;
-}
-
-/* 搜索图标与结果行的图标同列（同宽的居中盒，间距一致），输入文字随之与各行标题对齐；
-   进入子列表时由范围标签接替 */
-.command-palette-input-icon {
-  flex: 0 0 auto;
-  display: inline-flex;
-  justify-content: center;
-  width: 1.5em;
-  color: var(--sub-text-color);
-}
-
-.command-palette-input-container:has(.command-palette-scope) > .command-palette-input-icon {
-  display: none;
-}
-
-/* 子列表范围标签：显示当前所在的命令组，点击返回上一层 */
+.command-palette, .command-palette-container { align-items: center; flex-direction: column; line-height: var(--type-ui-leading); }
+.command-palette-container { font-size: var(--type-ui-size); color: var(--sub-text-color); position: fixed; z-index: 101; display: flex; overflow: hidden; border: 0.5px solid var(--edge-color); border-radius: var(--radius); width: min(640px, 92vw); top: 10vh; background: var(--surface-elevated); box-shadow: var(--shadow-soft); }
+.command-palette-input-container { width: 100%; box-sizing: border-box; display: flex; flex-direction: row; align-items: center; gap: 0.75em; padding-inline: 1.25em; line-height: 1.5em; min-height: 3.25rem; }
+.command-palette-input-icon { flex: 0 0 auto; display: inline-flex; justify-content: center; width: 1.5em; color: var(--sub-text-color); }
+.command-palette-input-container:has(.command-palette-scope) > .command-palette-input-icon { display: none; }
 .command-palette-scope {
   flex: 0 0 auto;
   display: inline-flex;
@@ -1948,47 +484,15 @@ input.command-palette-input {
   line-height: 1.4;
   white-space: nowrap;
   cursor: pointer;
-
-  &:hover {
-    color: var(--title-text-color);
-  }
-
-  &:focus-visible {
-    outline: var(--focus-ring);
-    outline-offset: -2px;
-  }
+  &:hover { color: var(--title-text-color); }
+  &:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 }
-
-.command-palette-body {
-  flex-grow: 1;
-  width: 100%;
-  max-height: min(60dvh, 30rem);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-/* 输入框与结果之间的分隔线仅在有结果时出现 */
-.command-palette-body:not(:empty) {
-  border-top: 1px solid var(--rule);
-}
-
+.command-palette-body { flex-grow: 1; width: 100%; max-height: min(60dvh, 30rem); overflow-y: auto; overscroll-behavior: contain; }
+.command-palette-body:not(:empty) { border-top: 1px solid var(--rule); }
 .command-palette-section {
-  &:not(:last-child) {
-    border-bottom: 1px solid var(--rule);
-  }
-
-  & > header {
-    padding: 0.75em 1.25em 0.35em;
-    font-family: var(--font-label);
-    font-size: var(--label-size);
-    font-weight: var(--label-weight);
-    letter-spacing: var(--label-tracking);
-    text-transform: uppercase;
-    color: var(--sub-text-color);
-  }
+  &:not(:last-child) { border-bottom: 1px solid var(--rule); }
+  & > header { padding: 0.75em 1.25em 0.35em; font-family: var(--font-label); font-size: var(--label-size); font-weight: var(--label-weight); letter-spacing: var(--label-tracking); text-transform: uppercase; color: var(--sub-text-color); }
 }
-
-/* 结果行：文章 / 标签 / 导航命令是 <a>，动作命令是 <button>，外观统一 */
 .command-palette-item {
   display: flex;
   flex-direction: row;
@@ -2005,43 +509,15 @@ input.command-palette-input {
   text-align: left;
   text-decoration: none;
   cursor: pointer;
-
-  /* 选中行：只换一档底色 */
-  &.active {
-    background-color: var(--hover-fill);
-  }
-
-  &.active > .command-palette-item-icon {
-    color: var(--title-text-color);
-  }
-
-  &:focus-visible {
-    outline: var(--focus-ring);
-    outline-offset: -2px;
-  }
+  &.active { background-color: var(--hover-fill); }
+  &.active > .command-palette-item-icon { color: var(--title-text-color); }
+  &:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 }
-
-.command-palette-item-icon {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.5em;
-  height: 1.5em;
-  color: var(--sub-text-color);
-}
-
-/* 文章 / 页面是标题 + 摘要两行：图标对齐标题行，并使用辅助文字色。 */
+.command-palette-item-icon { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 1.5em; height: 1.5em; color: var(--sub-text-color); }
 .command-palette-item--document {
   align-items: flex-start;
-
-  & > .command-palette-item-icon {
-    height: 1.25em;
-    color: var(--sub-text-color);
-  }
+  & > .command-palette-item-icon { height: 1.25em; color: var(--sub-text-color); }
 }
-
-/* 主题色板：data-theme 让色板变量在该元素上按目标主题求值，底色 + 强调色各取一格 */
 .command-palette-swatch {
   position: relative;
   width: 1.05em;
@@ -2049,140 +525,44 @@ input.command-palette-input {
   border-radius: 50%;
   background-color: var(--base);
   box-shadow: inset 0 0 0 1px var(--surface1);
-
-  &::after {
-    content: "";
-    position: absolute;
-    inset: 30%;
-    border-radius: 50%;
-    background-color: var(--mauve);
-  }
+  &::after { content: ""; position: absolute; inset: 30%; border-radius: 50%; background-color: var(--mauve); }
 }
-
-/* 字体项以对应字体渲染 Aa */
 .command-palette-glyph {
   font-size: 0.95em;
   font-weight: var(--font-weight-semibold);
   line-height: 1;
-
-  &[data-typeface="sans-serif"] {
-    font-family: var(--font-sans-serif);
-  }
-
-  &[data-typeface="serif"] {
-    font-family: var(--font-serif);
-  }
-
-  &[data-typeface="mono"] {
-    font-family: var(--font-mono);
-  }
-
-  &[data-typeface="handwriting"] {
-    font-family: var(--font-handwritten);
-  }
+  &[data-typeface="sans-serif"] { font-family: var(--font-sans-serif); }
+  &[data-typeface="serif"] { font-family: var(--font-serif); }
+  &[data-typeface="mono"] { font-family: var(--font-mono); }
+  &[data-typeface="handwriting"] { font-family: var(--font-handwritten); }
 }
-
-.command-palette-item-content {
-  overflow: hidden;
-  flex-grow: 1;
-  min-width: 0;
-}
-
-.command-palette-item-title {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-weight: var(--font-weight-semibold);
-  color: var(--title-text-color);
-}
-
-.command-palette-item-preview {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--sub-text-color);
-  font-size: 0.85em;
-  margin-top: 0.25em;
-}
-
-.command-palette-mark {
-  background: transparent;
-  color: var(--title-text-color);
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-}
-
-.command-palette-item-hint {
-  flex: 0 0 auto;
-  font-family: var(--font-label);
-  font-size: var(--label-size);
-  letter-spacing: 0.04em;
-  color: var(--sub-text-color);
-  white-space: nowrap;
-}
-
-.command-palette-item-check,
-.command-palette-item-chevron {
-  flex: 0 0 auto;
-  display: inline-flex;
-}
-
-.command-palette-item-check {
-  color: var(--title-text-color);
-}
-
-.command-palette-item-chevron {
-  color: var(--sub-text-color);
-}
-
+.command-palette-item-content { overflow: hidden; flex-grow: 1; min-width: 0; }
+.command-palette-item-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: var(--font-weight-semibold); color: var(--title-text-color); }
+.command-palette-item-preview { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--sub-text-color); font-size: 0.85em; margin-top: 0.25em; }
+.command-palette-mark { background: transparent; color: var(--title-text-color); text-decoration: underline; text-underline-offset: 0.15em; }
+.command-palette-item-hint { flex: 0 0 auto; font-family: var(--font-label); font-size: var(--label-size); letter-spacing: 0.04em; color: var(--sub-text-color); white-space: nowrap; }
+.command-palette-item-check, .command-palette-item-chevron { flex: 0 0 auto; display: inline-flex; }
+.command-palette-item-check { color: var(--title-text-color); }
+.command-palette-item-chevron { color: var(--sub-text-color); }
 .command-palette-section--tags {
   display: flex;
   flex-wrap: wrap;
   align-content: flex-start;
   gap: 0.4em 0.5em;
   padding: 0 1.25em 0.9em;
-
-  & > header {
-    flex-basis: 100%;
-  }
-
+  & > header { flex-basis: 100%; }
   & > .command-palette-item {
     width: auto;
     padding: 0.25em 0.85em;
     border: 0.5px solid var(--edge-color);
     border-radius: 999px;
     background-color: transparent;
-
-    &::before {
-      content: none;
-    }
-
-    & .command-palette-item-title {
-      white-space: nowrap;
-      overflow: visible;
-      text-overflow: clip;
-      font-weight: 400;
-      font-size: var(--type-caption-size);
-    }
-
-    &:hover,
-    &.active {
-      background-color: var(--hover-fill);
-      border-color: var(--rule-strong);
-    }
+    &::before { content: none; }
+    & .command-palette-item-title { white-space: nowrap; overflow: visible; text-overflow: clip; font-weight: 400; font-size: var(--type-caption-size); }
+    &:hover, &.active { background-color: var(--hover-fill); border-color: var(--rule-strong); }
   }
 }
-
-.command-palette-empty {
-  padding: 1.4em 1.25em;
-  font-size: var(--type-ui-size);
-  color: var(--sub-text-color);
-  text-align: center;
-}
-
-/* 底部按键提示：只作说明，不参与交互 */
+.command-palette-empty { padding: 1.4em 1.25em; font-size: var(--type-ui-size); color: var(--sub-text-color); text-align: center; }
 .command-palette-footer {
   display: flex;
   flex-wrap: wrap;
@@ -2194,37 +574,9 @@ input.command-palette-input {
   font-size: var(--type-label-size);
   color: var(--sub-text-color);
   white-space: nowrap;
-
-  & > span {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35em;
-  }
+  & > span { display: inline-flex; align-items: center; gap: 0.35em; }
 }
-
-/* 键帽里是图标（方向键、回车）或字符，统一在定高的盒子里居中 */
-.command-palette-key {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.1em;
-  box-sizing: border-box;
-  min-width: 1.7em;
-  height: 1.7em;
-  padding: 0 0.35em;
-  border: 0.5px solid var(--edge-color);
-  border-radius: 4px;
-  background-color: transparent;
-  color: var(--sub-text-color);
-  font: inherit;
-  font-family: var(--font-mono);
-  line-height: 1;
-}
-
-/* #endregion Command palette */
-
-/* 全局 popover 遮罩（搜索框 / TOC / 文章信息与评论弹层共用）：一层近乎不透明的纸色，不模糊，
-   放在独立的 fixed 伪层；宿主自身透明（UA 样式给 [popover] 铺了不透明的 Canvas 底色） */
+.command-palette-key { display: inline-flex; align-items: center; justify-content: center; gap: 0.1em; box-sizing: border-box; min-width: 1.7em; height: 1.7em; padding: 0 0.35em; border: 0.5px solid var(--edge-color); border-radius: 4px; background-color: transparent; color: var(--sub-text-color); font: inherit; font-family: var(--font-mono); line-height: 1; }
 :popover-open {
   position: fixed;
   width: 100%;
@@ -2233,39 +585,10 @@ input.command-palette-input {
   margin: 0;
   border: none;
   background: transparent;
-
-  &::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    background: color-mix(in oklab, var(--base) 94%, transparent);
-  }
-
-  &.command-palette {
-    font-family: var(--font-sans-serif);
-    line-height: 0;
-    display: flex;
-  }
+  &::before { content: ""; position: fixed; inset: 0; z-index: -1; background: color-mix(in oklab, var(--base) 94%, transparent); }
+  &.command-palette { font-family: var(--font-sans-serif); line-height: 0; display: flex; }
 }
-
-/* #region Segmented control
-   分段条：一条 0.5px 浅描边围住一排等宽的格子，偏好弹窗与设置页共用（设置页只改宽度与格高，见 preferences.css）。
-   三种状态只靠字色区分：静息浅灰、悬停灰、选中墨字（不画下划线）；格子透明，只有面本身是纸色卡片。
-   容器可能是 <fieldset>，顺手抹掉它的 UA 描边与外边距 */
-.segmented {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 2px;
-  min-inline-size: 0;
-  margin: 0;
-  padding: 2px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  box-shadow: 0 0 0 0.5px var(--edge-color);
-}
-
+.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; min-inline-size: 0; margin: 0; padding: 2px; border: 0; border-radius: var(--radius-sm); box-shadow: 0 0 0 0.5px var(--edge-color); }
 .segmented__cell {
   position: relative;
   display: inline-flex;
@@ -2282,66 +605,18 @@ input.command-palette-input {
   font: var(--font-weight-semibold) var(--type-ui-size) / var(--type-ui-leading) var(--font-sans-serif);
   cursor: pointer;
   transition: color 120ms ease;
-
-  &:hover:not(:disabled) {
-    color: var(--sub-text-color);
-  }
-
-  &.is-active,
-  &[aria-pressed="true"] {
-    color: var(--title-text-color);
-  }
-
-  &:disabled {
-    opacity: 0.3;
-    cursor: default;
-  }
-
-  &:focus-visible {
-    outline: var(--focus-ring);
-    outline-offset: -2px;
-  }
+  &:hover:not(:disabled) { color: var(--sub-text-color); }
+  &.is-active, &[aria-pressed="true"] { color: var(--title-text-color); }
+  &:disabled { opacity: 0.3; cursor: default; }
+  &:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 }
-
-/* 格子里的文字就是内容（语言的 ZH / EN）：小一号、不大写 */
-.segmented__cell--text {
-  font-size: var(--type-label-size);
-  text-transform: none;
-}
-
-/* 字体族的格子：「Aa」按各自的字族渲染，切换前就能看到字形（设置页的卡片把这个字样放大） */
-.font-type-preview {
-  font-family: var(--font-type-preview-family, var(--font-sans-serif));
-  font-size: var(--type-ui-size);
-  line-height: 1;
-}
-
-.font-type-btn[data-font="serif"] {
-  --font-type-preview-family: var(--font-serif);
-}
-.font-type-btn[data-font="mono"] {
-  --font-type-preview-family: var(--font-mono);
-}
-.font-type-btn[data-font="handwriting"] {
-  --font-type-preview-family: var(--font-handwritten);
-}
-
-/* #endregion Segmented control */
-
-/* #region Popup card
-   顶栏落下的卡片（偏好 / 手机上的目录）与搜索框同一套外观：纸色底、0.5px 的 --edge-color 描边、
-   --radius 圆角、--shadow-soft 柔和投影；打开时身后铺一层纸色遮罩（同搜索框，只是更透一些，
-   偏好卡片切换字号、主题时还能看见底下的正文）——深浅主题因此都是「卡片浮在一层均匀的纸面上」，
-   不用在暗底上靠投影或提亮来分层。
-   各卡片只通过变量给出位置与宽度（--popup-inset / --popup-width / --popup-padding），贴着自己的触发钮那一侧。
-   关闭态由 [popover] 的 UA 样式隐藏；打开态需中和全局 :popover-open 的铺满与遮罩 */
-:root {
-  --popup-radius: var(--radius);
-  --popup-top: calc(var(--navbar-height) + env(safe-area-inset-top) + 0.25rem);
-}
-
-.popup-card,
-.popup-card:popover-open {
+.segmented__cell--text { font-size: var(--type-label-size); text-transform: none; }
+.font-type-preview { font-family: var(--font-type-preview-family, var(--font-sans-serif)); font-size: var(--type-ui-size); line-height: 1; }
+.font-type-btn[data-font="serif"] { --font-type-preview-family: var(--font-serif); }
+.font-type-btn[data-font="mono"] { --font-type-preview-family: var(--font-mono); }
+.font-type-btn[data-font="handwriting"] { --font-type-preview-family: var(--font-handwritten); }
+:root { --popup-radius: var(--radius); --popup-top: calc(var(--navbar-height) + env(safe-area-inset-top) + 0.25rem); }
+.popup-card, .popup-card:popover-open {
   position: fixed;
   inset: var(--popup-inset, var(--popup-top) var(--page-margin) auto auto);
   z-index: 1000;
@@ -2359,97 +634,24 @@ input.command-palette-input {
   background-color: var(--surface-elevated);
   box-shadow: var(--shadow-soft);
   color: inherit;
-
-  &::before {
-    content: none;
-  }
-
-  &::backdrop {
-    background: color-mix(in oklab, var(--base) 72%, transparent);
-  }
+  &::before { content: none; }
+  &::backdrop { background: color-mix(in oklab, var(--base) 72%, transparent); }
 }
-
-.popup-card {
-  translate: 0 -6px;
-  opacity: 0;
-  transition:
-    translate 200ms var(--ease-out),
-    opacity 160ms ease,
-    display 200ms allow-discrete,
-    overlay 200ms allow-discrete;
-}
-
-.popup-card:popover-open {
-  translate: 0 0;
-  opacity: 1;
-}
-
-.popup-card::backdrop {
-  transition:
-    background-color 200ms ease,
-    display 200ms allow-discrete,
-    overlay 200ms allow-discrete;
-}
-
+.popup-card { translate: 0 -6px; opacity: 0; transition: translate 200ms var(--ease-out), opacity 160ms ease, display 200ms allow-discrete, overlay 200ms allow-discrete; }
+.popup-card:popover-open { translate: 0 0; opacity: 1; }
+.popup-card::backdrop { transition: background-color 200ms ease, display 200ms allow-discrete, overlay 200ms allow-discrete; }
 @starting-style {
-  .popup-card:popover-open {
-    translate: 0 -6px;
-    opacity: 0;
-  }
-
-  .popup-card:popover-open::backdrop {
-    background-color: transparent;
-  }
+  .popup-card:popover-open { translate: 0 -6px; opacity: 0; }
+  .popup-card:popover-open::backdrop { background-color: transparent; }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .popup-card {
-    transition: none;
-  }
+  .popup-card { transition: none; }
 }
-
-/* #endregion Popup card */
-
-/* #region Preference quick popup
-   一张从顶栏右侧落下的小卡片：每行左标签右控件（主题 / 字体 / 字号 / 语言），标签列等宽、控件（分段条）靠右；
-   底下一条去设置页的链接，与上面以一条行线分开、贴着卡片下缘 */
-.preference-popup {
-  --popup-width: min(19rem, calc(100vw - 2rem));
-  --popup-padding: 0;
-  color: var(--sub-text-color);
-}
-
-.preference-quick {
-  box-sizing: border-box;
-  display: grid;
-  gap: 0.125rem;
-  padding: 0.5rem 0.75rem;
-  font-family: var(--font-sans-serif);
-}
-
-.preference-quick__row {
-  display: grid;
-  grid-template-columns: 3.5rem minmax(0, 1fr);
-  align-items: center;
-  gap: 0.75rem;
-  min-height: 2.75rem;
-}
-
-.preference-quick__label,
-.preference-quick__link {
-  color: var(--sub-text-color);
-  font-family: var(--font-label);
-  font-size: var(--label-size);
-  font-weight: var(--label-weight);
-  letter-spacing: var(--label-tracking);
-  text-transform: uppercase;
-}
-
-.preference-quick__row > .segmented {
-  justify-self: end;
-}
-
-/* 去设置页：卡片的页脚——出血到卡片两侧与下缘，上面一条行线，整行可点、圆角接卡片下角 */
+.preference-popup { --popup-width: min(19rem, calc(100vw - 2rem)); --popup-padding: 0; color: var(--sub-text-color); }
+.preference-quick { box-sizing: border-box; display: grid; gap: 0.125rem; padding: 0.5rem 0.75rem; font-family: var(--font-sans-serif); }
+.preference-quick__row { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); align-items: center; gap: 0.75rem; min-height: 2.75rem; }
+.preference-quick__label, .preference-quick__link { color: var(--sub-text-color); font-family: var(--font-label); font-size: var(--label-size); font-weight: var(--label-weight); letter-spacing: var(--label-tracking); text-transform: uppercase; }
+.preference-quick__row > .segmented { justify-self: end; }
 .preference-quick__link {
   display: flex;
   align-items: center;
@@ -2462,23 +664,9 @@ input.command-palette-input {
   border-radius: 0 0 var(--popup-radius) var(--popup-radius);
   text-decoration: none;
   transition: color 120ms ease;
-
-  &:hover {
-    color: var(--title-text-color);
-  }
-
-  &:focus-visible {
-    outline: var(--focus-ring);
-    outline-offset: -2px;
-  }
+  &:hover { color: var(--title-text-color); }
+  &:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .preference-popup,
-  .preference-popup:popover-open {
-    translate: none;
-    transition: none;
-  }
+  .preference-popup, .preference-popup:popover-open { translate: none; transition: none; }
 }
-
-/* #endregion Preference quick popup */

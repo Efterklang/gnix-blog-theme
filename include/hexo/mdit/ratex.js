@@ -5,10 +5,40 @@
  * the package's node wrapper script.
  */
 const { spawn } = require("node:child_process");
-const { accessSync, constants } = require("node:fs");
+const { createHash } = require("node:crypto");
+const { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
 const { mkdtemp, readFile, rm } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
-const { join, resolve } = require("node:path");
+const { dirname, join, resolve } = require("node:path");
+
+const RATEX_CACHE_PATH = join(tmpdir(), "gnix-build-cache", "ratex-cache.json");
+let ratexDiskCache = null;
+let ratexCacheDirty = false;
+
+function loadRatexDiskCache() {
+  if (ratexDiskCache) return ratexDiskCache;
+  try {
+    if (existsSync(RATEX_CACHE_PATH)) {
+      ratexDiskCache = JSON.parse(readFileSync(RATEX_CACHE_PATH, "utf8")) || {};
+      return ratexDiskCache;
+    }
+  } catch {
+    // Ignore corrupt cache.
+  }
+  ratexDiskCache = {};
+  return ratexDiskCache;
+}
+
+function saveRatexCache() {
+  if (!ratexCacheDirty || !ratexDiskCache) return;
+  try {
+    mkdirSync(dirname(RATEX_CACHE_PATH), { recursive: true });
+    writeFileSync(RATEX_CACHE_PATH, JSON.stringify(ratexDiskCache));
+    ratexCacheDirty = false;
+  } catch {
+    // Best-effort cache persistence.
+  }
+}
 
 function ratex(md, options = {}) {
   const opts = resolveOptions(options);
@@ -199,17 +229,31 @@ function createCachedRenderer(opts) {
   const cache = new Map();
 
   return (input) => {
-    const key = JSON.stringify(input);
+    const rawKey = JSON.stringify(input);
     if (!opts.cache) return limit(() => opts.render(input));
 
-    const existing = cache.get(key);
+    const existing = cache.get(rawKey);
     if (existing) return existing;
 
-    const promise = limit(() => opts.render(input)).catch((error) => {
-      cache.delete(key);
-      throw error;
-    });
-    cache.set(key, promise);
+    const hashKey = createHash("sha256").update(rawKey).digest("base64url");
+    const disk = loadRatexDiskCache();
+    if (typeof disk[hashKey] === "string") {
+      const hit = Promise.resolve(disk[hashKey]);
+      cache.set(rawKey, hit);
+      return hit;
+    }
+
+    const promise = limit(() => opts.render(input))
+      .then((svg) => {
+        disk[hashKey] = svg;
+        ratexCacheDirty = true;
+        return svg;
+      })
+      .catch((error) => {
+        cache.delete(rawKey);
+        throw error;
+      });
+    cache.set(rawKey, promise);
     if (cache.size > opts.cacheSize) {
       const oldest = cache.keys().next().value;
       if (oldest) cache.delete(oldest);
@@ -374,3 +418,4 @@ function escapeAttr(value) {
 }
 
 module.exports = ratex;
+module.exports.saveRatexCache = saveRatexCache;

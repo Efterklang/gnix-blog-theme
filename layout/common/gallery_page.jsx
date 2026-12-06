@@ -1,9 +1,10 @@
 const { Component } = require("../../include/util/common");
 const { Icon } = require("../../include/util/lucide");
-const { displayUrl, placeId } = require("../../include/util/gallery");
+const { displayUrl, thumbUrl, placeId } = require("../../include/util/gallery");
 
 const EMPTY_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+const SSR_PHOTO_LIMIT = 18;
 
 const LABELS = {
   viewTime: "Photos",
@@ -72,7 +73,7 @@ function PhotoFigure({ photo, index }) {
       data-longitude={photo.gps?.longitude}
     >
       <a class="gallery-image-link" href={displayUrl(photo)} aria-label={`${LABELS.view} · ${photo.title}`} aria-haspopup="dialog" data-original={displayUrl(photo)} style={placeholderStyle(photo)}>
-        <GalleryImage src={displayUrl(photo)} width={photo.width} height={photo.height} alt={photo.title} first={index === 0} />
+        <GalleryImage src={thumbUrl(photo)} width={photo.width} height={photo.height} alt={photo.title} first={index === 0} />
       </a>
       <figcaption class="gallery-caption">
         <span class="gallery-caption-title">{photo.title}</span>
@@ -156,7 +157,8 @@ module.exports = class extends Component {
       albumBase: ensureSlash(helper.localized_url_for("/gallery/")),
     };
     const totalCount = isMap ? page.mappedCount || 0 : overview ? cards.length : photos.length;
-    const dateGroups = isPhotos ? groupByDate(photos) : [];
+    const ssrPhotos = isTime && photos.length > SSR_PHOTO_LIMIT ? photos.slice(0, SSR_PHOTO_LIMIT) : photos;
+    const dateGroups = isPhotos ? groupByDate(ssrPhotos) : [];
 
     return (
       <main
@@ -168,6 +170,7 @@ module.exports = class extends Component {
         data-gallery-url-time={viewUrls.time}
         data-gallery-url-topics={viewUrls.topics}
         data-gallery-url-map={viewUrls.map}
+        data-photos-src={isTime && photos.length > SSR_PHOTO_LIMIT ? helper.url_for("/gallery/photos.json") : undefined}
         data-remove-filter-label={LABELS.removeFilter}
       >
         <noscript>
@@ -338,7 +341,7 @@ module.exports = class extends Component {
                     href={helper.localized_url_for(`/gallery/${isLocations ? "locations/" : ""}${item.id}/`)}
                   >
                     <div class="gallery-album__cover" style={placeholderStyle(cover)}>
-                      <GalleryImage src={displayUrl(cover)} width={cover.width} height={cover.height} alt={cardTitle} first={index === 0} cover />
+                      <GalleryImage src={thumbUrl(cover)} width={cover.width} height={cover.height} alt={cardTitle} first={index === 0} cover />
                     </div>
                     <div class="gallery-album__meta">
                       <span class="gallery-album__title">{cardTitle}</span>

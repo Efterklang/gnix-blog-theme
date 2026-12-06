@@ -111,9 +111,25 @@ function getArticleFontInitScript() {
   }
 
   function applySettings(settings) {
-    if (utils.applyCustomFontImports) utils.applyCustomFontImports(settings.customFonts.imports);
-    if (utils.applyFontPresets) utils.applyFontPresets(settings.customFonts.presets, config.customFonts.presets);
-    if (utils.applyCustomFontFamilies) utils.applyCustomFontFamilies(html, utils.resolveCustomFontFamilies(settings.customFonts, config.customFonts.presets), config.customFonts && config.customFonts.familyOptions);
+    var cf = settings.customFonts || {};
+    var hasCustom = (cf.imports && cf.imports.length) || (cf.presets && cf.presets.length) || (cf.families && Object.keys(cf.families).length);
+    if (hasCustom) {
+      if (utils.applyCustomFontImports) {
+        utils.applyCustomFontImports(cf.imports);
+        utils.applyFontPresets(cf.presets, config.customFonts.presets);
+        utils.applyCustomFontFamilies(html, utils.resolveCustomFontFamilies(cf, config.customFonts.presets), config.customFonts && config.customFonts.familyOptions);
+      } else if (!document.querySelector('script[data-gnix-font-utils]')) {
+        var s = document.createElement("script");
+        s.src = "/js/article-font-utils.js";
+        s.async = true;
+        s.dataset.gnixFontUtils = "1";
+        s.onload = function() {
+          utils = window.__GNIX_ARTICLE_FONT_UTILS__ || {};
+          applySettings(readStoredSettings());
+        };
+        document.head.appendChild(s);
+      }
+    }
     html.removeAttribute("data-article-font-size");
     html.setAttribute("data-article-font-family", settings.type);
     html.setAttribute("data-article-font-weight", settings.weight);

@@ -23,7 +23,7 @@ function getPageAssets(page, helper) {
       modules.push("/js/gallery-preview.js");
     }
     if (page.encrypt || /class=["'][^"']*\bcallout\b/.test(content)) styles.push("/css/callout_blocks.css");
-    if (page.encrypt || /class=["'][^"']*\bshiki\b/.test(content)) styles.push("/css/shiki/shiki.css");
+    if (page.encrypt || /class=["'][^"']*\bshiki\b/.test(content)) styles.push("/css/shiki/shiki.css", "/css/shiki/tokens.css");
     if (page.encrypt || content.includes("mermaid-container")) styles.push("/css/optional/mermaid.css");
   }
   if (archive) {
