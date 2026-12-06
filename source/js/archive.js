@@ -1,5 +1,5 @@
 import { decryptJson, forgetPasswords, GARDEN_PASSWORD_KEY, readStoredPassword, storePassword } from "./crypto.js";
-import { runWhenActivated } from "./main.js";
+import { getNavbarBreadcrumb, runWhenActivated } from "./main.js";
 
 // 秘密花园的入口：在归档页（含标签页）的页名上连点三次（见 initArchiveGarden）
 const GARDEN_CLICKS = 3;
@@ -13,6 +13,7 @@ function initArchiveYears() {
   const countEl = page.querySelector("[data-archive-count]");
   const wordEl = page.querySelector("[data-archive-count-word]");
   const groupsBox = page.querySelector(".archive-groups");
+  const breadcrumb = getNavbarBreadcrumb();
   const counts = new Map(
     (button.dataset.yearCounts || "")
       .split(" ")
@@ -27,11 +28,13 @@ function initArchiveYears() {
 
   function roll(year) {
     // 页码只报两位数，前面一个省略撇（’26、’25）；换数字时淡一下
+    const shortYear = `’${String(year).slice(-2)}`;
     if (value) {
       value.classList.add("is-rolling");
-      value.textContent = `’${String(year).slice(-2)}`;
+      value.textContent = shortYear;
       requestAnimationFrame(() => value.classList.remove("is-rolling"));
     }
+    breadcrumb?.setMeta(shortYear);
     button.setAttribute("aria-label", `${year} ${button.dataset.switchLabel || ""}`.trim());
   }
 
@@ -438,10 +441,45 @@ function initArchiveInspector() {
   document.fonts?.ready.then(placeDot).catch(() => {});
 }
 
+function initArchiveBreadcrumb() {
+  const page = document.querySelector(".archive-page");
+  const hero = page?.querySelector(".archive-hero");
+  const breadcrumb = getNavbarBreadcrumb();
+  const groups = page ? [...page.querySelectorAll(".archive-group")] : [];
+  if (!page || !hero || !breadcrumb || !groups.length) return;
+  let frame = 0;
+
+  function update() {
+    frame = 0;
+    if (hero.getBoundingClientRect().bottom > 80) {
+      breadcrumb.setLabel(null);
+      return;
+    }
+    const line = Math.min(180, window.innerHeight * 0.25);
+    let current = "";
+    for (const group of groups) {
+      if (group.classList.contains("is-sliced-out")) continue;
+      if (!current || group.getBoundingClientRect().top <= line) {
+        const title = group.querySelector(".archive-folio__title")?.textContent?.trim() || "";
+        if (title) current = title.charAt(0).toUpperCase() + title.slice(1);
+      }
+    }
+    breadcrumb.setLabel(current || null);
+  }
+
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(update);
+  }
+
+  window.addEventListener("scroll", schedule, { passive: true });
+  page.addEventListener("gnix:archive-sliced", () => requestAnimationFrame(update));
+}
+
 runWhenActivated(() => {
   initArchiveYears();
   initArchiveTitleFit();
   initArchiveInspector();
   initArchiveGarden();
+  initArchiveBreadcrumb();
   initPopoverTriggers();
 });

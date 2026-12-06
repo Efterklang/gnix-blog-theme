@@ -325,12 +325,63 @@ function initNavbarMenu() {
   });
 }
 
+// 顶栏统一面包屑 API：文章、归档与 Gallery 共用同一套滚切动效、回退逻辑与 aria-expanded 同步。
+function getNavbarBreadcrumb() {
+  const trigger = document.querySelector("[data-navbar-breadcrumb]");
+  if (!trigger) return null;
+  const metaEl = trigger.querySelector("[data-navbar-meta]");
+  const labelEl = trigger.querySelector("[data-navbar-label]");
+  const defaultMeta = metaEl?.dataset.default || "";
+  const defaultLabel = labelEl?.dataset.default || "";
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+
+  return {
+    trigger,
+    metaEl,
+    labelEl,
+    defaultMeta,
+    defaultLabel,
+    setMeta(next) {
+      if (!metaEl) return;
+      const value = next == null || next === "" ? defaultMeta : String(next);
+      if (metaEl.textContent !== value) metaEl.textContent = value;
+    },
+    setLabel(next, { animate = true } = {}) {
+      if (!labelEl) return;
+      const value = next == null || next === "" ? defaultLabel : String(next);
+      if (labelEl.textContent === value) return;
+      if (!animate || reduced?.matches) {
+        labelEl.textContent = value;
+        return;
+      }
+      labelEl.classList.add("is-swapping");
+      labelEl.textContent = value;
+      requestAnimationFrame(() => labelEl.classList.remove("is-swapping"));
+    },
+    reset({ animate = true } = {}) {
+      this.setMeta(defaultMeta);
+      this.setLabel(defaultLabel, { animate });
+    },
+  };
+}
+
+function initNavbarBreadcrumb() {
+  const trigger = document.querySelector("[data-navbar-breadcrumb][popovertarget]");
+  if (!trigger) return;
+  const target = document.getElementById(trigger.getAttribute("popovertarget"));
+  if (!target) return;
+  target.addEventListener("toggle", (event) => {
+    trigger.setAttribute("aria-expanded", String(event.newState === "open"));
+  });
+}
+
 runWhenActivated(() => {
   document.addEventListener("keydown", handleKeyDown, {
     capture: true, // 捕获阶段监听，优先于浏览器默认处理
     passive: false, // 允许调用 preventDefault
   });
   initNavbarMenu();
+  initNavbarBreadcrumb();
   initOptionalUi();
 });
 
@@ -343,4 +394,4 @@ window.addEventListener("pageshow", (event) => {
 
 // 文章页专属交互（脚注 tooltip/图片缩放/代码块工具栏/mermaid/TOC/评论/满高首屏）
 // 在 article.js，由 scripts.jsx 仅在 post/page 布局注入，共享基础设施从这里导入
-export { handleLazyAssetError, loadScriptOnce, loadStyleOnce, prewarmLazyAssetsOnIdle, runWhenActivated };
+export { getNavbarBreadcrumb, handleLazyAssetError, loadScriptOnce, loadStyleOnce, prewarmLazyAssetsOnIdle, runWhenActivated };

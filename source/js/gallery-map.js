@@ -1,7 +1,7 @@
 import { matchesGalleryFilters, parseGalleryFilters } from "./gallery-filters.js";
 import { createImageQueue } from "./gallery-image-queue.js";
 import { createGalleryViewer } from "./gallery-viewer.js";
-import { loadScriptOnce, runWhenActivated } from "./main.js";
+import { getNavbarBreadcrumb, loadScriptOnce, runWhenActivated } from "./main.js";
 
 const LIGHT_STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 const DARK_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
@@ -80,7 +80,7 @@ function initGalleryMap() {
   const fitBtn = container.querySelector("[data-map-fit]");
   const countEl = document.querySelector("[data-gallery-count]");
   const viewerEl = document.querySelector("[data-gallery-viewer]");
-  const isZh = container.dataset.locale === "zh";
+  const isZh = false;
   const albumBase = container.dataset.albumBase || "/gallery/";
 
   const viewer = createGalleryViewer(viewerEl, {
@@ -151,12 +151,19 @@ function initGalleryMap() {
     statusEl.hidden = !message;
   }
 
+  const breadcrumb = getNavbarBreadcrumb();
+
+  function setNavbarSelection(text) {
+    breadcrumb?.setLabel(text || null);
+  }
+
   function closePanel() {
     selectedId = null;
     if (panel) panel.hidden = true;
     for (const marker of markers) {
       marker.getElement().classList.remove("is-selected");
     }
+    breadcrumb?.setLabel(null);
   }
 
   function createThumbImg(photo, eager = false) {
@@ -209,6 +216,7 @@ function initGalleryMap() {
     panelBody.append(card);
     panel.hidden = false;
     highlightSelection();
+    setNavbarSelection((isZh ? photo.city : photo.cityEn) || photo.title);
     if (triggerEl && document.activeElement === triggerEl) {
       panelClose?.focus({ preventScroll: true });
     }
@@ -242,6 +250,8 @@ function initGalleryMap() {
     });
 
     panelBody.append(grid);
+    const place = cities.length === 1 ? cities[0] : topics.length === 1 ? topics[0] : "";
+    setNavbarSelection(place ? `${place} · ${group.length}` : `${group.length}`);
     panel.hidden = false;
   }
 

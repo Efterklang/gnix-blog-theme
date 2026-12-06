@@ -2,7 +2,7 @@ const { Component } = require("../../include/util/common");
 const { Icon } = require("../../include/util/lucide");
 const { CUSTOM_FONT_PRESETS } = require("../../include/util/article_font");
 const { DEFAULT_PREFERENCES, THEME_OPTIONS } = require("../../include/util/theme");
-const { THEME_MODE_OPTIONS, FONT_SIZE_OPTIONS, FONT_TYPE_OPTIONS, FONT_WEIGHT_OPTIONS, ARTICLE_WIDTH_OPTIONS } = require("../../include/util/preference_options");
+const { THEME_MODE_OPTIONS, FONT_TYPE_OPTIONS, FONT_WEIGHT_OPTIONS, ARTICLE_WIDTH_OPTIONS } = require("../../include/util/preference_options");
 
 const LOREM_IPSUM =
   "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.";
@@ -125,15 +125,6 @@ module.exports = class extends Component {
 
           <section id="preferences-typography" class="preference-panel" aria-labelledby={fontTitleId}>
             {renderPanelHeader(fontTitleId, t("preferences.font_title", "Typography"))}
-
-            {renderRow(
-              t("preferences.font_size", "Size"),
-              renderSegmented(helper, t("preferences.font_size", "Size"), FONT_SIZE_OPTIONS, {
-                hookClass: "font-size-btn",
-                dataKey: "size",
-                renderCell: () => <span class="font-size-preview">A</span>,
-              }),
-            )}
 
             {renderRow(t("preferences.weight", "Weight"), renderSegmented(helper, t("preferences.weight", "Weight"), FONT_WEIGHT_OPTIONS, { hookClass: "font-weight-btn", dataKey: "weight" }))}
 

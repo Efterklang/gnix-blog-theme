@@ -59,19 +59,19 @@
 }
 
 @media screen and (max-width: 1023px) {
-  /* 窄屏顶栏：站名（文章页带语境钮）与图标 */
+  /* 窄屏顶栏与正文共用 --page-margin（小屏下为 1.25rem），保证站名与页面标题左缘一致 */
   .navbar {
-    padding-inline: 1rem;
+    padding-inline: var(--page-margin);
   }
 
-  /* 卡片贴着各自触发钮那一侧：窄屏顶栏的左右内边距是 1rem */
+  /* 卡片贴着各自触发钮那一侧 */
   .preference-popup {
-    --popup-inset: var(--popup-top) 1rem auto auto;
+    --popup-inset: var(--popup-top) var(--page-margin) auto auto;
   }
 
   /* 栏目页的顶行与窄屏顶栏同一副左右内边距 */
   .navbar-menu:popover-open {
-    padding-inline: 1rem;
+    padding-inline: var(--page-margin);
   }
 
   .command-palette-container {

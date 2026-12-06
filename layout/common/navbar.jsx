@@ -1,26 +1,37 @@
 const { Component, Fragment, cacheComponent } = require("../../include/util/common");
 const { Icon } = require("../../include/util/lucide");
+const { isEncrypted } = require("../../include/hexo/encrypt");
+const NavbarBreadcrumb = require("./navbar_breadcrumb");
 
-// 一条顶栏，所有尺寸同一份标记：左侧站名缩写，右侧偏好与搜索。顶栏吸顶常驻。
+// 一条顶栏，所有尺寸同一份标记：左侧站名缩写 + 统一面包屑组件，右侧偏好与搜索。顶栏吸顶常驻。
 // 首页、归档与 Gallery 共用这份顶栏；站名入口与 Exit 保持同一位置、同一点击范围。
-// 文章页的站名后多一节「语境」：站名 / 阅读进度与当前位置（首屏是 Contents，正文显示当前小节名称，
-// 由 article.js 更新），点它弹出文章目录 #article-panel（见 common/article.jsx）；
-// ≥1280 目录常驻在页面左栏，点它收起 / 展开目录
-// 站名缩写：每个词按大写字母切段，只留各段首字母，词与词之间一个点——「GnixAij Oag」→「GA.O」。
-// 站名缩写打开栏目菜单；没有栏目菜单时作为首页链接。
 function renderBrand(brand) {
-  return String(brand).trim().split(/\s+/).filter(Boolean)
-    .map((word) => word.match(/[A-Z\u00c0-\u024f]?[^A-Z]*/g).filter(Boolean).map((part) => part[0]).join(""))
+  return String(brand)
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) =>
+      word
+        .match(/[A-ZÀ-ɏ]?[^A-Z]*/g)
+        .filter(Boolean)
+        .map((part) => part[0])
+        .join(""),
+    )
     .join(".");
+}
+
+function collectPosts(collection) {
+  const posts = [];
+  if (collection?.each) collection.each((post) => posts.push(post));
+  else if (typeof collection?.toArray === "function") posts.push(...collection.toArray());
+  else if (Array.isArray(collection)) posts.push(...collection);
+  return posts;
 }
 
 class Navbar extends Component {
   render() {
-    const { menu, brand, brandUrl, preferencesTitle, searchTitle, menuTitle, closeTitle, isSearchEnabled, context, galleryFilterLabel } = this.props;
+    const { menu, brand, brandUrl, preferencesTitle, searchTitle, menuTitle, closeTitle, isSearchEnabled, breadcrumb, galleryViews, galleryFilterLabel } = this.props;
     const names = Object.keys(menu);
-    const picker = context?.kind === "archive";
-    const galleryViews = context?.kind === "gallery-views";
-    const contextTarget = galleryViews ? "gallery-view-popover" : picker ? "archive-topic-picker" : "article-panel";
 
     return (
       <Fragment>
@@ -46,29 +57,7 @@ class Navbar extends Component {
                 {renderBrand(brand)}
               </a>
             )}
-            {context ? (
-              <Fragment>
-                <span class="navbar-lead__sep" aria-hidden="true" data-archive-topic-separator={context.kind === "archive" ? "" : undefined}>
-                  /
-                </span>
-                <button
-                  type="button"
-                  class={`navbar-context${picker ? " navbar-context--picker" : ""}`}
-                  popovertarget={contextTarget}
-                  aria-haspopup="dialog"
-                  aria-controls={contextTarget}
-                  aria-expanded="false"
-                  title={picker || galleryViews ? context.menuLabel : `${context.label} (Ctrl+T)`}
-                  data-gallery-view-trigger={galleryViews ? "" : undefined}
-                  data-archive-topic-trigger={context.kind === "archive" ? "" : undefined}
-                >
-                  {picker || galleryViews ? null : <span class="navbar-context__progress">0%</span>}
-                  <span class="navbar-context__label" data-default={context.label}>
-                    {context.label}
-                  </span>
-                </button>
-              </Fragment>
-            ) : null}
+            {breadcrumb ? <NavbarBreadcrumb {...breadcrumb} /> : null}
           </div>
           <div class="navbar-actions">
             {galleryFilterLabel ? (
@@ -97,9 +86,9 @@ class Navbar extends Component {
           </div>
         </nav>
         {galleryViews ? (
-          <div id="gallery-view-popover" class="popup-card gallery-view-popover" popover="auto" role="dialog" aria-label={context.menuLabel} data-gallery-view-popover>
-            <nav class="gallery-view-menu" aria-label={context.menuLabel}>
-              {context.views.map((view) => (
+          <div id="gallery-view-popover" class="popup-card gallery-view-popover" popover="auto" role="dialog" aria-label={galleryViews.menuLabel} data-gallery-view-popover>
+            <nav class="gallery-view-menu" aria-label={galleryViews.menuLabel}>
+              {galleryViews.views.map((view) => (
                 <a
                   key={view.key}
                   class="gallery-view-menu__item"
@@ -109,7 +98,10 @@ class Navbar extends Component {
                 >
                   <Icon name={view.icon} size={16} />
                   <span class="gallery-view-menu__label">{view.label}</span>
-                  {view.current ? <Icon name="check" size={15} class="gallery-view-menu__check" /> : null}
+                  {view.count ? <span class="gallery-view-menu__count">{view.count}</span> : null}
+                  <span class="gallery-view-menu__check-slot" aria-hidden="true">
+                    {view.current ? <Icon name="check" size={14} class="gallery-view-menu__check" /> : null}
+                  </span>
                 </a>
               ))}
             </nav>
@@ -156,8 +148,6 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
   const { navbar } = config;
   const langKey = helper.language_key(page);
 
-  // 当前栏目：页路径去掉 index.html 后与菜单项比对。首页只在根路径点亮，
-  // 其余按前缀匹配；外链（travellings）不是路径，永远不会亮
   const currentPath = `/${(page.path || "").replace(/index\.html$/, "")}`;
   const menu = {};
   if (navbar?.menu) {
@@ -169,47 +159,80 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
     });
   }
 
-  // 文章页（post）的语境节：只在有目录（有标题，或加密、解密后才有标题）时出现；文章信息已在首屏
   const isPost = page.layout === "post";
   const hasHeadings = /<h[1-6][^>]*\sid=/.test(page.content || "") || !!page.encrypt;
-  let context = isPost && hasHeadings ? { label: "Contents" } : null;
+  let breadcrumb =
+    isPost && hasHeadings
+      ? {
+          kind: "article",
+          target: "article-panel",
+          meta: "0%",
+          metaModifier: "progress",
+          label: "Contents",
+          title: "Contents (Ctrl+T)",
+        }
+      : null;
+
   if (helper.is_archive() || helper.is_tag()) {
-    context = { kind: "archive", label: "Topics", menuLabel: "Browse topics" };
+    const visiblePosts = collectPosts(page.posts).filter((post) => !isEncrypted(post));
+    let meta = "";
+    if (page.tag) {
+      meta = String(visiblePosts.length);
+    } else if (visiblePosts.length) {
+      const years = [...new Set(visiblePosts.map((post) => String(post.date.year())))].sort((a, b) => Number(b) - Number(a));
+      const thisYear = String(new Date().getFullYear());
+      const defaultYear = years.includes(thisYear) ? thisYear : years[0];
+      meta = `’${defaultYear.slice(-2)}`;
+    }
+    breadcrumb = {
+      kind: "archive",
+      target: "archive-topic-picker",
+      meta,
+      label: "Topics",
+      title: "Browse topics",
+    };
   }
+
+  let galleryViews = null;
   let galleryFilterLabel = null;
   if (page.gallery) {
-    const chinese = String(helper.language_locale(page)).startsWith("zh");
     const mode = page.galleryMode || "time";
     const ensureSlash = (url) => (url.endsWith("/") ? url : `${url}/`);
+    const topics = page.topics || [];
+    const totalPhotoCount = topics.reduce((sum, item) => sum + (item.count || 0), 0) || (page.photos || []).length;
     const views = [
-      ["time", "/gallery/", chinese ? "照片" : "Photos", "clock"],
-      ["topics", "/gallery/albums/", chinese ? "相册" : "Albums", "layout-grid"],
-      ["map", "/gallery/map/", chinese ? "地图" : "Map", "map"],
-    ].map(([key, path, label, icon]) => ({
+      ["time", "/gallery/", "Photos", "clock", totalPhotoCount],
+      ["topics", "/gallery/albums/", "Albums", "layout-grid", topics.length],
+      ["map", "/gallery/map/", "Map", "map", page.mappedCount || 0],
+    ].map(([key, path, label, icon, count]) => ({
       key,
       url: ensureSlash(helper.localized_url_for(path, langKey)),
       label,
       icon,
+      count,
       current: key === (mode === "map" ? "map" : mode === "topics" ? "topics" : mode === "time" ? "time" : ""),
     }));
-    const currentView = views.find((view) => view.current);
-    const detail = page.topic || page.location;
-    context = {
-      kind: "gallery-views",
-      label: detail ? (chinese ? detail.title : detail.titleEn) : currentView?.label || (chinese ? "照片" : "Photos"),
-      menuLabel: chinese ? "切换视图" : "Switch view",
-      views,
+
+    const menuLabel = "Switch view";
+    const defaultLabel = page.topic ? "Albums" : "Gallery";
+
+    breadcrumb = {
+      kind: "gallery",
+      target: "gallery-view-popover",
+      label: defaultLabel,
+      title: menuLabel,
     };
+    galleryViews = { menuLabel, views };
     if (mode === "time" || mode === "topic" || mode === "location") {
-      galleryFilterLabel = chinese ? "筛选" : "Filter";
+      galleryFilterLabel = "Filter";
     }
   }
 
   return {
     menu,
-    context,
+    breadcrumb,
+    galleryViews,
     galleryFilterLabel,
-    // 站名字标：首页标题
     brand: config.home?.title || "",
     brandUrl: helper.localized_url_for("/", langKey),
     preferencesTitle: __("preferences.title"),

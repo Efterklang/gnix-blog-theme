@@ -1,181 +1,83 @@
 const { Component } = require("../include/util/common");
+const { Icon } = require("../include/util/lucide");
 const { filterByLanguage } = require("../include/util/i18n");
 const { isEncrypted } = require("../include/hexo/encrypt");
 
-// 固定指针的光学聚焦年份刻度尺：年份只在刻度线上出现一次，靠近指针时连续放大聚焦。
-// 点击未对准的年份平滑拨至指针预览篇数，点击已对准年份或上方计数直接进入该年归档。
-const ARCHIVE_SCALE_SCRIPT = `(function () {
-  var root = document.querySelector(".home-archive");
-  var viewport = root && root.querySelector(".home-archive__viewport");
-  if (!viewport) return;
-  var ticks = [].slice.call(viewport.querySelectorAll("[data-home-year]"));
-  var count = root.querySelector("[data-home-count]");
-  var countText = root.querySelector("[data-home-count-text]");
-  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-  var KEY = "gnix:home-year";
-  var active = null;
-  var drag = null;
-  var dragged = false;
-  var wheelTimer = 0;
-  var frame = 0;
+const EMPTY_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+const TOP_TOPIC_LIMIT = 4;
 
-  function position(tick) { return tick.parentElement.offsetLeft; }
-  function stepSize() { return (ticks[0] && ticks[0].parentElement.offsetWidth) || 96; }
-  function nearest() {
-    return ticks.reduce(function (best, tick) {
-      return Math.abs(position(tick) - viewport.scrollLeft) < Math.abs(position(best) - viewport.scrollLeft) ? tick : best;
-    }, ticks[0]);
-  }
-  function updateFocus() {
-    frame = 0;
-    var step = Math.max(1, stepSize());
-    var left = viewport.scrollLeft;
-    ticks.forEach(function (tick) {
-      var dist = Math.abs(position(tick) - left);
-      var focus = Math.max(0, Math.min(1, 1 - dist / (step * 0.95)));
-      tick.style.setProperty("--focus", focus.toFixed(3));
-    });
-  }
-  function scheduleFocus() {
-    if (!frame) frame = requestAnimationFrame(updateFocus);
-  }
-  function select(tick) {
-    if (!tick || tick === active) return;
-    active = tick;
-    ticks.forEach(function (t) {
-      if (t === tick) {
-        t.setAttribute("data-tuned", "true");
-        t.setAttribute("aria-current", "true");
-      } else {
-        t.removeAttribute("data-tuned");
-        t.removeAttribute("aria-current");
-      }
-    });
-    if (count) {
-      var writings = Number(tick.dataset.homeYearCount || 0);
-      var label = writings + (writings === 1 ? " writing" : " writings");
-      if (countText) countText.textContent = label;
-      else count.textContent = label;
-      count.href = tick.href;
-      count.setAttribute("aria-label", tick.getAttribute("aria-label"));
-    }
-    try { sessionStorage.setItem(KEY, tick.dataset.homeYear); } catch (e) {}
-  }
-  function align(tick, smooth) {
-    viewport.scrollTo({ left: position(tick), behavior: smooth && !reduced.matches ? "smooth" : "instant" });
-    select(tick);
-    updateFocus();
-  }
-  function settle() {
-    var tick = nearest();
-    viewport.classList.remove("is-scrubbing");
-    align(tick, true);
-  }
+const QINGDAO_POLAROIDS = [
+  {
+    id: "车站_1785",
+    src: "https://memories.vluv.space/photos/%E9%BB%84%E5%B2%9B/%E8%BD%A6%E7%AB%99.heic?fmt=webp&w=640",
+    title: "Coast Station",
+    date: "February, 2026",
+  },
+  {
+    id: "车道",
+    src: "https://memories.vluv.space/photos/%E9%BB%84%E5%B2%9B/%E8%BD%A6%E9%81%93.heic?fmt=webp&w=640",
+    title: "Seaside Path, Qingdao",
+    date: "February, 2026",
+  },
+  {
+    id: "海鸥_5a24",
+    src: "https://memories.vluv.space/photos/%E9%BB%84%E5%B2%9B/%E6%B5%B7%E9%B8%A5.heic?fmt=webp&w=640",
+    title: "Winter Gulls",
+    date: "February, 2026",
+  },
+];
 
-  var restored = ticks[0];
-  try {
-    var saved = sessionStorage.getItem(KEY);
-    restored = ticks.filter(function (t) { return t.dataset.homeYear === saved; })[0] || restored;
-  } catch (e) {}
-  align(restored, false);
+function ensureSlash(url) {
+  return String(url).endsWith("/") ? String(url) : `${url}/`;
+}
 
-  viewport.addEventListener("scroll", function () {
-    select(nearest());
-    scheduleFocus();
-  }, { passive: true });
-  viewport.addEventListener("focusin", function (event) {
-    var tick = event.target.closest("[data-home-year]");
-    if (tick && tick.matches(":focus-visible")) align(tick, false);
-  });
-  viewport.addEventListener("keydown", function (event) {
-    var index = ticks.indexOf(active);
-    if (event.key === "ArrowRight") index = Math.min(index + 1, ticks.length - 1);
-    else if (event.key === "ArrowLeft") index = Math.max(index - 1, 0);
-    else if (event.key === "Home") index = 0;
-    else if (event.key === "End") index = ticks.length - 1;
-    else return;
-    event.preventDefault();
-    align(ticks[index], true);
-    if (event.target.closest("[data-home-year]")) ticks[index].focus({ preventScroll: true });
-  });
-
-  viewport.addEventListener("pointerdown", function (event) {
-    dragged = false;
-    if (event.pointerType !== "mouse" || event.button !== 0) return;
-    clearTimeout(wheelTimer);
-    viewport.classList.remove("is-scrubbing");
-    drag = { id: event.pointerId, x: event.clientX, left: viewport.scrollLeft };
-  });
-  viewport.addEventListener("pointermove", function (event) {
-    if (!drag || event.pointerId !== drag.id) return;
-    var dx = event.clientX - drag.x;
-    if (!dragged && Math.abs(dx) < 8) return;
-    if (!dragged) {
-      dragged = true;
-      viewport.classList.add("is-scrubbing");
-      viewport.setPointerCapture(event.pointerId);
-    }
-    viewport.scrollLeft = drag.left - dx;
-  });
-  function release(event) {
-    if (!drag || event.pointerId !== drag.id) return;
-    drag = null;
-    if (dragged) settle();
-  }
-  viewport.addEventListener("pointerup", release);
-  viewport.addEventListener("pointercancel", release);
-  viewport.addEventListener("lostpointercapture", release);
-  viewport.addEventListener("pointerleave", function () { if (!dragged) drag = null; });
-  viewport.addEventListener("dragstart", function (event) { event.preventDefault(); });
-  viewport.addEventListener("click", function (event) {
-    if (dragged && event.detail !== 0) {
-      event.preventDefault();
-      event.stopPropagation();
-      return;
-    }
-    var tick = event.target.closest("[data-home-year]");
-    if (!tick) return;
-    // 未对准指针的年份点击后先平滑转到指针下预览；已对准的年份直接打开归档。
-    if (tick !== active && event.detail !== 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
-      event.preventDefault();
-      align(tick, true);
-      return;
-    }
-    select(tick);
-  }, true);
-
-  viewport.addEventListener("wheel", function (event) {
-    if (event.ctrlKey || event.deltaX || !event.deltaY || ticks.length < 2) return;
-    var max = viewport.scrollWidth - viewport.clientWidth;
-    if ((event.deltaY < 0 && viewport.scrollLeft <= 0) || (event.deltaY > 0 && viewport.scrollLeft >= max - 1)) return;
-    event.preventDefault();
-    clearTimeout(wheelTimer);
-    viewport.classList.add("is-scrubbing");
-    var unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientWidth : 1;
-    viewport.scrollLeft += event.deltaY * unit;
-    wheelTimer = setTimeout(function () { wheelTimer = 0; settle(); }, 120);
-  }, { passive: false });
-  if ("ResizeObserver" in window) {
-    new ResizeObserver(function () { if (!drag && !wheelTimer) align(active, false); }).observe(viewport);
-  }
-})();`;
-
-const writingsLabel = (count) => `${count} ${count === 1 ? "writing" : "writings"}`;
-
-function collectPosts(collection) {
-  const posts = [];
+function collectItems(collection) {
+  const items = [];
   if (collection?.each) {
-    collection.each((post) => posts.push(post));
+    collection.each((item) => items.push(item));
+  } else if (typeof collection?.toArray === "function") {
+    items.push(...collection.toArray());
   } else if (Array.isArray(collection)) {
-    posts.push(...collection);
+    items.push(...collection);
   }
-  return posts;
+  return items;
 }
 
 function getLanguagePosts(sitePosts, { page, config, helper }) {
   const langKey = helper.language_key(page);
   const collection = helper.is_i18n_enabled() ? filterByLanguage(sitePosts, langKey, config || {}) : sitePosts;
-  return collectPosts(collection);
+  return collectItems(collection);
+}
+
+function getTopTopics(siteTags, { page, config, helper }) {
+  const langKey = helper.language_key(page);
+  return collectItems(siteTags)
+    .map((tag) => {
+      if (!tag?.length) return null;
+      const collection = helper.is_i18n_enabled() ? filterByLanguage(tag.posts, langKey, config || {}) : tag.posts;
+      const count = collectItems(collection).filter((post) => !isEncrypted(post)).length;
+      if (!count) return null;
+      return {
+        name: tag.name,
+        count,
+        url: helper.localized_tag_url(tag, langKey),
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.count - a.count || String(a.name).localeCompare(String(b.name)))
+    .slice(0, TOP_TOPIC_LIMIT);
+}
+
+function getQingdaoPolaroids(site) {
+  const galleryPhotos = site?.data?.gallery?.photos;
+  const byId = new Map(Array.isArray(galleryPhotos) ? galleryPhotos.map((photo) => [photo.id, photo]) : []);
+  return QINGDAO_POLAROIDS.map((item) => {
+    const match = byId.get(item.id);
+    return {
+      ...item,
+      placeholder: match?.placeholder || "",
+    };
+  });
 }
 
 function linkAttrs(href, helper, langKey) {
@@ -200,8 +102,20 @@ module.exports = class extends Component {
       yearCounts.set(year, (yearCounts.get(year) || 0) + 1);
     }
     const years = [...yearCounts].map(([year, count]) => ({ year, count })).sort((a, b) => b.year - a.year);
-    const archiveUrl = helper.localized_url_for(config.archive_generator?.path || "archives");
-    const yearUrl = (year) => `${archiveUrl}${archiveUrl.includes("?") ? "&" : "?"}year=${year}`;
+    const topics = getTopTopics(site?.tags, { page, config, helper });
+    const polaroids = getQingdaoPolaroids(site);
+
+    const archiveUrl = ensureSlash(helper.localized_url_for(config.archive_generator?.path || "archives", langKey));
+    const yearUrl = (year) => `${archiveUrl}?year=${year}`;
+    const qingdaoGalleryUrl = ensureSlash(helper.localized_url_for("/gallery/locations/qingdao/", langKey));
+
+    const yearSpan =
+      years.length > 1
+        ? `’${String(years[years.length - 1].year).slice(-2)}–’${String(years[0].year).slice(-2)}`
+        : years.length === 1
+          ? `’${String(years[0].year).slice(-2)}`
+          : "";
+    const totalWritingsLabel = `${posts.length} ${posts.length === 1 ? "writing" : "writings"}`;
 
     const email = "gjx@linux.do";
     const title = config.home?.title || "GnixAij Oag";
@@ -229,7 +143,7 @@ module.exports = class extends Component {
     return (
       <main class="home-page">
         <section class="home-hero">
-          {/* 身份与简介各成一栏。 */}
+          {/* 身份与简介各成一栏，与归档页共用同一套黄金比例列轨。 */}
           <div class="home-hero__top">
             <div class="home-hero__brand" style={`--i:${order++}`}>
               <h1 class="home-hero__title">{title}</h1>
@@ -238,8 +152,36 @@ module.exports = class extends Component {
 
             <div class="home-hero__about" style={`--i:${order++}`}>
               <div class="home-hero__lead">
-                <p class="home-hero__intro">I was born in Qingdao, Shandong, in 2004.</p>
-                <p class="home-hero__intro home-hero__intro--muted">This space archives my essays and technical notes.</p>
+                <p class="home-hero__intro">
+                  I was born in{" "}
+                  <a
+                    class="home-trigger home-trigger--qingdao"
+                    href={qingdaoGalleryUrl}
+                    data-home-popover="home-qingdao-polaroids"
+                    data-home-placement="top"
+                    aria-haspopup="dialog"
+                    aria-controls="home-qingdao-polaroids"
+                    aria-expanded="false"
+                  >
+                    Qingdao
+                  </a>
+                  , Shandong, in 2004.
+                </p>
+                <p class="home-hero__intro home-hero__intro--muted">
+                  This space{" "}
+                  <a
+                    class="home-trigger home-trigger--archives"
+                    href={archiveUrl}
+                    data-home-popover="home-archives-postcard"
+                    data-home-placement="bottom"
+                    aria-haspopup="dialog"
+                    aria-controls="home-archives-postcard"
+                    aria-expanded="false"
+                  >
+                    archives
+                  </a>{" "}
+                  my essays and technical notes.
+                </p>
               </div>
             </div>
           </div>
@@ -263,52 +205,136 @@ module.exports = class extends Component {
               </nav>
             ))}
           </div>
-          <div class="home-hero__bottom">
-            <nav class="home-hero__caption home-archive" style={`--i:${order++}`} aria-label="Archive">
-              <div class="home-archive__heading">
-                <a class="home-archive__count" data-home-count="" href={years.length ? yearUrl(years[0].year) : archiveUrl} aria-label={years.length ? `${years[0].year}, ${writingsLabel(years[0].count)}` : null}>
-                  <span data-home-count-text="">{writingsLabel(years[0]?.count || 0)}</span>
-                  <span class="home-archive__count-arrow" aria-hidden="true">↗</span>
-                </a>
-              </div>
-
-              {/* 指针固定在第一格；年份仅在刻度上出现一次，经过指针时连续放大聚焦。 */}
-              {years.length ? (
-                <div class="home-archive__scale">
-                  <span class="home-archive__needle" aria-hidden="true"></span>
-                  <section class="home-archive__viewport" tabindex="0" aria-label="Scroll to choose a year. Use the arrow keys, then open the tuned year.">
-                    <ul class="home-archive__years">
-                      {years.map(({ year, count }, index) => (
-                        <li key={year}>
-                          <a
-                            class="home-archive__year"
-                            href={yearUrl(year)}
-                            style={index === 0 ? "--focus:1" : "--focus:0"}
-                            data-home-year={year}
-                            data-home-year-count={count}
-                            data-tuned={index === 0 ? "true" : undefined}
-                            aria-current={index === 0 ? "true" : undefined}
-                            aria-label={`${year}, ${writingsLabel(count)}`}
-                          >
-                            <span class="home-archive__tick"></span>
-                            <span class="home-archive__year-value">
-                              <span>{year}</span>
-                              <span class="home-archive__year-arrow" aria-hidden="true">↗</span>
-                            </span>
-                          </a>
-                        </li>
-                      ))}
-                      {/* 尾段留白，保证最早一年也能停在指针下，不伪造更多年份。 */}
-                      <li class="home-archive__origin" aria-hidden="true"></li>
-                    </ul>
-                  </section>
-                </div>
-              ) : null}
-            </nav>
-          </div>
         </section>
 
-        {years.length ? <script dangerouslySetInnerHTML={{ __html: ARCHIVE_SCALE_SCRIPT }} /> : null}
+        {/* Archives 明信片：桌面悬停以双栏明信片展示年份与主题；触屏点击打开极简选择窗口。 */}
+        <div
+          id="home-archives-postcard"
+          class="home-postcard"
+          popover="manual"
+          role="dialog"
+          aria-label="Archive collections"
+          data-home-card="archives"
+        >
+          <header class="home-postcard__sheet-head">
+            <span class="home-postcard__sheet-title">Archive</span>
+            <button type="button" class="home-sheet-close" data-home-close aria-label="Close">
+              <Icon name="x" size={18} />
+            </button>
+          </header>
+
+          <div class="home-postcard__grid">
+            <div class="home-postcard__left">
+              <a class="home-postcard__all" href={archiveUrl}>
+                <span class="home-postcard__all-copy">
+                  <span class="home-postcard__all-title home-postcard__all-title--desktop">Archive</span>
+                  <span class="home-postcard__all-title home-postcard__all-title--mobile">All writings</span>
+                  <span class="home-postcard__all-sub">{totalWritingsLabel}</span>
+                </span>
+                <span class="home-postcard__all-end">
+                  <span class="home-postcard__all-total">{posts.length}</span>
+                  <span class="home-postcard__arrow" aria-hidden="true">
+                    ↗
+                  </span>
+                </span>
+              </a>
+
+              {years.length ? (
+                <ul class="home-postcard__years" aria-label="Years">
+                  {years.map(({ year, count }) => (
+                    <li key={year}>
+                      <a class="home-postcard__row" href={yearUrl(year)}>
+                        <span class="home-postcard__year">{year}</span>
+                        <span class="home-postcard__row-end">
+                          <span class="home-postcard__count">{count}</span>
+                          <span class="home-postcard__row-arrow" aria-hidden="true">
+                            ↗
+                          </span>
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+
+            <div class="home-postcard__right">
+              <div class="home-postcard__postal" aria-hidden="true">
+                <div class="home-postcard__stamp">
+                  <span class="home-postcard__stamp-mark">GA.O</span>
+                  {yearSpan ? <span class="home-postcard__stamp-span">{yearSpan}</span> : null}
+                </div>
+              </div>
+
+              {topics.length ? (
+                <ul class="home-postcard__topics" aria-label="Topics">
+                  {topics.map((topic) => (
+                    <li key={topic.url}>
+                      <a class="home-postcard__topic" href={topic.url}>
+                        <span class="home-postcard__topic-name">{topic.name}</span>
+                        <span class="home-postcard__count">{topic.count}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        {/* Qingdao 拍立得：桌面悬停扇形展开三张青岛照片；触屏点击打开照片预览选择窗口。 */}
+        <div
+          id="home-qingdao-polaroids"
+          class="home-polaroids"
+          popover="manual"
+          role="dialog"
+          aria-label="Qingdao photographs"
+          data-home-card="qingdao"
+        >
+          <header class="home-polaroids__sheet-head">
+            <div class="home-postcard__sheet-title">
+              <span>Qingdao</span>
+              <span class="home-postcard__sheet-meta">Shandong</span>
+            </div>
+            <button type="button" class="home-sheet-close" data-home-close aria-label="Close">
+              <Icon name="x" size={18} />
+            </button>
+          </header>
+
+          <div class="home-polaroids__deck">
+            {polaroids.map((photo, index) => (
+              <a
+                key={photo.id}
+                class="home-polaroid"
+                href={qingdaoGalleryUrl}
+                style={`--slot:${index}`}
+                aria-label={`${photo.title} · ${photo.date}`}
+              >
+                <span
+                  class="home-polaroid__frame"
+                  style={photo.placeholder ? `background-image:url('${photo.placeholder}')` : undefined}
+                >
+                  <img
+                    class="home-polaroid__img"
+                    src={EMPTY_IMAGE}
+                    data-src={photo.src}
+                    alt={photo.title}
+                    decoding="async"
+                  />
+                </span>
+                <span class="home-polaroid__caption">
+                  <span class="home-polaroid__title">{photo.title}</span>
+                  <span class="home-polaroid__date">{photo.date}</span>
+                </span>
+              </a>
+            ))}
+          </div>
+
+          <a class="home-polaroids__more" href={qingdaoGalleryUrl}>
+            <span>Qingdao in Gallery</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
       </main>
     );
   }

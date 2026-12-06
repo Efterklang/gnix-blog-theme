@@ -1,7 +1,7 @@
 // 文章页（post/page 布局）专属交互：脚注 tooltip、图片缩放、代码块工具栏、
 // mermaid、TOC、评论弹层与满高首屏。由 scripts.jsx 仅在文章页注入，
 // 共享基础设施（激活门控、懒加载资源）从 main.js 导入
-import { handleLazyAssetError, loadScriptOnce, loadStyleOnce, runWhenActivated } from "./main.js";
+import { getNavbarBreadcrumb, handleLazyAssetError, loadScriptOnce, loadStyleOnce, runWhenActivated } from "./main.js";
 import { initScrollReveal } from "./scroll-reveal.js";
 import { initWikiLinkPreview } from "./wiki-link.js";
 
@@ -753,7 +753,7 @@ const TOC_COLLAPSED_KEY = "gnix:toc-collapsed";
 
 function setDockedCollapsed(panel, collapsed) {
   panel.toggleAttribute("data-collapsed", collapsed);
-  document.querySelector(".navbar-context")?.setAttribute("aria-expanded", String(!collapsed));
+  getNavbarBreadcrumb()?.trigger.setAttribute("aria-expanded", String(!collapsed));
   try {
     if (collapsed) localStorage.setItem(TOC_COLLAPSED_KEY, "1");
     else localStorage.removeItem(TOC_COLLAPSED_KEY);
@@ -780,7 +780,7 @@ function initArticlePanel() {
   const panel = document.getElementById("article-panel");
   if (!panel || panel.dataset.bound === "true") return;
   panel.dataset.bound = "true";
-  const trigger = document.querySelector(".navbar-context");
+  const trigger = getNavbarBreadcrumb()?.trigger;
 
   // 常驻时取消语境钮的 popovertarget 默认行为，改为收起 / 展开（被取消的 click 不触发激活行为）
   trigger?.addEventListener("click", (event) => {
@@ -854,15 +854,15 @@ function initTocSpy() {
   // 语境钮显示当前顶层小节的名称；百分比由正文滚动范围独立计算。
   const topList = container.querySelector(":scope > .toc");
   const topItems = topList ? [...topList.children].filter((node) => node.matches(".toc-item")) : [];
-  const contextLabel = document.querySelector(".navbar-context__label");
+  const breadcrumb = getNavbarBreadcrumb();
   const setContext = (link) => {
-    if (!contextLabel) return;
+    if (!breadcrumb) return;
     const topItem = link?.closest(".toc-item") && topItems.find((item) => item.contains(link));
     if (!topItem) {
-      contextLabel.textContent = contextLabel.dataset.default || "Contents";
+      breadcrumb.setLabel(null);
       return;
     }
-    contextLabel.textContent = topItem.querySelector(":scope > .toc-link")?.textContent.trim() || "";
+    breadcrumb.setLabel(topItem.querySelector(":scope > .toc-link")?.textContent.trim() || null);
   };
 
   let currentId = null;
@@ -907,9 +907,9 @@ function initReadingProgress() {
   cleanupReadingProgress();
   cleanupReadingProgress = () => {};
   const content = document.getElementById("article-content");
-  const progress = document.querySelector(".navbar-context__progress");
+  const breadcrumb = getNavbarBreadcrumb();
   const navbar = document.querySelector(".navbar");
-  if (!content || !progress || !navbar) return;
+  if (!content || !breadcrumb?.metaEl || !navbar) return;
 
   const locked = Boolean(content.querySelector("#encrypted-article"));
   const controller = new AbortController();
@@ -932,8 +932,7 @@ function initReadingProgress() {
       const ratio = range > 0 ? (readingLine - top) / range : height > 0 ? (window.innerHeight - top) / height : 0;
       percent = Math.round(Math.min(1, Math.max(0, ratio)) * 100);
     }
-    const label = `${percent}%`;
-    if (progress.textContent !== label) progress.textContent = label;
+    breadcrumb.setMeta(`${percent}%`);
   };
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(update);

@@ -90,7 +90,7 @@ module.exports = (hexo) => {
           galleryMode: mode,
           title:
             topic || location
-              ? `${(topic || location).title} · Gallery`
+              ? `${(topic || location).titleEn || (topic || location).title} · Gallery`
               : mode === "map"
                 ? "Map · Gallery"
                 : mode === "topics"

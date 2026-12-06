@@ -1,13 +1,11 @@
 const STORAGE_KEY = "gnix-article-font";
 
 const DEFAULT_SETTINGS = Object.freeze({
-  size: "medium",
   type: "sans-serif",
   weight: "regular",
   width: "narrow",
 });
 
-const SIZE_OPTIONS = Object.freeze(["small", "medium-small", "medium", "medium-large", "large"]);
 const FONT_OPTIONS = Object.freeze(["sans-serif", "serif", "mono", "handwriting"]);
 const WEIGHT_OPTIONS = Object.freeze(["light", "regular", "medium"]);
 const WIDTH_OPTIONS = Object.freeze(["narrow", "medium-narrow", "medium", "medium-wide", "wide"]);
@@ -47,7 +45,6 @@ function getClientArticleFontConfig() {
   return {
     storageKey: STORAGE_KEY,
     defaultSettings: DEFAULT_SETTINGS,
-    sizeOptions: SIZE_OPTIONS,
     fontOptions: FONT_OPTIONS,
     weightOptions: WEIGHT_OPTIONS,
     widthOptions: WIDTH_OPTIONS,
@@ -99,7 +96,6 @@ function getArticleFontInitScript() {
     var candidate = Object.assign({}, defaults, parsed);
 
     return {
-      size: hasOption(config.sizeOptions, candidate.size) ? candidate.size : defaults.size,
       type: hasOption(config.fontOptions, candidate.type) ? candidate.type : defaults.type,
       weight: hasOption(config.weightOptions, candidate.weight) ? candidate.weight : defaults.weight,
       width: hasOption(config.widthOptions, candidate.width) ? candidate.width : defaults.width,
@@ -118,7 +114,7 @@ function getArticleFontInitScript() {
     if (utils.applyCustomFontImports) utils.applyCustomFontImports(settings.customFonts.imports);
     if (utils.applyFontPresets) utils.applyFontPresets(settings.customFonts.presets, config.customFonts.presets);
     if (utils.applyCustomFontFamilies) utils.applyCustomFontFamilies(html, utils.resolveCustomFontFamilies(settings.customFonts, config.customFonts.presets), config.customFonts && config.customFonts.familyOptions);
-    html.setAttribute("data-article-font-size", settings.size);
+    html.removeAttribute("data-article-font-size");
     html.setAttribute("data-article-font-family", settings.type);
     html.setAttribute("data-article-font-weight", settings.weight);
     html.setAttribute("data-article-width", settings.width);
@@ -149,7 +145,6 @@ module.exports = {
   CUSTOM_FONT_PRESETS,
   DEFAULT_SETTINGS,
   FONT_OPTIONS,
-  SIZE_OPTIONS,
   STORAGE_KEY,
   WEIGHT_OPTIONS,
   WIDTH_OPTIONS,

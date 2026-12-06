@@ -36,15 +36,11 @@
 
   const articleFontConfig = window.__GNIX_ARTICLE_FONT_CONFIG__ || {};
   const ARTICLE_FONT_STORAGE_KEY = articleFontConfig.storageKey || "gnix-article-font";
-  const ARTICLE_FONT_DEFAULT_SETTINGS = articleFontConfig.defaultSettings || { size: "medium", type: "sans-serif", weight: "regular", width: "narrow" };
-  const ARTICLE_SIZE_LIST = articleFontConfig.sizeOptions || ["small", "medium-small", "medium", "medium-large", "large"];
+  const ARTICLE_FONT_DEFAULT_SETTINGS = articleFontConfig.defaultSettings || { type: "sans-serif", weight: "regular", width: "narrow" };
   const ARTICLE_WIDTH_LIST = articleFontConfig.widthOptions || ["narrow", "medium-narrow", "medium", "medium-wide", "wide"];
-  const ARTICLE_SIZE_OPTIONS = new Set(ARTICLE_SIZE_LIST);
   const ARTICLE_FONT_OPTIONS = new Set(articleFontConfig.fontOptions || ["sans-serif", "serif", "mono", "handwriting"]);
   const ARTICLE_WEIGHT_OPTIONS = new Set(articleFontConfig.weightOptions || ["light", "regular", "medium"]);
   const ARTICLE_WIDTH_OPTIONS = new Set(ARTICLE_WIDTH_LIST);
-  // 快捷弹窗 stepper 按有序列表步进的控件，键名与 settings 字段一致
-  const ARTICLE_STEP_LISTS = { size: ARTICLE_SIZE_LIST, width: ARTICLE_WIDTH_LIST };
   const ARTICLE_CUSTOM_FONT_OPTIONS = articleFontConfig.customFonts?.familyOptions || {
     serif: "--font-serif",
     "sans-serif": "--font-sans-serif",
@@ -124,7 +120,6 @@
   function normalizeArticleFontSettings(value = {}) {
     const candidate = value || {};
     return {
-      size: ARTICLE_SIZE_OPTIONS.has(candidate.size) ? candidate.size : ARTICLE_FONT_DEFAULT_SETTINGS.size,
       type: ARTICLE_FONT_OPTIONS.has(candidate.type) ? candidate.type : ARTICLE_FONT_DEFAULT_SETTINGS.type,
       weight: ARTICLE_WEIGHT_OPTIONS.has(candidate.weight) ? candidate.weight : ARTICLE_FONT_DEFAULT_SETTINGS.weight,
       width: ARTICLE_WIDTH_OPTIONS.has(candidate.width) ? candidate.width : ARTICLE_FONT_DEFAULT_SETTINGS.width,
@@ -156,7 +151,7 @@
     const html = document.documentElement;
 
     applyCustomFonts(settings.customFonts);
-    html.dataset.articleFontSize = settings.size;
+    delete html.dataset.articleFontSize;
     html.dataset.articleFontFamily = settings.type;
     html.dataset.articleFontWeight = settings.weight;
     html.dataset.articleWidth = settings.width;
@@ -276,7 +271,6 @@
     let suppressSyncEvent = false;
     const widthButtons = root.querySelectorAll(".font-width-btn");
     const fontTypeSelects = root.querySelectorAll("[data-article-font-select]");
-    const stepButtons = root.querySelectorAll("[data-article-step]");
     const customFontForm = root.querySelector(".font-custom-form");
     const customFontImportInput = root.querySelector(".font-custom-imports");
     const customFontResetButton = root.querySelector(".font-custom-reset");
@@ -285,7 +279,6 @@
     const customFontPresets = articleFontConfig.customFonts?.presets || [];
     const allSettingsResetButtons = root.querySelectorAll("[data-preference-reset-all]");
     const customFontFamilyInputs = root.querySelectorAll(".font-custom-family-input");
-    const sizeButtons = root.querySelectorAll(".font-size-btn");
     const typeButtons = root.querySelectorAll(".font-type-btn");
     const weightButtons = root.querySelectorAll(".font-weight-btn");
     // 快捷弹窗没有自定义字体表单，跳过相关 UI 同步（其中的默认字体族
@@ -300,29 +293,13 @@
       });
     }
 
-    function isStepDisabled(control, dir) {
-      const list = ARTICLE_STEP_LISTS[control];
-      if (!list) return false;
-      const index = list.indexOf(settings[control]);
-      if (index === -1) return false;
-      return dir < 0 ? index === 0 : index === list.length - 1;
-    }
-
-    function updateStepperStates() {
-      stepButtons.forEach((btn) => {
-        btn.disabled = isStepDisabled(btn.dataset.articleStep, Number(btn.dataset.stepDir) || 0);
-      });
-    }
-
     function updateActiveStates() {
-      updateButtonStates(sizeButtons, (btn) => btn.dataset.size === settings.size);
       updateButtonStates(typeButtons, (btn) => btn.dataset.font === settings.type);
       updateButtonStates(weightButtons, (btn) => btn.dataset.weight === settings.weight);
       updateButtonStates(widthButtons, (btn) => btn.dataset.width === settings.width);
       fontTypeSelects.forEach((select) => {
         select.value = settings.type;
       });
-      updateStepperStates();
       customFontPresetInputs.forEach((input) => {
         input.checked = settings.customFonts.presets?.includes(input.dataset.fontPreset) || false;
         if (!input.checked) updatePresetStatus(input.dataset.fontPreset, "");
@@ -363,31 +340,6 @@
       suppressSyncEvent = false;
       updateActiveStates();
     }
-
-    function stepArticleSetting(control, dir) {
-      if (!dir) return;
-
-      const list = ARTICLE_STEP_LISTS[control];
-      if (!list) return;
-      const current = settings[control];
-      const index = list.indexOf(current);
-      const nextIndex = Math.min(list.length - 1, Math.max(0, (index === -1 ? Math.floor(list.length / 2) : index) + dir));
-      if (list[nextIndex] === current) return;
-      commitSettings({ ...settings, [control]: list[nextIndex] });
-    }
-
-    stepButtons.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        stepArticleSetting(btn.dataset.articleStep, Number(btn.dataset.stepDir) || 0);
-      });
-    });
-
-    sizeButtons.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        if (!ARTICLE_SIZE_OPTIONS.has(btn.dataset.size)) return;
-        commitSettings({ ...settings, size: btn.dataset.size });
-      });
-    });
 
     widthButtons.forEach((btn) => {
       btn.addEventListener("click", () => {

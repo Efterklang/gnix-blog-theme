@@ -1,13 +1,26 @@
 /* Gallery shares the site navbar, sharp unrounded photographs, and unified editorial titles. */
 .main-content:has(> .gallery-page) {
-  max-width: 96rem;
-  padding: 1rem var(--page-margin) 2.5rem;
+  max-width: min(100%, var(--editorial-measure));
+  padding: var(--editorial-top) var(--page-margin) 2.5rem;
+}
+
+@media (max-width: 768px) {
+  .main-content:has(> .gallery-page) {
+    padding: 1rem var(--page-margin) 2rem;
+  }
 }
 
 .gallery-page {
   --gallery-gap: 6px;
+  --gallery-date-bg: color-mix(in oklab, var(--base) 68%, var(--surface0));
+  --gallery-photo-outline: oklch(0 0 0 / 0.08);
   min-height: 100svh;
   color: var(--title-text-color);
+}
+
+:root:is([data-theme="rose_pine"], [data-theme="mocha"], [data-theme="tokyo_night"], [data-theme="nord_night"], [data-theme="mono_dark"]) .gallery-page {
+  --gallery-date-bg: var(--surface-elevated);
+  --gallery-photo-outline: oklch(1 0 0 / 0.08);
 }
 
 .gallery-page--map {
@@ -24,7 +37,7 @@
 
 .gallery-view-popover {
   --popup-inset: var(--popup-top) auto auto var(--page-margin);
-  --popup-width: 12rem;
+  --popup-width: 13rem;
   --popup-padding: 0.375rem;
 }
 
@@ -35,7 +48,7 @@
 
 @media (max-width: 1023px) {
   .gallery-view-popover {
-    --popup-inset: var(--popup-top) auto auto 1rem;
+    --popup-inset: var(--popup-top) auto auto var(--page-margin);
   }
 }
 
@@ -75,8 +88,23 @@
   flex: 1;
 }
 
-.gallery-view-menu__check {
+.gallery-view-menu__count {
   flex: none;
+  color: var(--sub-text-color);
+  font: var(--type-caption-size) / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+
+.gallery-view-menu__check-slot {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+
+.gallery-view-menu__check {
   color: var(--title-text-color);
 }
 
@@ -112,7 +140,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0.75rem 1.25rem;
-  padding-bottom: clamp(1rem, 2vw, 1.5rem);
+  padding-bottom: var(--editorial-header-gap);
   margin-bottom: clamp(1.25rem, 2.2vw, 1.75rem);
   border-bottom: 0.5px solid var(--rule);
 }
@@ -130,25 +158,6 @@
   align-items: baseline;
   gap: 0.75rem;
   min-width: 0;
-}
-
-.gallery-back {
-  display: inline-grid;
-  place-items: center;
-  align-self: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  margin-left: -0.45rem;
-  border-radius: 999px;
-  color: var(--sub-text-color);
-  transition:
-    background-color 120ms ease,
-    color 120ms ease;
-}
-
-.gallery-back:hover {
-  background: var(--hover-fill);
-  color: var(--title-text-color);
 }
 
 .gallery-title {
@@ -299,7 +308,7 @@
 
 @media (max-width: 1023px) {
   .gallery-sheet {
-    --popup-inset: var(--popup-top) 1rem auto auto;
+    --popup-inset: var(--popup-top) var(--page-margin) auto auto;
   }
 }
 
@@ -677,56 +686,14 @@
   object-fit: cover;
 }
 
-.gallery-zoom-year {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  padding-bottom: 0.5rem;
+.gallery-zoom-tile--date {
+  background: var(--gallery-date-bg);
   color: var(--title-text-color);
-  font: var(--font-weight-semibold) var(--type-subtitle-size) / 1.2 var(--font-sans-serif);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.015em;
 }
 
 /* ==========================================================================
-   5. Uncropped Photo Wall (Time & Album Detail, pure-math GPU masonry)
+   5. Uncropped Masonry Photo Wall with Architectural Inline Date Plaques
    ========================================================================== */
-
-.gallery-year-group + .gallery-year-group {
-  margin-top: 40px;
-}
-
-.gallery-year-group[hidden] {
-  display: none;
-}
-
-.gallery-year-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  padding-bottom: 0.5rem;
-  margin-bottom: 12px;
-}
-
-.gallery-year-heading {
-  margin: 0;
-  color: var(--title-text-color);
-  font: var(--font-weight-semibold) var(--type-subtitle-size) / 1.2 var(--font-sans-serif);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.015em;
-}
-
-.gallery-year-count {
-  color: var(--sub-text-color);
-  font: var(--type-caption-size) / 1 var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
 
 .gallery-grid {
   display: grid;
@@ -741,11 +708,84 @@
   display: block;
 }
 
-[data-masonry] > .gallery-photo {
+[data-masonry] > :is(.gallery-photo, .gallery-date-tile) {
   position: absolute;
   left: 0;
   top: 0;
   contain: layout style paint;
+}
+
+.gallery-date-tile,
+.gallery-zoom-tile--date {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  aspect-ratio: 16 / 10;
+  padding: clamp(0.75rem, 6cqi, 1.375rem) clamp(0.875rem, 6.5cqi, 1.5rem);
+  border: 0.5px solid var(--edge-color);
+  border-top: 1.5px solid color-mix(in oklab, var(--title-text-color) 32%, transparent);
+  border-radius: 0;
+  background: var(--gallery-date-bg);
+  color: var(--title-text-color);
+  user-select: none;
+  container-type: inline-size;
+}
+
+[data-masonry] > .gallery-date-tile,
+.gallery-zoom-tile--date {
+  aspect-ratio: auto;
+}
+
+.gallery-date-tile__head,
+.gallery-date-tile__foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--sub-text-color);
+  font-family: var(--font-mono);
+  font-size: clamp(0.625rem, 4.2cqi, 0.75rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+}
+
+.gallery-date-tile__month {
+  text-transform: uppercase;
+  font-weight: var(--font-weight-medium);
+  color: var(--title-text-color);
+  opacity: 0.78;
+}
+
+.gallery-date-tile__day {
+  align-self: center;
+  color: var(--title-text-color);
+  font-family: "Gentium", Georgia, "Times New Roman", serif;
+  font-size: clamp(1.75rem, 22cqi, 3.75rem);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+}
+
+.gallery-date-tile__foot {
+  padding-top: clamp(0.4rem, 3cqi, 0.65rem);
+  border-top: 0.5px solid var(--rule);
+  letter-spacing: 0.02em;
+}
+
+.gallery-date-tile__place {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-sans-serif);
+}
+
+.gallery-date-tile__count {
+  flex: none;
+  margin-inline-start: auto;
 }
 
 .gallery-photo {
@@ -758,6 +798,7 @@
 }
 
 .gallery-photo[hidden],
+.gallery-date-tile[hidden],
 .gallery-empty[hidden] {
   display: none;
 }
@@ -777,6 +818,8 @@
   display: block;
   width: 100%;
   height: auto;
+  outline: 1px solid var(--gallery-photo-outline);
+  outline-offset: -1px;
 }
 
 [data-masonry] .gallery-image-link img {
@@ -1413,9 +1456,20 @@ html:has(.gallery-viewer[open]) {
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  :root.gnix-revealed:not(.gnix-vt) .gallery-header {
+    animation: gnix-editorial-enter 420ms var(--ease-out) backwards;
+  }
+
+  :root.gnix-revealed:not(.gnix-vt) :is(.gallery-surface, .gallery-map) {
+    animation: gnix-editorial-enter 420ms var(--ease-out) 55ms backwards;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gallery-caption,
   .gallery-album__cover img,
+  .gallery-image-link img,
   .gallery-viewer-photo.is-animating,
   .gallery-viewer-footer,
   .gallery-map__pin,

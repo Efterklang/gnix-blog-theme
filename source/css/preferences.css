@@ -261,34 +261,6 @@
   font-weight: 500;
 }
 
-/* 字号五格：同一个「A」从小到大 */
-.font-size-btn {
-  --font-size-preview: 16px;
-  padding: 0;
-}
-
-.font-size-btn[data-size="small"] {
-  --font-size-preview: 14px;
-}
-
-.font-size-btn[data-size="medium-small"] {
-  --font-size-preview: 15px;
-}
-
-.font-size-btn[data-size="medium-large"] {
-  --font-size-preview: 18px;
-}
-
-.font-size-btn[data-size="large"] {
-  --font-size-preview: 20px;
-}
-
-.font-size-preview {
-  font-size: var(--font-size-preview);
-  font-weight: var(--font-weight-semibold);
-  line-height: 1;
-}
-
 /* 下拉：与分段条等高、同一条描边；悬停描边加深 */
 .theme-scheme-select-shell {
   position: relative;

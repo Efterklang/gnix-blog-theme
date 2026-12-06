@@ -1,36 +1,51 @@
-/* 首页：与参考页共用 1200px 版心、7 / 5 栏宽和 48px 栏距。 */
+/* 首页：与归档、相册共用一条左缘与黄金比例列轨（1.618 : 1），
+   在页面切换时保持同一套版面坐标系与静谧的过渡节奏。 */
 
 :root {
-  --home-measure: 75rem;
-  --home-hairline: color-mix(in oklab, var(--sub-text-color) 18%, transparent);
+  --home-hairline: var(--rule);
+  --home-card-bg: var(--surface-elevated, var(--base));
+  --home-card-shadow:
+    0 0 0 0.5px var(--edge-color),
+    0 14px 34px -14px rgb(0 0 0 / 0.16),
+    0 2px 6px rgb(0 0 0 / 0.05);
+  --home-card-shadow-hover:
+    0 0 0 0.5px color-mix(in oklab, var(--title-text-color) 22%, transparent),
+    0 22px 46px -14px rgb(0 0 0 / 0.24),
+    0 4px 10px rgb(0 0 0 / 0.08);
+  --home-photo-outline: oklch(0 0 0 / 0.1);
 }
 
-body:has(.home-page) {
-  --home-page-inset: 3.5rem;
-  --home-header-size: var(--navbar-height);
+:root:is([data-theme="rose_pine"], [data-theme="mocha"], [data-theme="tokyo_night"], [data-theme="nord_night"], [data-theme="mono_dark"]) {
+  --home-card-shadow:
+    0 0 0 0.5px var(--edge-color),
+    0 18px 42px -12px rgb(0 0 0 / 0.65),
+    0 2px 8px rgb(0 0 0 / 0.35);
+  --home-card-shadow-hover:
+    0 0 0 0.5px color-mix(in oklab, var(--title-text-color) 28%, transparent),
+    0 24px 52px -12px rgb(0 0 0 / 0.78),
+    0 6px 14px rgb(0 0 0 / 0.45);
+  --home-photo-outline: oklch(1 0 0 / 0.1);
 }
 
 body:has(.home-page) .footer {
   box-sizing: border-box;
   width: 100%;
-  max-width: var(--home-measure);
+  max-width: min(100%, var(--editorial-measure));
   margin: 0 auto;
-  padding: 1rem var(--home-page-inset) calc(2rem + env(safe-area-inset-bottom));
+  padding: 1rem var(--page-margin) calc(2rem + env(safe-area-inset-bottom));
 }
 
 .main-content:has(> .home-page) {
   display: flex;
   flex-direction: column;
-  max-width: var(--home-measure);
+  max-width: min(100%, var(--editorial-measure));
   min-height: calc(100dvh - var(--navbar-height) - env(safe-area-inset-top));
   padding-block: 0;
-  padding-inline: var(--home-page-inset);
+  padding-inline: var(--page-margin);
 }
 
 .home-page {
-  --home-enter-duration: 700ms;
-  --home-display-size: 4.25rem;
-  --home-gutter: 3rem;
+  --home-gutter: 2.5rem;
   --home-content-gap: 1.625rem;
   flex: 1 0 auto;
   display: flex;
@@ -41,14 +56,14 @@ body:has(.home-page) .footer {
   box-sizing: border-box;
   flex: 1 0 auto;
   display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1.618fr) minmax(0, 1fr);
+  grid-template-rows: minmax(2rem, 1fr) auto auto minmax(3rem, 1.35fr);
   column-gap: var(--home-gutter);
-  padding-block: 0 calc(3rem + env(safe-area-inset-bottom));
+  padding-block: 0 calc(2.5rem + env(safe-area-inset-bottom));
 }
 
 /* ==========================================================================
-   1. 顶部区域：左侧 Logo，右侧简介
+   1. 顶部区域：左侧站名与音标，右侧个人简介
    ========================================================================== */
 
 .home-hero__top {
@@ -58,7 +73,7 @@ body:has(.home-page) .footer {
   grid-template-columns: subgrid;
   row-gap: 1.5rem;
   align-items: end;
-  padding-block: 4rem 3rem;
+  padding-block: 0 clamp(2.5rem, 6svh, 4rem);
 }
 
 .home-hero__brand {
@@ -113,21 +128,67 @@ body:has(.home-page) .footer {
   color: var(--sub-text-color);
 }
 
+/* 简介里的交互关键词：Qingdao 用海岸波浪下划线，archives 用克制的点状下划线 */
+.home-trigger {
+  position: relative;
+  color: var(--title-text-color);
+  text-decoration-line: underline;
+  text-decoration-skip-ink: auto;
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    text-decoration-color 140ms ease;
+
+  &:focus-visible {
+    outline: 2px solid var(--title-text-color);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+}
+
+.home-trigger--qingdao {
+  text-decoration-style: wavy;
+  text-decoration-thickness: 1.15px;
+  text-underline-offset: 0.26em;
+  text-decoration-color: color-mix(in oklab, var(--teal) 68%, var(--sub-text-color));
+
+  &:hover,
+  &:focus-visible,
+  &[aria-expanded="true"] {
+    color: var(--title-text-color);
+    text-decoration-color: color-mix(in oklab, var(--teal) 85%, var(--title-text-color));
+  }
+}
+
+.home-trigger--archives {
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.24em;
+  text-decoration-color: color-mix(in oklab, var(--title-text-color) 52%, transparent);
+
+  &:hover,
+  &:focus-visible,
+  &[aria-expanded="true"] {
+    color: var(--title-text-color);
+    text-decoration-color: var(--title-text-color);
+  }
+}
+
 /* ==========================================================================
-   2. 中腰带区域 (Mid): 两条 Hairline 之间的专属导航带
+   2. 中腰带区域 (Mid): 两条 0.5px Hairline 之间的导航带
    ========================================================================== */
 
 .home-hero__mid {
   position: relative;
   display: grid;
   grid-column: 1 / -1;
-  grid-row: 4;
+  grid-row: 3;
   grid-template-columns: minmax(0, 1fr);
   row-gap: 1.5rem;
   width: 100%;
   padding-block: 1.5rem;
-  border-top: 1px solid var(--home-hairline);
-  border-bottom: 1px solid var(--home-hairline);
+  border-top: 0.5px solid var(--home-hairline);
+  border-bottom: 0.5px solid var(--home-hairline);
 }
 
 .home-hero__link-group {
@@ -240,131 +301,127 @@ body:has(.home-page) .footer {
 }
 
 /* ==========================================================================
-   3. 底部区域：文章总数、年份与刻度尺组成归档入口
+   3. Archives 明信片弹层（桌面悬停明信片 / 触屏底部选择窗口）
    ========================================================================== */
 
-.home-hero__bottom {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-row: 6;
-  grid-template-columns: subgrid;
-  align-items: end;
-  padding-top: 3.25rem;
-}
-
-/* 归档与上方简介、站外导航共用右栏。 */
-.home-hero__caption {
-  grid-column: 2;
-  min-width: 0;
-}
-
-.home-archive__heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: flex-start;
-  padding-block: 0 0.75rem;
-}
-
-.home-archive__count {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.35rem;
-  min-height: 0;
-  color: var(--sub-text-color);
-  font: var(--type-ui-spaced-font);
-  font-variant-numeric: tabular-nums;
-  text-decoration: none;
-  text-underline-offset: 3px;
-  white-space: nowrap;
-  transition: color 140ms ease;
-
-  &:hover,
-  &:focus-visible {
-    color: var(--title-text-color);
-  }
-
-  &:hover .home-archive__count-arrow,
-  &:focus-visible .home-archive__count-arrow {
-    transform: translate(2px, -2px);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--title-text-color);
-    outline-offset: 3px;
-  }
-}
-
-.home-archive__count-arrow {
-  display: inline-block;
-  font-size: 0.85em;
-  transition: transform 180ms var(--ease-out);
-}
-
-/* 光学聚焦刻度尺：三格半窗口，每个年份只出现一次，靠近固定指针时连续放大变深。 */
-.home-archive__scale {
-  --year-step: max(7rem, 34%);
-  --scale-tick-top: 0.5rem;
-  position: relative;
-  border-top: 1px solid var(--home-hairline);
-}
-
-.home-archive__viewport {
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-  cursor: grab;
-
-  &::-webkit-scrollbar { display: none; }
-
-  &.is-scrubbing {
-    scroll-snap-type: none;
-    cursor: grabbing;
-    user-select: none;
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--title-text-color);
-    outline-offset: 3px;
-  }
-}
-
-.home-archive__years {
-  position: relative;
-  display: flex;
-  width: 100%;
+.home-postcard,
+.home-postcard:popover-open {
+  position: fixed;
+  inset: auto;
+  z-index: 1000;
+  box-sizing: border-box;
+  width: 24rem;
+  max-width: calc(100vw - 2rem);
+  height: auto;
   margin: 0;
   padding: 0;
-  list-style: none;
+  overflow: visible;
+  border: 0;
+  border-radius: 8px;
+  background: var(--home-card-bg);
+  color: var(--title-text-color);
+  box-shadow: var(--home-card-shadow);
 
-  & > li {
-    flex: 0 0 var(--year-step);
-    min-width: 0;
-    scroll-snap-align: start;
+  &::before {
+    content: none;
+  }
+
+  &::backdrop {
+    background: transparent;
+    pointer-events: none;
   }
 }
 
-.home-archive__year {
-  --focus: 0;
-  box-sizing: border-box;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-height: 5.5rem;
-  padding-block: var(--scale-tick-top) 0.75rem;
-  color: var(--title-text-color);
-  text-decoration: none;
-  -webkit-user-drag: none;
+/* 悬停安全桥：透明伪元素覆盖词条与明信片之间的空隙，指针移动不断链 */
+.home-postcard:not([data-sheet="true"])::after {
+  content: "";
+  position: absolute;
+  left: -8px;
+  right: -8px;
+  height: 18px;
+  top: -16px;
+}
 
-  /* 每年之间的小刻度随年份一起移动，不改变选中项的高度。 */
-  &::before {
-    position: absolute;
-    inset: var(--scale-tick-top) 0 auto;
-    height: 0.4rem;
-    background: repeating-linear-gradient(to right, transparent 0 calc(20% - 1px), var(--home-hairline) calc(20% - 1px) 20%);
-    content: "";
-    pointer-events: none;
+.home-postcard[data-placement="top"]:not([data-sheet="true"])::after {
+  top: auto;
+  bottom: -16px;
+}
+
+.home-postcard {
+  opacity: 0;
+  transform: translate3d(0, 6px, 0) scale(0.98) rotate(-0.5deg);
+  transform-origin: top center;
+  transition:
+    opacity 170ms ease,
+    transform 220ms var(--ease-out),
+    display 220ms allow-discrete,
+    overlay 220ms allow-discrete;
+}
+
+.home-postcard[data-placement="top"] {
+  transform: translate3d(0, -6px, 0) scale(0.98) rotate(-0.5deg);
+  transform-origin: bottom center;
+}
+
+.home-postcard:popover-open {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+}
+
+@starting-style {
+  .home-postcard:popover-open {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.98) rotate(-0.5deg);
+  }
+
+  .home-postcard[data-placement="top"]:popover-open {
+    transform: translate3d(0, -6px, 0) scale(0.98) rotate(-0.5deg);
+  }
+}
+
+.home-postcard__sheet-head,
+.home-polaroids__sheet-head {
+  display: none;
+}
+
+.home-postcard__sheet-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  color: var(--title-text-color);
+  font: var(--font-weight-semibold) var(--type-body-size) / 1.2 var(--font-sans-serif);
+}
+
+.home-postcard__sheet-meta {
+  color: var(--sub-text-color);
+  font: var(--type-caption-size) / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-sheet-close {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-inline-end: -0.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sub-text-color);
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease,
+    transform 120ms var(--ease-out);
+
+  &:hover {
+    color: var(--title-text-color);
+    background: var(--hover-fill);
+  }
+
+  &:active {
+    transform: scale(0.96);
   }
 
   &:focus-visible {
@@ -373,118 +430,731 @@ body:has(.home-page) .footer {
   }
 }
 
-.home-archive__tick {
-  position: absolute;
-  top: var(--scale-tick-top);
-  left: 50%;
-  width: 1px;
-  height: calc(0.75rem + var(--focus) * 0.45rem);
-  background: color-mix(in oklab, var(--title-text-color) calc(22% + var(--focus) * 78%), transparent);
-  transform: translateX(-50%);
+/* 经典明信片背面比例：中轴细竖线上下内缩，左右两栏首尾等高对齐 */
+.home-postcard__grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
+  align-items: stretch;
 }
 
-.home-archive__year-value {
+.home-postcard:not([data-sheet="true"]) .home-postcard__grid::before {
+  content: "";
+  position: absolute;
+  top: 1.125rem;
+  bottom: 1.125rem;
+  left: 51.45%;
+  width: 0.5px;
+  background: var(--rule);
+  pointer-events: none;
+}
+
+.home-postcard__left,
+.home-postcard__right {
+  display: grid;
+  grid-template-rows: 3.125rem 1fr;
+  align-content: start;
+  gap: 0.875rem;
+  min-width: 0;
+  padding: 1.125rem 1.25rem;
+}
+
+.home-postcard__all {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-self: start;
+  margin: -0.25rem -0.5rem 0;
+  padding: 0.25rem 0.5rem;
+  border-radius: 5px;
+  color: var(--title-text-color);
+  text-decoration: none;
+  transition: background-color 140ms ease;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--hover-fill);
+    color: var(--title-text-color);
+  }
+
+  &:hover .home-postcard__arrow,
+  &:focus-visible .home-postcard__arrow {
+    color: var(--title-text-color);
+    transform: translate(2px, -2px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--title-text-color);
+    outline-offset: -2px;
+  }
+}
+
+.home-postcard__all-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.home-postcard__all-title {
+  color: var(--title-text-color);
+  font-family: var(--font-sans-serif);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.home-postcard__all-title--mobile {
+  display: none;
+}
+
+.home-postcard__all-sub {
+  color: var(--sub-text-color);
+  font: var(--type-caption-size) / 1.2 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-postcard__all-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding-top: 0.125rem;
+  color: var(--sub-text-color);
+  font: var(--type-ui-size) / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-postcard__all-total {
+  display: none;
+}
+
+.home-postcard__arrow {
+  display: inline-block;
+  transition:
+    transform 160ms var(--ease-out),
+    color 140ms ease;
+}
+
+.home-postcard__years {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-postcard__row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+  margin-inline: -0.5rem;
+  border-bottom: 0.5px solid transparent;
+  border-radius: 5px;
+  color: var(--sub-text-color);
+  text-decoration: none;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--title-text-color);
+    background: var(--hover-fill);
+  }
+
+  &:hover .home-postcard__row-arrow,
+  &:focus-visible .home-postcard__row-arrow {
+    opacity: 0.9;
+    transform: translate(0, 0);
+  }
+
+  &:hover .home-postcard__count,
+  &:focus-visible .home-postcard__count {
+    color: var(--title-text-color);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--title-text-color);
+    outline-offset: -2px;
+  }
+}
+
+.home-postcard__year {
+  color: var(--title-text-color);
+  font: var(--font-weight-medium) var(--type-body-size) / 1.2 var(--font-sans-serif);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.home-postcard__row-end {
   display: inline-flex;
   align-items: baseline;
-  gap: 0.08em;
-  margin-top: 1.6rem;
-  font-family: var(--font-sans-serif);
-  font-size: clamp(2rem, 3.4vw, 2.75rem);
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  white-space: nowrap;
-  opacity: calc(0.28 + var(--focus) * 0.72);
-  transform: scale(calc(0.56 + var(--focus) * 0.44));
-  transform-origin: center top;
-  will-change: transform, opacity;
+  gap: 0.25rem;
 }
 
-.home-archive__year-arrow {
+.home-postcard__row-arrow {
   display: inline-block;
-  font-size: 0.56em;
-  font-weight: 500;
-  opacity: max(0, calc((var(--focus) - 0.65) / 0.35));
-  transform: translate(calc((1 - var(--focus)) * -4px), calc((1 - var(--focus)) * 4px));
-  transition: transform 180ms var(--ease-out);
+  color: var(--sub-text-color);
+  font-size: 0.72rem;
+  line-height: 1;
+  opacity: 0;
+  transform: translate(-3px, 2px);
+  transition:
+    opacity 140ms ease,
+    transform 160ms var(--ease-out);
 }
 
-.home-archive__year[data-tuned]:hover .home-archive__year-arrow {
-  transform: translate(2px, -2px);
+.home-postcard__count {
+  flex: none;
+  color: var(--sub-text-color);
+  font: var(--type-caption-size) / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  transition: color 120ms ease;
 }
 
-/* 固定在第一格中心，刻度尺从它下面经过。 */
-.home-archive__needle {
-  position: absolute;
-  z-index: 1;
-  inset-block: 0;
-  left: 0;
-  width: var(--year-step);
-  pointer-events: none;
+/* 右上微缩邮票框 */
+.home-postcard__postal {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  min-height: 3.125rem;
+  user-select: none;
+}
 
-  &::before,
-  &::after {
-    position: absolute;
-    left: 50%;
-    content: "";
+.home-postcard__stamp {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  width: 2.75rem;
+  height: 3.125rem;
+  padding: 0.2rem;
+  border: 1px dashed color-mix(in oklab, var(--title-text-color) 30%, transparent);
+  outline: 0.5px solid color-mix(in oklab, var(--title-text-color) 14%, transparent);
+  outline-offset: -3.5px;
+  border-radius: 1px;
+  background: color-mix(in oklab, var(--title-text-color) 3%, transparent);
+}
+
+.home-postcard__stamp-mark {
+  color: var(--title-text-color);
+  font: var(--label-weight) 0.5625rem / 1 var(--font-label);
+  letter-spacing: 0.08em;
+}
+
+.home-postcard__stamp-span {
+  color: var(--sub-text-color);
+  font: 0.5625rem / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.home-postcard__topics {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 地址栏横线：每条主题落在细线上，行高与左侧年份逐行呼应 */
+.home-postcard__topic {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding: 0 0.25rem;
+  margin-inline: -0.25rem;
+  border-bottom: 0.5px solid var(--rule);
+  color: var(--sub-text-color);
+  font: var(--type-ui-font);
+  text-decoration: none;
+  transition:
+    color 120ms ease,
+    border-color 140ms ease;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--title-text-color);
+    border-bottom-color: color-mix(in oklab, var(--title-text-color) 36%, transparent);
   }
+
+  &:hover .home-postcard__topic-name,
+  &:focus-visible .home-postcard__topic-name {
+    transform: translateX(2px);
+  }
+
+  &:hover .home-postcard__count,
+  &:focus-visible .home-postcard__count {
+    color: var(--title-text-color);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--title-text-color);
+    outline-offset: -1px;
+    border-radius: 2px;
+  }
+}
+
+.home-postcard__topic-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: transform 160ms var(--ease-out);
+}
+
+/* ==========================================================================
+   4. Qingdao 拍立得照片扇形弹层（三张照片，跟随页面色彩主题 token）
+   ========================================================================== */
+
+.home-polaroids,
+.home-polaroids:popover-open {
+  position: fixed;
+  inset: auto;
+  z-index: 1000;
+  box-sizing: border-box;
+  width: 31rem;
+  max-width: calc(100vw - 1.5rem);
+  height: 16.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
 
   &::before {
-    top: 0;
-    margin-left: -4px;
-    border: 4px solid transparent;
-    border-top: 5px solid var(--title-text-color);
-    border-bottom: 0;
+    content: none;
   }
 
-  &::after {
-    top: var(--scale-tick-top);
-    width: 2px;
-    height: 1.2rem;
-    margin-left: -1px;
-    background: var(--title-text-color);
+  &::backdrop {
+    background: transparent;
+    pointer-events: none;
   }
 }
 
-/* 留出滑动余量，让最早一年也能与指针对齐。 */
-.home-archive__years > .home-archive__origin {
-  flex: 0 0 calc(100% - var(--year-step));
-  scroll-snap-align: none;
+.home-polaroids:not([data-sheet="true"])::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 20px;
+  bottom: -18px;
 }
+
+.home-polaroids[data-placement="bottom"]:not([data-sheet="true"])::after {
+  bottom: auto;
+  top: -18px;
+}
+
+.home-polaroids {
+  opacity: 0;
+  transition:
+    opacity 160ms ease,
+    display 240ms allow-discrete,
+    overlay 240ms allow-discrete;
+}
+
+.home-polaroids:popover-open {
+  opacity: 1;
+}
+
+@starting-style {
+  .home-polaroids:popover-open {
+    opacity: 0;
+  }
+}
+
+.home-polaroids__deck {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.home-polaroid {
+  --tx: 0px;
+  --ty: 0px;
+  --rot: 0deg;
+  position: absolute;
+  top: 0.75rem;
+  left: 50%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 11.25rem;
+  margin-left: -5.625rem;
+  padding: 9px 9px 14px;
+  border-radius: 3px;
+  background: var(--home-card-bg);
+  color: var(--title-text-color);
+  text-decoration: none;
+  box-shadow: var(--home-card-shadow);
+  transform: translate3d(0, 14px, 0) scale(0.92) rotate(0deg);
+  transform-origin: center bottom;
+  opacity: 0;
+  transition:
+    transform 280ms var(--ease-out),
+    opacity 180ms ease,
+    box-shadow 220ms ease;
+
+  &:focus-visible {
+    z-index: 6;
+    outline: 2px solid var(--title-text-color);
+    outline-offset: 4px;
+  }
+}
+
+.home-polaroid:nth-child(1) {
+  --tx: -134px;
+  --ty: 14px;
+  --rot: -6.5deg;
+  z-index: 1;
+}
+
+.home-polaroid:nth-child(2) {
+  --tx: 0px;
+  --ty: 0px;
+  --rot: -1.5deg;
+  z-index: 3;
+}
+
+.home-polaroid:nth-child(3) {
+  --tx: 134px;
+  --ty: 16px;
+  --rot: 6deg;
+  z-index: 2;
+}
+
+.home-polaroids:popover-open .home-polaroid {
+  opacity: 1;
+  transform: translate3d(var(--tx), var(--ty), 0) scale(1) rotate(var(--rot));
+  transition-delay: calc(var(--slot, 0) * 35ms);
+}
+
+@starting-style {
+  .home-polaroids:popover-open .home-polaroid {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.92) rotate(0deg);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .home-polaroids:popover-open:not([data-sheet="true"]) .home-polaroid:hover {
+    z-index: 5;
+    transform: translate3d(var(--tx), calc(var(--ty) - 10px), 0) scale(1.06) rotate(0deg);
+    box-shadow: var(--home-card-shadow-hover);
+    transition-delay: 0ms;
+  }
+}
+
+.home-polaroid__frame {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 0.94;
+  overflow: hidden;
+  border-radius: 1px;
+  background-color: var(--surface0);
+  background-size: cover;
+  background-position: center;
+  outline: 1px solid var(--home-photo-outline);
+  outline-offset: -1px;
+}
+
+.home-polaroid__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 220ms ease;
+
+  &.is-loaded {
+    opacity: 1;
+  }
+}
+
+.home-polaroid__caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding-top: 10px;
+  text-align: center;
+}
+
+.home-polaroid__title {
+  color: var(--title-text-color);
+  font-family: "Gentium", "Times New Roman", Times, Georgia, serif;
+  font-size: 0.875rem;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: 0.005em;
+}
+
+.home-polaroid__date {
+  color: var(--sub-text-color);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-polaroids__more {
+  display: none;
+}
+
+/* ==========================================================================
+   5. 移动端 / 触屏选择窗口模式（data-sheet="true"）
+   ========================================================================== */
+
+:is(.home-postcard, .home-polaroids)[data-sheet="true"],
+:is(.home-postcard, .home-polaroids)[data-sheet="true"]:popover-open {
+  position: fixed;
+  inset: auto 0 0 0;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  max-height: 82dvh;
+  margin: 0;
+  padding: 0 0 env(safe-area-inset-bottom);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-top: 0.5px solid var(--edge-color);
+  border-radius: 16px 16px 0 0;
+  background: var(--surface-elevated);
+  color: var(--title-text-color);
+  box-shadow: var(--shadow-soft);
+  transform: translate3d(0, 16px, 0);
+  transform-origin: bottom center;
+
+  &::backdrop {
+    background: color-mix(in oklab, var(--title-text-color) 18%, transparent);
+    pointer-events: auto;
+  }
+}
+
+:is(.home-postcard, .home-polaroids)[data-sheet="true"]:popover-open {
+  transform: translate3d(0, 0, 0);
+}
+
+@starting-style {
+  :is(.home-postcard, .home-polaroids)[data-sheet="true"]:popover-open {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+}
+
+.home-postcard[data-sheet="true"] {
+  & .home-postcard__sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.625rem 1.25rem;
+    border-bottom: 0.5px solid var(--rule);
+  }
+
+  & .home-postcard__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  & .home-postcard__left,
+  & .home-postcard__right {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: 0 1.25rem;
+    gap: 0;
+  }
+
+  & .home-postcard__right {
+    padding-bottom: 1rem;
+  }
+
+  & .home-postcard__all {
+    align-self: stretch;
+    width: 100%;
+    align-items: center;
+    min-height: 3.25rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-bottom: 0.5px solid var(--rule);
+    border-radius: 0;
+    background: transparent;
+
+    &:active {
+      opacity: 0.65;
+    }
+  }
+
+  & .home-postcard__all-title--desktop,
+  & .home-postcard__all-sub,
+  & .home-postcard__postal,
+  & .home-postcard__row-arrow {
+    display: none;
+  }
+
+  & .home-postcard__all-title--mobile {
+    display: block;
+    font-size: var(--type-body-size);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: 0;
+  }
+
+  & .home-postcard__all-end {
+    padding-top: 0;
+  }
+
+  & .home-postcard__all-total {
+    display: inline;
+  }
+
+  & .home-postcard__years {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.25rem;
+    padding-block: 0.875rem;
+    border-bottom: 0.5px solid var(--rule);
+  }
+
+  & .home-postcard__row {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.2rem;
+    min-height: 3.25rem;
+    margin-inline: 0;
+    padding: 0.25rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+
+    &:active {
+      background: var(--hover-fill);
+    }
+  }
+
+  & .home-postcard__topics {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    padding-top: 0.5rem;
+  }
+
+  & .home-postcard__topic {
+    justify-content: flex-start;
+    gap: 0.4rem;
+    min-height: 2.75rem;
+    margin-inline: 0;
+    padding: 0;
+    border: 0;
+
+    &:active {
+      color: var(--title-text-color);
+    }
+  }
+}
+
+.home-polaroids[data-sheet="true"] {
+  & .home-polaroids__sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.625rem 1.25rem;
+    border-bottom: 0.5px solid var(--rule);
+  }
+
+  & .home-polaroids__deck {
+    display: flex;
+    gap: 1rem;
+    height: auto;
+    padding: 1.125rem 1.375rem 1.25rem;
+    overflow-x: auto;
+    scroll-padding-inline: 1.375rem;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  & .home-polaroid {
+    position: relative;
+    top: auto;
+    left: auto;
+    flex: 0 0 min(13.5rem, 66vw);
+    width: auto;
+    margin: 0;
+    opacity: 1;
+    transform: none;
+    scroll-snap-align: start;
+    transition: none;
+  }
+
+  & .home-polaroid:nth-child(1) {
+    transform: rotate(-1.2deg);
+  }
+
+  & .home-polaroid:nth-child(2) {
+    transform: rotate(0.8deg);
+  }
+
+  & .home-polaroid:nth-child(3) {
+    transform: rotate(-0.8deg);
+  }
+
+  & .home-polaroids__more {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 2.75rem;
+    margin: 0 1.25rem 1rem;
+    padding: 0 0.875rem;
+    border: 0.5px solid var(--edge-color);
+    border-radius: var(--radius-sm);
+    background: var(--hover-fill);
+    color: var(--title-text-color);
+    font: var(--font-weight-medium) var(--type-ui-size) / 1 var(--font-sans-serif);
+    text-decoration: none;
+  }
+}
+
+/* ==========================================================================
+   6. 响应式与无障碍动效
+   ========================================================================== */
 
 @media (max-width: 768px) {
-  body:has(.home-page) {
-    --home-page-inset: 1.375rem;
-  }
-
-  .home-page {
-    --home-display-size: 3.375rem;
-  }
-
   .home-hero {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
-    padding-bottom: calc(2.75rem + env(safe-area-inset-bottom));
+    grid-template-rows: minmax(1.5rem, 0.7fr) auto auto minmax(2rem, 1fr);
+    padding-bottom: calc(2rem + env(safe-area-inset-bottom));
   }
 
   .home-hero__top {
     grid-row: 2;
-    padding-block: 2rem 1.5rem;
+    padding-block: 1.5rem 2rem;
     row-gap: 1.5rem;
   }
 
-  .home-hero__about,
-  .home-hero__caption {
-    grid-column: 1;
-  }
-
   .home-hero__about {
+    grid-column: 1;
     padding-bottom: 0;
-  }
-
-  .home-hero__title {
-    font-size: 2.75rem;
   }
 
   .home-hero__lead {
@@ -492,35 +1162,27 @@ body:has(.home-page) .footer {
   }
 
   .home-hero__mid {
-    grid-row: 4;
-  }
-
-  .home-hero__bottom {
-    grid-row: 6;
-    padding-top: 1.5rem;
+    grid-row: 3;
   }
 }
-
-/* ==========================================================================
-   入场动画
-   ========================================================================== */
 
 @media (prefers-reduced-motion: no-preference) {
-  :root.gnix-revealed .home-page :is(.home-hero__brand, .home-hero__about, .home-hero__mid, .home-hero__caption) {
-    animation: home-enter var(--home-enter-duration) cubic-bezier(0.16, 1, 0.3, 1) backwards;
-    animation-delay: calc(min(var(--i, 0), 12) * 60ms);
-  }
-}
-
-@keyframes home-enter {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
+  :root.gnix-revealed:not(.gnix-vt) .home-page :is(.home-hero__brand, .home-hero__about, .home-hero__mid) {
+    animation: gnix-editorial-enter 420ms var(--ease-out) backwards;
+    animation-delay: calc(min(var(--i, 0), 4) * 50ms);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-page :is(a, button) {
+  .home-page :is(a, button),
+  .home-postcard,
+  .home-polaroids,
+  .home-polaroid,
+  .home-polaroid__img {
     transition: none;
+  }
+
+  .home-polaroid {
+    --rot: 0deg;
   }
 }

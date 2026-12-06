@@ -18,10 +18,6 @@ module.exports = class extends Component {
     const settingsUrl = helper.localized_url_for("/preferences/", langKey);
     const languageOptions = getLanguageOptions(page, config, helper);
     const unavailableLabel = translate(helper, "preferences.language_unavailable", "Not translated");
-    const stepLabels = {
-      "-1": translate(helper, "preferences.decrease_font_size", "Decrease font size"),
-      1: translate(helper, "preferences.increase_font_size", "Increase font size"),
-    };
 
     const rows = [
       [
@@ -45,17 +41,6 @@ module.exports = class extends Component {
             </button>
           );
         }),
-      ],
-      [
-        "Size",
-        [
-          ["-1", "minus"],
-          ["1", "plus"],
-        ].map(([dir, icon]) => (
-          <button type="button" class="segmented__cell" data-article-step="size" data-step-dir={dir} title={stepLabels[dir]} aria-label={stepLabels[dir]}>
-            <Icon name={icon} size={16} />
-          </button>
-        )),
       ],
     ];
     if (languageOptions) {

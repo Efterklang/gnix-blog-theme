@@ -33,7 +33,10 @@ function getPageAssets(page, helper) {
   }
   if (page.status) styles.push("/css/status.css");
   if (page.preferences) styles.push("/css/preferences.css");
-  if (page.home) styles.push("/css/home.css");
+  if (page.home) {
+    styles.push("/css/home.css");
+    modules.push("/js/home.js");
+  }
   if (page.gallery) {
     styles.push("/css/gallery.css");
     modules.push("/js/gallery.js");

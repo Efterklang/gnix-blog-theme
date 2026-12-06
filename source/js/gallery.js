@@ -2,10 +2,13 @@ import { galleryFilterUrl, matchesGalleryFilters, parseGalleryFilters, sameGalle
 import { createImageQueue } from "./gallery-image-queue.js";
 import { createGalleryViewer } from "./gallery-viewer.js";
 import { attachGridZoom } from "./gallery-zoom.js";
+import { getNavbarBreadcrumb } from "./main.js";
 
 const ZOOM_STORAGE_KEY = "gnix:gallery-zoom";
 const ALBUM_ZOOM_STORAGE_KEY = "gnix:gallery-album-zoom";
 const GRID_THUMB_MAX_DIM = 720;
+const DATE_TILE_RATIO = 16 / 10;
+const ALBUM_TILE_RATIO = 4 / 3;
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 function photoColumnBounds(width) {
@@ -152,6 +155,32 @@ function initGallery() {
   const placeControls = [...(sheet?.querySelectorAll("[data-gallery-place-filter]") || [])];
   const backLinks = [...document.querySelectorAll("[data-gallery-back]")];
   const countEl = root.querySelector("[data-gallery-count]");
+  const headerEl = root.querySelector(".gallery-header");
+  const titleText = root.querySelector(".gallery-title")?.textContent?.trim() || "";
+  const breadcrumb = getNavbarBreadcrumb();
+
+  let activeScrollYear = "";
+  let headerPassed = false;
+  let lastFilterState = null;
+
+  function updateNavbarContext(state, visibleCount) {
+    if (!breadcrumb) return;
+    const chips = state ? activeFilterEntries(state) : [];
+    if (chips.length) {
+      const lead = chips.find((c) => c.key !== "year")?.label || chips[0].label;
+      breadcrumb.setLabel(`${lead} · ${visibleCount}`);
+      return;
+    }
+    if (!headerPassed) {
+      breadcrumb.setLabel(null);
+      return;
+    }
+    if (mode === "time") {
+      breadcrumb.setLabel(activeScrollYear ? `${titleText} · ${activeScrollYear}` : titleText || null);
+      return;
+    }
+    breadcrumb.setLabel(titleText ? `${titleText} · ${visibleCount}` : null);
+  }
 
   viewPopover?.addEventListener("toggle", (event) => {
     viewTrigger?.setAttribute("aria-expanded", String(event.newState === "open"));
@@ -278,8 +307,7 @@ function initGallery() {
     if (filterBadge) filterBadge.hidden = !hasChips;
     if (sheetFooter) sheetFooter.hidden = !anyFilter;
     if (sheetStatus) {
-      const zh = sheet?.dataset.locale === "zh";
-      sheetStatus.textContent = zh ? `已选 ${activeTotal} 项` : `${activeTotal} active`;
+      sheetStatus.textContent = `${activeTotal} active`;
     }
     for (const btn of clearButtons) btn.hidden = !anyFilter;
     renderChips(state);
@@ -425,98 +453,113 @@ function initGallery() {
     return match ? match[1] : "";
   }
 
-  const gridBlocks = overview
-    ? [
-        {
-          grid: albumGrid,
-          group: null,
-          head: null,
-          yearLabel: "",
-          countEl: null,
-          top: 0,
-          headHeight: 0,
-          entries: [...albumGrid.querySelectorAll("[data-gallery-topic]")].map((element) => {
-            const image = element.querySelector("img");
-            return {
-              element,
-              image,
-              title: element.querySelector(".gallery-album__title")?.textContent?.trim() || "",
-              src: image.dataset.gallerySrc || "",
-              placeholder: parsePlaceholder(image),
-              thumbSrc: "",
-              ratio: 4 / 3,
-              filterGroups: JSON.parse(element.dataset.filterGroups || "[]"),
-              loaded: false,
-              mounted: true,
-              x: 0,
-              y: 0,
-              w: 0,
-              h: 0,
-              block: null,
-              hidden: false,
-            };
-          }),
-        },
-      ]
-    : masonryGrids.map((grid) => {
-        const group = grid.closest("[data-gallery-year-group]");
-        const head = group?.querySelector(".gallery-year-head") || null;
-        const block = {
-          grid,
-          group,
-          head,
-          yearLabel: group?.dataset.galleryYearGroup || "",
-          countEl: group?.querySelector("[data-year-count]") || null,
-          top: 0,
-          headHeight: head ? head.offsetHeight + 12 : 0,
-          entries: [],
-        };
-        block.entries = [...grid.querySelectorAll("[data-gallery-photo]")].map((element) => {
-          const image = element.querySelector("img");
-          const a = element.querySelector("a");
-          return {
-            element,
-            image,
-            title: element.dataset.title || "",
-            originalSrc: a?.dataset.original || a?.href || image.dataset.gallerySrc || "",
-            src: image.dataset.gallerySrc || a?.href || "",
-            placeholder: parsePlaceholder(image),
-            thumbSrc: "",
-            date: element.dataset.date || "",
-            location: element.dataset.location || "",
-            latitude: element.dataset.latitude,
-            longitude: element.dataset.longitude,
-            ratio: Number(element.dataset.ratio) || 1,
-            filterGroups: [[element.dataset.year, element.dataset.topic, element.dataset.place]],
-            loaded: false,
-            mounted: false,
-            x: 0,
-            y: 0,
-            w: 0,
-            h: 0,
-            block,
-            hidden: false,
-          };
-        });
-        grid.replaceChildren();
-        grid.dataset.masonry = "";
-        return block;
-      });
+  const grid = overview ? null : masonryGrids[0];
+  const dateTileMap = new Map();
+  const block = {
+    grid: overview ? albumGrid : grid,
+    top: 0,
+  };
 
-  if (overview) {
-    for (const entry of gridBlocks[0].entries) entry.block = gridBlocks[0];
+  if (!overview && grid) {
+    for (const element of grid.querySelectorAll("[data-gallery-date]")) {
+      const date = element.dataset.galleryDate || "";
+      if (!date) continue;
+      dateTileMap.set(date, {
+        kind: "date",
+        date,
+        year: element.dataset.year || date.slice(0, 4),
+        element,
+        mounted: false,
+        x: 0,
+        y: 0,
+        w: 0,
+        h: 0,
+        block,
+        hidden: false,
+      });
+    }
   }
 
-  const entries = gridBlocks.flatMap((block) => block.entries);
+  const entries = overview
+    ? [...albumGrid.querySelectorAll("[data-gallery-topic]")].map((element) => {
+        const image = element.querySelector("img");
+        return {
+          kind: "album",
+          element,
+          image,
+          title: element.querySelector(".gallery-album__title")?.textContent?.trim() || "",
+          src: image.dataset.gallerySrc || "",
+          placeholder: parsePlaceholder(image),
+          thumbSrc: "",
+          ratio: ALBUM_TILE_RATIO,
+          filterGroups: JSON.parse(element.dataset.filterGroups || "[]"),
+          loaded: false,
+          mounted: true,
+          x: 0,
+          y: 0,
+          w: 0,
+          h: 0,
+          block,
+          hidden: false,
+        };
+      })
+    : [...grid.querySelectorAll("[data-gallery-photo]")].map((element) => {
+        const image = element.querySelector("img");
+        const a = element.querySelector("a");
+        return {
+          kind: "photo",
+          element,
+          image,
+          title: element.dataset.title || "",
+          originalSrc: a?.dataset.original || a?.href || image.dataset.gallerySrc || "",
+          src: image.dataset.gallerySrc || a?.href || "",
+          placeholder: parsePlaceholder(image),
+          thumbSrc: "",
+          date: element.dataset.date || "",
+          year: element.dataset.year || "",
+          location: element.dataset.location || "",
+          latitude: element.dataset.latitude,
+          longitude: element.dataset.longitude,
+          ratio: Number(element.dataset.ratio) || 1,
+          filterGroups: [[element.dataset.year, element.dataset.topic, element.dataset.place]],
+          loaded: false,
+          mounted: false,
+          x: 0,
+          y: 0,
+          w: 0,
+          h: 0,
+          block,
+          hidden: false,
+        };
+      });
+
+  if (!overview && grid) {
+    grid.replaceChildren();
+    grid.dataset.masonry = "";
+  }
+
   const entryByImage = new Map(entries.map((entry) => [entry.image, entry]));
   const cardLinks = overview ? [...albumGrid.querySelectorAll("a.gallery-album[href]")].map((link) => ({ link, url: new URL(link.href) })) : [];
+  let visiblePhotos = entries;
   let visible = entries;
   const mountedSet = new Set();
+
+  if (headerEl && breadcrumb && typeof IntersectionObserver === "function") {
+    new IntersectionObserver(
+      (changes) => {
+        const passed = !changes[0].isIntersecting;
+        if (passed === headerPassed) return;
+        headerPassed = passed;
+        updateNavbarContext(lastFilterState, visiblePhotos.length);
+      },
+      { rootMargin: "-56px 0px 0px 0px", threshold: 0 },
+    ).observe(headerEl);
+  }
 
   const imageQueue = createImageQueue({
     isPaused: () => menuOpen || Boolean(zoomSession) || Boolean(viewer?.isOpen()),
     canStart: (entry) => {
-      if (entry.hidden || entry.loaded || !entry.src) return false;
+      if (entry.kind === "date" || entry.hidden || entry.loaded || !entry.src) return false;
       if (overview) {
         const rect = entry.image.getBoundingClientRect();
         return rect.bottom > -80 && rect.top < innerHeight + 80;
@@ -602,7 +645,7 @@ function initGallery() {
   }
 
   function syncWindow() {
-    if (overview || !surface) return;
+    if (overview || !surface || !grid) return;
     const surfaceTop = surface.getBoundingClientRect().top;
     const overscan = Math.max(480, innerHeight * 0.75);
     const mountTop = -surfaceTop - overscan;
@@ -613,37 +656,44 @@ function initGallery() {
     const loadBottom = -surfaceTop + innerHeight + 120;
     const focused = document.activeElement;
 
-    const toAppend = new Map();
+    const frag = document.createDocumentFragment();
+    let currentYear = "";
+    const yearLine = -surfaceTop + Math.min(180, innerHeight * 0.25);
+
     for (const entry of visible) {
-      const top = entry.block.top + entry.y;
+      const top = entry.y;
       const bottom = top + entry.h;
       const inMount = bottom > mountTop && top < mountBottom;
       const inKeep = bottom > unmountTop && top < unmountBottom;
+
+      if (entry.year && (!currentYear || top <= yearLine)) {
+        currentYear = entry.year;
+      }
 
       if (inMount) {
         if (!entry.mounted) {
           entry.mounted = true;
           mountedSet.add(entry);
           applyEntryBox(entry);
-          let frag = toAppend.get(entry.block.grid);
-          if (!frag) {
-            frag = document.createDocumentFragment();
-            toAppend.set(entry.block.grid, frag);
-          }
           frag.append(entry.element);
         }
-        if (!entry.loaded && bottom > loadTop && top < loadBottom) {
+        if (entry.kind === "photo" && !entry.loaded && bottom > loadTop && top < loadBottom) {
           imageQueue.enqueue(entry);
         }
       } else if (entry.mounted && !inKeep && !(focused && entry.element.contains(focused))) {
         entry.mounted = false;
         mountedSet.delete(entry);
-        imageQueue.remove(entry);
+        if (entry.kind === "photo") imageQueue.remove(entry);
         entry.element.remove();
       }
     }
 
-    for (const [grid, frag] of toAppend) grid.append(frag);
+    if (frag.childNodes.length) grid.append(frag);
+
+    if (mode === "time" && currentYear && currentYear !== activeScrollYear) {
+      activeScrollYear = currentYear;
+      updateNavbarContext(lastFilterState, visiblePhotos.length);
+    }
   }
 
   if (!overview) {
@@ -688,23 +738,23 @@ function initGallery() {
     if (zoomOutBtn) zoomOutBtn.disabled = cols >= max;
   }
 
-  // Pure-math layout solver usable for BOTH live DOM and virtual zoom layers.
+  // Uncropped natural-ratio masonry solver with inline date tiles (used for live DOM & zoom layers).
   function computePlan(width, columns) {
     const gap = getGap(columns);
     const colW = (width - gap * (columns - 1)) / columns;
     const positions = new Map();
-    const blockPlans = [];
 
     if (overview) {
-      const tileH = colW / (4 / 3);
+      const tileH = colW / ALBUM_TILE_RATIO;
       let idx = 0;
       for (const entry of visible) {
         const col = idx % columns;
         const row = Math.floor(idx / columns);
+        const y = row * (tileH + gap);
         positions.set(entry, {
           x: col * (colW + gap),
-          y: row * (tileH + gap),
-          localTop: row * (tileH + gap),
+          y,
+          localTop: y,
           w: colW,
           h: tileH,
         });
@@ -712,61 +762,41 @@ function initGallery() {
       }
       const rows = Math.ceil(visible.length / columns);
       const totalH = rows ? rows * tileH + (rows - 1) * gap : 0;
-      blockPlans.push({ block: gridBlocks[0], top: 0, headTop: 0, height: totalH, count: visible.length });
-      return { positions, blockPlans, totalH, colW };
+      return { positions, totalH, colW };
     }
 
-    const groupSpacing = gridBlocks.length > 1 ? 40 : 0;
-    let cursorY = 0;
-    let firstVisibleBlock = true;
-
-    for (const block of gridBlocks) {
-      const heights = new Float64Array(columns);
-      let blockCount = 0;
-      const headHeight = block.head ? block.head.offsetHeight + 12 || block.headHeight || 40 : 0;
-      if (headHeight) block.headHeight = headHeight;
-
-      const blockEntries = [];
-      for (const entry of block.entries) {
-        if (entry.hidden) continue;
-        blockCount += 1;
-        let col = 0;
-        let minH = heights[0];
-        for (let c = 1; c < columns; c += 1) {
-          if (heights[c] < minH) {
-            minH = heights[c];
+    const heights = new Float64Array(columns);
+    for (const entry of visible) {
+      let col = 0;
+      let minH = heights[0];
+      for (let c = 1; c < columns; c += 1) {
+        if (heights[c] < minH) {
+          minH = heights[c];
+          col = c;
+        }
+      }
+      // Prefer the leftmost column within a tight vertical tolerance for date plaques so dates read left-to-right.
+      if (entry.kind === "date") {
+        for (let c = 0; c < col; c += 1) {
+          if (heights[c] - minH <= 48) {
             col = c;
+            minH = heights[c];
+            break;
           }
         }
-        const x = col * (colW + gap);
-        const y = minH;
-        const h = colW / entry.ratio;
-        heights[col] = y + h + gap;
-        blockEntries.push({ entry, x, y, w: colW, h });
       }
-
-      if (blockCount === 0) {
-        blockPlans.push({ block, top: cursorY, headTop: cursorY, height: 0, count: 0 });
-        continue;
-      }
-
-      if (!firstVisibleBlock) cursorY += groupSpacing;
-      firstVisibleBlock = false;
-      const headTop = cursorY;
-      const gridTop = cursorY + headHeight;
-
-      for (const item of blockEntries) {
-        positions.set(item.entry, { x: item.x, y: item.y, localTop: gridTop + item.y, w: item.w, h: item.h });
-      }
-
-      let maxH = 0;
-      for (let c = 0; c < columns; c += 1) if (heights[c] > maxH) maxH = heights[c];
-      const gridHeight = Math.max(0, maxH - gap);
-      cursorY = gridTop + gridHeight;
-      blockPlans.push({ block, top: gridTop, headTop, height: gridHeight, count: blockCount });
+      const x = col * (colW + gap);
+      const y = minH;
+      const ratio = entry.kind === "date" ? DATE_TILE_RATIO : entry.ratio || 1;
+      const h = colW / ratio;
+      heights[col] = y + h + gap;
+      positions.set(entry, { x, y, localTop: y, w: colW, h });
     }
 
-    return { positions, blockPlans, totalH: cursorY, colW };
+    let maxH = 0;
+    for (let c = 0; c < columns; c += 1) if (heights[c] > maxH) maxH = heights[c];
+    const totalH = Math.max(0, maxH - gap);
+    return { positions, totalH, colW };
   }
 
   function layout() {
@@ -776,33 +806,23 @@ function initGallery() {
     const { cols: columns } = resolveColumns(width);
     updateDensityButtons(width);
 
-    if (overview) {
-      albumGrid.style.setProperty("--gallery-album-cols", String(columns));
-      const plan = computePlan(width, columns);
-      for (const [entry, pos] of plan.positions) {
-        entry.x = pos.x;
-        entry.y = pos.y;
-        entry.w = pos.w;
-        entry.h = pos.h;
-      }
-      return;
-    }
-
     const plan = computePlan(width, columns);
-    for (const bp of plan.blockPlans) {
-      bp.block.top = bp.top;
-      if (bp.block.group) bp.block.group.hidden = bp.count === 0;
-      if (bp.block.countEl) bp.block.countEl.textContent = String(bp.count);
-      bp.block.grid.style.height = `${bp.height}px`;
-    }
     for (const [entry, pos] of plan.positions) {
       entry.x = pos.x;
       entry.y = pos.y;
       entry.w = pos.w;
       entry.h = pos.h;
     }
+
+    if (overview) {
+      albumGrid.style.setProperty("--gallery-album-cols", String(columns));
+      return;
+    }
+
+    grid.style.height = `${plan.totalH}px`;
+    const activeSet = new Set(visible);
     for (const entry of mountedSet) {
-      if (entry.hidden) {
+      if (!activeSet.has(entry)) {
         entry.mounted = false;
         mountedSet.delete(entry);
         entry.element.remove();
@@ -874,27 +894,18 @@ function initGallery() {
     const maxY = session.stageHeight + pad;
     const frag = document.createDocumentFragment();
 
-    if (!overview) {
-      for (const bp of plan.blockPlans) {
-        if (!bp.count || !bp.block.yearLabel) continue;
-        const headY = bp.headTop + offsetY;
-        if (headY < minY || headY > maxY) continue;
-        const h = document.createElement("div");
-        h.className = "gallery-zoom-year";
-        h.style.transform = `translate3d(0, ${headY}px, 0)`;
-        const label = document.createElement("span");
-        label.textContent = bp.block.yearLabel;
-        const cnt = document.createElement("span");
-        cnt.className = "gallery-year-count";
-        cnt.textContent = String(bp.count);
-        h.append(label, cnt);
-        frag.append(h);
-      }
-    }
-
     for (const [entry, pos] of plan.positions) {
       const tileY = pos.localTop + offsetY;
       if (tileY + pos.h < minY || tileY > maxY) continue;
+      if (entry.kind === "date") {
+        const tile = entry.element.cloneNode(true);
+        tile.className = "gallery-zoom-tile gallery-zoom-tile--date";
+        tile.style.width = `${pos.w}px`;
+        tile.style.height = `${pos.h}px`;
+        tile.style.transform = `translate3d(${pos.x}px, ${tileY}px, 0)`;
+        frag.append(tile);
+        continue;
+      }
       const tile = document.createElement("div");
       tile.className = "gallery-zoom-tile";
       tile.style.width = `${pos.w}px`;
@@ -1136,19 +1147,51 @@ function initGallery() {
   applyFilters = () => {
     if (zoomSession) finishZoomSession(zoomSession, zoomSession.startIdx);
     const state = readFilters();
-    const nextVisible = [];
+    const matchedEntries = [];
     for (const entry of entries) {
       const matched = matchesGalleryFilters(entry.filterGroups, state);
       entry.hidden = !matched;
       if (overview) entry.element.hidden = !matched;
-      if (matched) nextVisible.push(entry);
+      if (matched) matchedEntries.push(entry);
     }
-    visible = nextVisible;
+    visiblePhotos = matchedEntries;
+
+    if (overview) {
+      visible = matchedEntries;
+    } else {
+      const dateCounts = new Map();
+      for (const entry of matchedEntries) {
+        const date = String(entry.date || "").slice(0, 10);
+        if (date) dateCounts.set(date, (dateCounts.get(date) || 0) + 1);
+      }
+      const tiles = [];
+      let prevDate = "";
+      for (const entry of matchedEntries) {
+        const date = String(entry.date || "").slice(0, 10);
+        if (date && date !== prevDate) {
+          prevDate = date;
+          const dateTile = dateTileMap.get(date);
+          if (dateTile) {
+            const cnt = dateTile.element.querySelector("[data-date-count]");
+            if (cnt) cnt.textContent = String(dateCounts.get(date) || 0);
+            tiles.push(dateTile);
+          }
+        }
+        tiles.push(entry);
+      }
+      visible = tiles;
+    }
+
+    lastFilterState = state;
     syncFilterControls(state);
 
     if (countEl) {
-      countEl.textContent = visible.length < entries.length ? `${visible.length} / ${entries.length}` : String(entries.length);
+      countEl.textContent = visiblePhotos.length < entries.length ? `${visiblePhotos.length} / ${entries.length}` : String(entries.length);
     }
+
+    const firstVisibleYear = visiblePhotos[0]?.year || "";
+    if (firstVisibleYear) activeScrollYear = firstVisibleYear;
+    updateNavbarContext(state, visiblePhotos.length);
 
     for (const { link, url } of cardLinks) {
       const selection = { ...state, topics: new Set(state.topics), places: new Set(state.places) };
@@ -1157,7 +1200,7 @@ function initGallery() {
       link.href = galleryFilterUrl(url.href, selection);
     }
 
-    if (empty) empty.hidden = visible.length > 0;
+    if (empty) empty.hidden = visiblePhotos.length > 0;
     layout();
     if (overview) observeAlbums();
     else syncWindow();
@@ -1184,9 +1227,9 @@ function initGallery() {
       if (!link || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       const photoEl = link.closest("[data-gallery-photo]");
-      const index = visible.findIndex((entry) => entry.element === photoEl);
+      const index = visiblePhotos.findIndex((entry) => entry.element === photoEl);
       if (index < 0) return;
-      const items = visible.map((entry) => ({
+      const items = visiblePhotos.map((entry) => ({
         title: entry.title,
         src: entry.originalSrc,
         original: entry.originalSrc,

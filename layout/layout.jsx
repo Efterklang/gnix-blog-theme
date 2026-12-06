@@ -15,7 +15,6 @@ module.exports = class extends Component {
     return (
       <html
         lang={language ? language : ""}
-        data-article-font-size={ARTICLE_FONT_DEFAULT_SETTINGS.size}
         data-article-font-family={ARTICLE_FONT_DEFAULT_SETTINGS.type}
         data-article-font-weight={ARTICLE_FONT_DEFAULT_SETTINGS.weight}
         data-article-width={ARTICLE_FONT_DEFAULT_SETTINGS.width}

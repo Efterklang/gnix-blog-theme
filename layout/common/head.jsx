@@ -179,11 +179,15 @@ const PRERENDER_HELPER_SCRIPT = `(function() {
   };
 })();`;
 
-/* 首帧渲染前给 <html> 打上 gnix-revealed，作为 CSS 入场动画（如归档列表逐条浮现）的触发器。
+/* 首帧渲染前给 <html> 打上 gnix-revealed，作为 CSS 入场动画的触发器；
+   跨文档 View Transition 激活时同时打上 gnix-vt，避免与平滑页面过渡叠加双重动画。
    pagereveal 在预渲染页激活后的首个渲染机会触发，动画不会在后台预渲染阶段提前跑完；
    不支持 pagereveal 的浏览器（也不支持 prerender）内联立即执行，同样早于首帧 */
 const PAGE_REVEAL_SCRIPT = `(function() {
-  function reveal() {
+  function reveal(event) {
+    if (event && event.viewTransition) {
+      document.documentElement.classList.add("gnix-vt");
+    }
     document.documentElement.classList.add("gnix-revealed");
   }
   if ("onpagereveal" in window) {
