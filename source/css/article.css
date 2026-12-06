@@ -589,7 +589,7 @@
 }
 
 .footnotes {
-  font-size: 0.9em;
+  font-size: 0.8em;
 }
 
 /* 脚注前的分隔线：正文里的 hr 是墨线，这一条退成表格的行线（浅灰），上面留足、下面留少 */
@@ -885,7 +885,7 @@ blockquote {
   border-inline-start: 2px solid color-mix(in oklab, var(--sub-text-color) 28%, transparent);
   color: var(--sub-text-color);
   font-family: inherit;
-  font-size: 0.95em;
+  font-size: 0.8em;
   font-style: normal;
 
   &::before {
