@@ -3,7 +3,6 @@ const { Icon } = require("../../include/util/lucide");
 const { displayUrl, thumbUrl, placeId } = require("../../include/util/gallery");
 
 const EMPTY_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
-const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const SSR_PHOTO_LIMIT = 18;
 
 const LABELS = {
@@ -82,50 +81,6 @@ function PhotoFigure({ photo, index }) {
   );
 }
 
-function dominantPlace(photos) {
-  const counts = new Map();
-  for (const photo of photos) {
-    const place = photo.gps?.cityEn || photo.topic?.titleEn || photo.topic?.title || "";
-    if (place) counts.set(place, (counts.get(place) || 0) + 1);
-  }
-  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
-}
-
-function DateTile({ date, photos }) {
-  const [year = "", monthStr = "", dayStr = ""] = String(date || "").split("-");
-  const monthIdx = Math.max(0, Math.min(11, Number.parseInt(monthStr, 10) - 1));
-  const monthLabel = Number.isNaN(monthIdx) ? monthStr : MONTHS[monthIdx];
-  const dayNum = Number.parseInt(dayStr, 10);
-  const dayLabel = Number.isNaN(dayNum) ? dayStr : String(dayNum).padStart(2, "0");
-  const place = dominantPlace(photos);
-  return (
-    <div class="gallery-date-tile" data-gallery-date={date} data-year={year} data-place-label={place} aria-label={date}>
-      <div class="gallery-date-tile__head">
-        <span class="gallery-date-tile__month">{monthLabel}</span>
-        <span class="gallery-date-tile__year">{year}</span>
-      </div>
-      <span class="gallery-date-tile__day">{dayLabel}</span>
-      <div class="gallery-date-tile__foot">
-        {place ? <span class="gallery-date-tile__place">{place}</span> : null}
-        <span class="gallery-date-tile__count" data-date-count>
-          {photos.length}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function groupByDate(photos) {
-  const groups = [];
-  for (const photo of photos) {
-    const date = String(photo.date || "").slice(0, 10);
-    const last = groups[groups.length - 1];
-    if (last && last.date === date) last.photos.push(photo);
-    else groups.push({ date, photos: [photo] });
-  }
-  return groups;
-}
-
 module.exports = class extends Component {
   render() {
     const { page, helper } = this.props;
@@ -158,7 +113,6 @@ module.exports = class extends Component {
     };
     const totalCount = isMap ? page.mappedCount || 0 : overview ? cards.length : photos.length;
     const ssrPhotos = isTime && photos.length > SSR_PHOTO_LIMIT ? photos.slice(0, SSR_PHOTO_LIMIT) : photos;
-    const dateGroups = isPhotos ? groupByDate(ssrPhotos) : [];
 
     return (
       <main
@@ -355,12 +309,9 @@ module.exports = class extends Component {
         ) : (
           <div class="gallery-surface" data-gallery-surface>
             <div class="gallery-grid" data-gallery-grid data-gallery-masonry>
-              {dateGroups.flatMap((group, groupIndex) => [
-                <DateTile key={`date-${group.date}`} date={group.date} photos={group.photos} />,
-                ...group.photos.map((photo, index) => (
-                  <PhotoFigure photo={photo} index={groupIndex === 0 ? index : 1} />
-                )),
-              ])}
+              {ssrPhotos.map((photo, index) => (
+                <PhotoFigure photo={photo} index={index} />
+              ))}
             </div>
           </div>
         )}

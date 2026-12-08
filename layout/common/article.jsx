@@ -135,15 +135,15 @@ module.exports = class extends Component {
             <footer class="article-end" lang="en">
               <div class="article-end__closing">
                 <p class="article-end__thanks">Thanks for reading.</p>
+                <a class="article-end__action article-end__action--archive" href={archiveUrl}>
+                  <Icon name="arrow-left" size={16} />
+                  Back to archive
+                </a>
                 <button type="button" class="article-end__action article-end__action--top" data-action="scroll-top">
                   Back to top
                   <Icon name="arrow-up" size={16} />
                 </button>
               </div>
-              <a class="article-end__archive" href={archiveUrl}>
-                <span>Back to archive</span>
-                <Icon name="arrow-left" size={24} />
-              </a>
               <nav class="article-end__actions" aria-label="After reading">
                 {hasComment && (
                   <button type="button" class="article-end__action article-end__action--comments" popovertarget="article-comment-popover">

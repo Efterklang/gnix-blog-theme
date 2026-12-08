@@ -26,7 +26,7 @@ function initHomeIntroPopovers() {
     const rect = trigger.getBoundingClientRect();
     const preferred = trigger.dataset.homePlacement || "bottom";
     const topSafe = (document.querySelector(".navbar")?.getBoundingClientRect().bottom || 56) + 8;
-    const pad = 16, gap = 12, w = card.offsetWidth || 384, h = card.offsetHeight || 234;
+    const pad = 16, gap = 12, w = card.offsetWidth || 496, h = card.offsetHeight || 264;
     const above = rect.top - topSafe, below = innerHeight - rect.bottom - pad;
     let placement = preferred;
     if (preferred === "top" && above < h + gap && below > above) placement = "bottom";
@@ -43,10 +43,6 @@ function initHomeIntroPopovers() {
     active = null;
     trigger.setAttribute("aria-expanded", "false");
     if (card.matches(":popover-open")) card.hidePopover();
-    delete card.dataset.sheet;
-    delete card.dataset.placement;
-    card.style.left = card.style.top = "";
-    card.setAttribute("popover", "manual");
     if (restoreFocus) trigger.focus({ preventScroll: true });
   }
 
@@ -56,15 +52,16 @@ function initHomeIntroPopovers() {
     clearTimers();
     if (active && active.card !== card) closeCurrent();
     hydrateImages(card);
+    const nextMode = sheet ? "auto" : "manual";
     if (sheet) {
       card.style.left = card.style.top = "";
       delete card.dataset.placement;
       card.dataset.sheet = "true";
-      card.setAttribute("popover", "auto");
     } else {
       delete card.dataset.sheet;
-      card.setAttribute("popover", "manual");
+      card.dataset.placement = trigger.dataset.homePlacement || "bottom";
     }
+    if (card.getAttribute("popover") !== nextMode) card.setAttribute("popover", nextMode);
     if (!card.matches(":popover-open")) card.showPopover();
     if (!sheet) positionCard(trigger, card);
     active = { trigger, card, sheet };
@@ -108,8 +105,6 @@ function initHomeIntroPopovers() {
         const prev = active.trigger;
         active = null;
         prev.setAttribute("aria-expanded", "false");
-        delete card.dataset.sheet; delete card.dataset.placement;
-        card.setAttribute("popover", "manual");
       }
     });
     card.querySelector("[data-home-close]")?.addEventListener("click", () => closeCurrent({ restoreFocus: true }));

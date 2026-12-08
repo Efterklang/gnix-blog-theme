@@ -1,6 +1,5 @@
 const { Component, Fragment, cacheComponent } = require("../../include/util/common");
 const { Icon } = require("../../include/util/lucide");
-const { isEncrypted } = require("../../include/hexo/encrypt");
 const NavbarBreadcrumb = require("./navbar_breadcrumb");
 
 // 一条顶栏，所有尺寸同一份标记：左侧站名缩写 + 统一面包屑组件，右侧偏好与搜索。顶栏吸顶常驻。
@@ -18,14 +17,6 @@ function renderBrand(brand) {
         .join(""),
     )
     .join(".");
-}
-
-function collectPosts(collection) {
-  const posts = [];
-  if (collection?.each) collection.each((post) => posts.push(post));
-  else if (typeof collection?.toArray === "function") posts.push(...collection.toArray());
-  else if (Array.isArray(collection)) posts.push(...collection);
-  return posts;
 }
 
 class Navbar extends Component {
@@ -96,12 +87,9 @@ class Navbar extends Component {
                   data-gallery-view-link={view.key}
                   aria-current={view.current ? "page" : undefined}
                 >
-                  <Icon name={view.icon} size={16} />
+                  <Icon name={view.icon} size={15} />
                   <span class="gallery-view-menu__label">{view.label}</span>
                   {view.count ? <span class="gallery-view-menu__count">{view.count}</span> : null}
-                  <span class="gallery-view-menu__check-slot" aria-hidden="true">
-                    {view.current ? <Icon name="check" size={14} class="gallery-view-menu__check" /> : null}
-                  </span>
                 </a>
               ))}
             </nav>
@@ -174,21 +162,10 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
       : null;
 
   if (helper.is_archive() || helper.is_tag()) {
-    const visiblePosts = collectPosts(page.posts).filter((post) => !isEncrypted(post));
-    let meta = "";
-    if (page.tag) {
-      meta = String(visiblePosts.length);
-    } else if (visiblePosts.length) {
-      const years = [...new Set(visiblePosts.map((post) => String(post.date.year())))].sort((a, b) => Number(b) - Number(a));
-      const thisYear = String(new Date().getFullYear());
-      const defaultYear = years.includes(thisYear) ? thisYear : years[0];
-      meta = `’${defaultYear.slice(-2)}`;
-    }
     breadcrumb = {
       kind: "archive",
       target: "archive-topic-picker",
-      meta,
-      label: "Topics",
+      label: page.tag || "Topics",
       title: "Browse topics",
     };
   }

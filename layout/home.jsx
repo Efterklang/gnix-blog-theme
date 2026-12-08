@@ -1,10 +1,26 @@
-const { Component } = require("../include/util/common");
+const { Component, formatMonthDay, isValidDate, parseISO } = require("../include/util/common");
 const { Icon } = require("../include/util/lucide");
 const { filterByLanguage } = require("../include/util/i18n");
 const { isEncrypted } = require("../include/hexo/encrypt");
+const { stripHTML, unescapeHTML } = require("hexo-util");
 
 const EMPTY_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
-const TOP_TOPIC_LIMIT = 4;
+const LEDGER_YEAR_LIMIT = 5;
+const CITY_LIMIT = 5;
+const CJK_RE = /\p{Script=Han}/gu;
+
+const CITY_LABELS = {
+  上海: "Shanghai",
+  shanghai: "Shanghai",
+  苏州: "Suzhou",
+  suzhou: "Suzhou",
+  青岛: "Qingdao",
+  qingdao: "Qingdao",
+  成都: "Chengdu",
+  chengdu: "Chengdu",
+  安顺: "Anshun",
+  anshun: "Anshun",
+};
 
 const QINGDAO_POLAROIDS = [
   {
@@ -49,23 +65,56 @@ function getLanguagePosts(sitePosts, { page, config, helper }) {
   return collectItems(collection);
 }
 
-function getTopTopics(siteTags, { page, config, helper }) {
+function estimateReadMinutes(content) {
+  if (typeof content !== "string" || !content) return 0;
+  const stripped = content.replace(/<\/?[a-z][^>]*>/gi, "").trim();
+  if (!stripped) return 0;
+  const cjkCount = stripped.match(CJK_RE)?.length || 0;
+  const wordCount = stripped.replace(CJK_RE, " ").match(/[^\s]+/g)?.length || 0;
+  const minutes = cjkCount / 350 + wordCount / 200;
+  return minutes > 0 ? Math.max(1, Math.ceil(minutes)) : 0;
+}
+
+function extractLeafExcerpt(post) {
+  const raw = post.excerpt || post.content || "";
+  if (!raw) return "";
+  const plain = unescapeHTML(stripHTML(String(raw).replace(/<\/(?:p|li|div|h[1-6]|blockquote)>|<br\s*\/?>/gi, " ")))
+    .replace(/\s+/g, " ")
+    .trim();
+  const chars = Array.from(plain);
+  return chars.length > 140 ? `${chars.slice(0, 140).join("")}…` : plain;
+}
+
+function formatLeafDate(postDate, helper) {
+  const parsed = parseISO(helper.date_xml(postDate));
+  if (isValidDate(parsed)) return `${formatMonthDay(parsed)}, ${postDate.year()}`;
+  return helper.date(postDate);
+}
+
+function getFirstTag(post) {
+  const tags = collectItems(post?.tags).filter((tag) => tag?.name);
+  return tags[0]?.name || "";
+}
+
+function getCityTopics(siteTags, { page, config, helper }) {
   const langKey = helper.language_key(page);
   return collectItems(siteTags)
     .map((tag) => {
       if (!tag?.length) return null;
+      const label = CITY_LABELS[String(tag.name).trim().toLowerCase()];
+      if (!label) return null;
       const collection = helper.is_i18n_enabled() ? filterByLanguage(tag.posts, langKey, config || {}) : tag.posts;
       const count = collectItems(collection).filter((post) => !isEncrypted(post)).length;
       if (!count) return null;
       return {
-        name: tag.name,
+        name: label,
         count,
         url: helper.localized_tag_url(tag, langKey),
       };
     })
     .filter(Boolean)
-    .sort((a, b) => b.count - a.count || String(a.name).localeCompare(String(b.name)))
-    .slice(0, TOP_TOPIC_LIMIT);
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    .slice(0, CITY_LIMIT);
 }
 
 function getQingdaoPolaroids() {
@@ -87,27 +136,67 @@ module.exports = class extends Component {
     const { config, page, site, helper } = this.props;
     const langKey = helper.language_key(page);
 
-    const posts = getLanguagePosts(site?.posts, { page, config, helper }).filter((post) => !isEncrypted(post));
+    const posts = getLanguagePosts(site?.posts, { page, config, helper })
+      .filter((post) => !isEncrypted(post))
+      .sort((a, b) => b.date.valueOf() - a.date.valueOf());
     const yearCounts = new Map();
     for (const post of posts) {
       const year = post.date.year();
       yearCounts.set(year, (yearCounts.get(year) || 0) + 1);
     }
     const years = [...yearCounts].map(([year, count]) => ({ year, count })).sort((a, b) => b.year - a.year);
-    const topics = getTopTopics(site?.tags, { page, config, helper });
+    const cities = getCityTopics(site?.tags, { page, config, helper });
     const polaroids = getQingdaoPolaroids();
 
     const archiveUrl = ensureSlash(helper.localized_url_for(config.archive_generator?.path || "archives", langKey));
     const yearUrl = (year) => `${archiveUrl}?year=${year}`;
     const qingdaoGalleryUrl = ensureSlash(helper.localized_url_for("/gallery/locations/qingdao/", langKey));
 
-    const yearSpan =
-      years.length > 1
-        ? `’${String(years[years.length - 1].year).slice(-2)}–’${String(years[0].year).slice(-2)}`
-        : years.length === 1
-          ? `’${String(years[0].year).slice(-2)}`
-          : "";
     const totalWritingsLabel = `${posts.length} ${posts.length === 1 ? "writing" : "writings"}`;
+    const totalCitiesLabel = `${cities.length} ${cities.length === 1 ? "city" : "cities"}`;
+
+    const latestPost = posts[0];
+    const latestLeaf = latestPost
+      ? (() => {
+          const readMinutes = estimateReadMinutes(latestPost._content || latestPost.content);
+          return {
+            kind: "post",
+            key: latestPost.path,
+            url: helper.url_for(latestPost.link || latestPost.path),
+            title: latestPost.title,
+            date: formatLeafDate(latestPost.date, helper),
+            tag: getFirstTag(latestPost),
+            excerpt: extractLeafExcerpt(latestPost),
+            foot: readMinutes ? `${readMinutes} min` : String(latestPost.date.year()),
+          };
+        })()
+      : null;
+    const yearsLeaf = {
+      kind: "years",
+      key: "archive-years",
+      url: archiveUrl,
+      meta: totalWritingsLabel,
+      rows: years.slice(0, LEDGER_YEAR_LIMIT).map(({ year, count }) => ({
+        key: String(year),
+        label: String(year),
+        count,
+        url: yearUrl(year),
+      })),
+    };
+    const placesLeaf = cities.length
+      ? {
+          kind: "places",
+          key: "archive-places",
+          meta: totalCitiesLabel,
+          rows: cities.map((city) => ({
+            key: city.url,
+            label: city.name,
+            count: city.count,
+            url: city.url,
+          })),
+        }
+      : null;
+    const archiveLeaves = [latestLeaf, yearsLeaf, placesLeaf].filter(Boolean);
 
     const email = "gjx@linux.do";
     const title = config.home?.title || "GnixAij Oag";
@@ -139,7 +228,6 @@ module.exports = class extends Component {
           <div class="home-hero__top">
             <div class="home-hero__brand" style={`--i:${order++}`}>
               <h1 class="home-hero__title">{title}</h1>
-              <p class="home-hero__pronunciation">/nɪkˈsaɪdʒ oʊɡ/</p>
             </div>
 
             <div class="home-hero__about" style={`--i:${order++}`}>
@@ -164,10 +252,10 @@ module.exports = class extends Component {
                   <a
                     class="home-trigger home-trigger--archives"
                     href={archiveUrl}
-                    data-home-popover="home-archives-postcard"
+                    data-home-popover="home-archives-leaves"
                     data-home-placement="bottom"
                     aria-haspopup="dialog"
-                    aria-controls="home-archives-postcard"
+                    aria-controls="home-archives-leaves"
                     aria-expanded="false"
                   >
                     archives
@@ -199,105 +287,117 @@ module.exports = class extends Component {
           </div>
         </section>
 
-        {/* Archives 明信片：桌面悬停以双栏明信片展示年份与主题；触屏点击打开极简选择窗口。 */}
+        {/* Archives 书笺：桌面悬停扇形展开最新文章、年份索引与去过的城市三张卡片；触屏点击打开横向预览窗。 */}
         <div
-          id="home-archives-postcard"
-          class="home-postcard"
+          id="home-archives-leaves"
+          class="home-fan home-leaves"
           popover="manual"
           role="dialog"
           aria-label="Archive collections"
           data-home-card="archives"
         >
-          <header class="home-postcard__sheet-head">
-            <span class="home-postcard__sheet-title">Archive</span>
+          <header class="home-fan__sheet-head">
+            <div class="home-fan__sheet-title">
+              <span>Archive</span>
+              <span class="home-fan__sheet-meta">{totalWritingsLabel}</span>
+            </div>
             <button type="button" class="home-sheet-close" data-home-close aria-label="Close">
               <Icon name="x" size={18} />
             </button>
           </header>
 
-          <div class="home-postcard__grid">
-            <div class="home-postcard__left">
-              <a class="home-postcard__all" href={archiveUrl}>
-                <span class="home-postcard__all-copy">
-                  <span class="home-postcard__all-title home-postcard__all-title--desktop">Archive</span>
-                  <span class="home-postcard__all-title home-postcard__all-title--mobile">All writings</span>
-                  <span class="home-postcard__all-sub">{totalWritingsLabel}</span>
-                </span>
-                <span class="home-postcard__all-end">
-                  <span class="home-postcard__all-total">{posts.length}</span>
-                  <span class="home-postcard__arrow" aria-hidden="true">
-                    ↗
+          <div class="home-fan__deck">
+            {archiveLeaves.map((leaf, index) =>
+              leaf.kind === "post" ? (
+                <a
+                  key={leaf.key}
+                  class="home-fan__card home-leaf"
+                  href={leaf.url}
+                  style={`--slot:${index}`}
+                  aria-label={`${leaf.title} · ${leaf.date}`}
+                >
+                  <span class="home-leaf__head">
+                    <span class="home-leaf__date">{leaf.date}</span>
+                    {leaf.tag ? <span class="home-leaf__tag">{leaf.tag}</span> : null}
                   </span>
-                </span>
-              </a>
-
-              {years.length ? (
-                <ul class="home-postcard__years" aria-label="Years">
-                  {years.map(({ year, count }) => (
-                    <li key={year}>
-                      <a class="home-postcard__row" href={yearUrl(year)}>
-                        <span class="home-postcard__year">{year}</span>
-                        <span class="home-postcard__row-end">
-                          <span class="home-postcard__count">{count}</span>
-                          <span class="home-postcard__row-arrow" aria-hidden="true">
-                            ↗
-                          </span>
-                        </span>
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-
-            <div class="home-postcard__right">
-              <div class="home-postcard__postal" aria-hidden="true">
-                <div class="home-postcard__stamp">
-                  <span class="home-postcard__stamp-mark">GA.O</span>
-                  {yearSpan ? <span class="home-postcard__stamp-span">{yearSpan}</span> : null}
-                </div>
-              </div>
-
-              {topics.length ? (
-                <ul class="home-postcard__topics" aria-label="Topics">
-                  {topics.map((topic) => (
-                    <li key={topic.url}>
-                      <a class="home-postcard__topic" href={topic.url}>
-                        <span class="home-postcard__topic-name">{topic.name}</span>
-                        <span class="home-postcard__count">{topic.count}</span>
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
+                  <span class="home-leaf__title">{leaf.title}</span>
+                  <span class="home-leaf__body">
+                    {leaf.excerpt ? <span class="home-leaf__excerpt">{leaf.excerpt}</span> : null}
+                  </span>
+                  <span class="home-leaf__foot">
+                    <span>{leaf.foot}</span>
+                    <span class="home-leaf__arrow" aria-hidden="true">
+                      ↗
+                    </span>
+                  </span>
+                </a>
+              ) : (
+                <section
+                  key={leaf.key}
+                  class="home-fan__card home-leaf home-leaf--ledger"
+                  style={`--slot:${index}`}
+                  aria-label={leaf.kind === "years" ? "Years" : "Places"}
+                >
+                  <div class="home-leaf__head">
+                    <span class="home-leaf__date">{leaf.meta}</span>
+                  </div>
+                  {leaf.kind === "years" ? (
+                    <a class="home-leaf__title home-leaf__title--link" href={leaf.url}>
+                      <span>Archive</span>
+                      <span class="home-leaf__arrow" aria-hidden="true">
+                        ↗
+                      </span>
+                    </a>
+                  ) : (
+                    <span class="home-leaf__title">Places</span>
+                  )}
+                  <div class="home-leaf__body home-leaf__body--ledger">
+                    <ul class="home-leaf__ledger">
+                      {leaf.rows.map((row) => (
+                        <li key={row.key}>
+                          <a class="home-leaf__ledger-row" href={row.url}>
+                            <span class="home-leaf__ledger-label">{row.label}</span>
+                            <span class="home-leaf__ledger-count">{row.count}</span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </section>
+              ),
+            )}
           </div>
+
+          <a class="home-fan__more" href={archiveUrl}>
+            <span>All writings</span>
+            <span aria-hidden="true">↗</span>
+          </a>
         </div>
 
         {/* Qingdao 拍立得：桌面悬停扇形展开三张青岛照片；触屏点击打开照片预览选择窗口。 */}
         <div
           id="home-qingdao-polaroids"
-          class="home-polaroids"
+          class="home-fan home-polaroids"
           popover="manual"
           role="dialog"
           aria-label="Qingdao photographs"
           data-home-card="qingdao"
         >
-          <header class="home-polaroids__sheet-head">
-            <div class="home-postcard__sheet-title">
+          <header class="home-fan__sheet-head">
+            <div class="home-fan__sheet-title">
               <span>Qingdao</span>
-              <span class="home-postcard__sheet-meta">Shandong</span>
+              <span class="home-fan__sheet-meta">Shandong</span>
             </div>
             <button type="button" class="home-sheet-close" data-home-close aria-label="Close">
               <Icon name="x" size={18} />
             </button>
           </header>
 
-          <div class="home-polaroids__deck">
+          <div class="home-fan__deck">
             {polaroids.map((photo, index) => (
               <a
                 key={photo.id}
-                class="home-polaroid"
+                class="home-fan__card home-polaroid"
                 href={qingdaoGalleryUrl}
                 style={`--slot:${index}`}
                 aria-label={`${photo.title} · ${photo.date}`}
@@ -322,7 +422,7 @@ module.exports = class extends Component {
             ))}
           </div>
 
-          <a class="home-polaroids__more" href={qingdaoGalleryUrl}>
+          <a class="home-fan__more" href={qingdaoGalleryUrl}>
             <span>Qingdao in Gallery</span>
             <span aria-hidden="true">↗</span>
           </a>

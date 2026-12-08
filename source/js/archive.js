@@ -12,7 +12,6 @@ function initArchiveYears() {
   const countEl = page.querySelector("[data-archive-count]");
   const wordEl = page.querySelector("[data-archive-count-word]");
   const groupsBox = page.querySelector(".archive-groups");
-  const breadcrumb = getNavbarBreadcrumb();
   const counts = new Map((button.dataset.yearCounts || "").split(" ").filter(Boolean).map((p) => p.split(":")));
   const years = [...counts.keys()].sort((a, b) => Number(b) - Number(a));
   const thisYear = String(new Date().getFullYear());
@@ -26,7 +25,6 @@ function initArchiveYears() {
       value.textContent = shortYear;
       requestAnimationFrame(() => value.classList.remove("is-rolling"));
     }
-    breadcrumb?.setMeta(shortYear);
     button.setAttribute("aria-label", `${year} ${button.dataset.switchLabel || ""}`.trim());
   }
 

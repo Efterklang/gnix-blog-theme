@@ -1,5 +1,5 @@
-// Bound original-image downloads and decoding without starting offscreen work.
-export function createImageQueue({ load, canStart = () => true, isPaused = () => false, concurrency = 2 }) {
+// Bound image downloads and decoding while prioritizing on-screen tiles.
+export function createImageQueue({ load, canStart = () => true, priority = () => 0, isPaused = () => false, concurrency = 6 }) {
   const pending = new Set();
   const running = new Map();
 
@@ -15,11 +15,17 @@ export function createImageQueue({ load, canStart = () => true, isPaused = () =>
   }
 
   function drain() {
-    if (isPaused()) return;
+    if (isPaused() || running.size >= concurrency || !pending.size) return;
+    const ready = [];
     for (const item of pending) {
-      if (running.size >= concurrency) break;
-      if (canStart(item)) start(item);
+      if (canStart(item)) ready.push(item);
       else pending.delete(item);
+    }
+    if (!ready.length) return;
+    ready.sort((a, b) => priority(a) - priority(b));
+    for (const item of ready) {
+      if (running.size >= concurrency) break;
+      start(item);
     }
   }
 

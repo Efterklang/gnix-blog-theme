@@ -1,6 +1,6 @@
 import { attachViewerZoom } from "./gallery-zoom.js";
 
-export function createGalleryViewer(viewer, { onShow, onClose } = {}) {
+export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
   if (!viewer || typeof viewer.showModal !== "function") return null;
 
   const stage = viewer.querySelector("[data-viewer-stage]");
@@ -80,6 +80,7 @@ export function createGalleryViewer(viewer, { onShow, onClose } = {}) {
           fitPhoto();
         }
       }
+      onLoad?.(item, image);
     };
     image.src = item.src;
 

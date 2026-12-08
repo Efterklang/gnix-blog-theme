@@ -67,11 +67,11 @@ function initGalleryMap() {
       const src = img.dataset.src;
       if (!src) return;
       delete img.dataset.src;
-      await new Promise((r) => { img.addEventListener("load", r, { once: true }); img.addEventListener("error", r, { once: true }); img.src = src; });
+      await new Promise((r) => { img.addEventListener("load", r, { once: true }); img.addEventListener("error", r, { once: true }); img.src = src; if (img.complete && img.naturalWidth > 1) r(); });
       try { if (img.naturalWidth > 1) await img.decode(); } catch {}
       if (img.naturalWidth > 1) img.classList.add("is-loaded");
     },
-    concurrency: 2,
+    concurrency: 6,
   });
 
   let map = null, allPhotos = [], filteredPhotos = [], markers = [], selectedId = null, currentDark = isDarkTheme();
@@ -158,7 +158,7 @@ function initGalleryMap() {
       grid.append(btn);
     });
     panelBody.replaceChildren(grid);
-    breadcrumb?.setLabel(place ? `${place} · ${group.length}` : `${group.length}`);
+    breadcrumb?.setLabel(place || null);
     panel.hidden = false;
   }
 
