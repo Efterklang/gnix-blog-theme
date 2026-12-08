@@ -1,5 +1,6 @@
 const { Component, Fragment, cacheComponent } = require("../../include/util/common");
 const { Icon } = require("../../include/util/lucide");
+const { isChangelogPage } = require("../../include/util/changelog");
 const NavbarBreadcrumb = require("./navbar_breadcrumb");
 
 // 一条顶栏，所有尺寸同一份标记：左侧站名缩写 + 统一面包屑组件，右侧偏好与搜索。顶栏吸顶常驻。
@@ -167,6 +168,15 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
       target: "archive-topic-picker",
       label: page.tag || "Topics",
       title: "Browse topics",
+    };
+  }
+
+  if (isChangelogPage(page)) {
+    breadcrumb = {
+      kind: "changelog",
+      target: "changelog-nav-popover",
+      label: "Changelog",
+      title: "Browse changelog",
     };
   }
 

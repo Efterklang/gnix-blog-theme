@@ -1,85 +1,122 @@
-.main-content:has(> .changelog-page) { max-width: 78rem; padding: 2.5rem var(--page-margin) 0; }
+.main-content:has(> .changelog-page) { max-width: min(100%, var(--editorial-measure)); padding: var(--editorial-top) var(--page-margin) 6rem; }
 x-changelog { display: block; color: var(--title-text-color); font-family: var(--font-sans-serif); }
 x-changelog *, x-changelog *::before, x-changelog *::after { box-sizing: border-box; }
 x-changelog [hidden] { display: none !important; }
 x-changelog a { text-decoration: none; }
-.changelog-header { display: flex; justify-content: space-between; align-items: end; gap: 2rem; padding-bottom: 2.5rem; }
-.changelog-header h1 { display: flex; align-items: baseline; gap: 0.25em; margin: 0; font-family: var(--font-sans-serif); font-size: var(--type-editorial-size); font-weight: 700; line-height: var(--type-editorial-leading); letter-spacing: var(--type-editorial-tracking); }
-.changelog-total { padding-top: 0.4em; color: var(--sub-text-color); font: 400 var(--type-label-size) / 1 var(--font-mono); letter-spacing: 0; }
-.changelog-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-block: 1.25rem; border-block: 0.5px solid var(--rule); }
-.changelog-filters { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.changelog-filter { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 38px; padding: 0.4rem 0.8rem; border: 0.5px solid var(--edge-color); border-radius: 999px; background: transparent; color: var(--sub-text-color); font: var(--type-ui-font); cursor: pointer; }
-.changelog-filter[aria-pressed="true"] { border-color: var(--title-text-color); color: var(--title-text-color); background: var(--hover-fill); }
-.changelog-filter span { color: var(--sub-text-color); font: var(--type-label-size) / 1.5 var(--font-mono); font-variant-numeric: tabular-nums; }
-.changelog-filter i, .changelog-kind i { flex-shrink: 0; display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--kind-color, var(--overlay1)); }
+.changelog-header { padding-bottom: var(--editorial-header-gap); border-bottom: 0.5px solid var(--rule); }
+.changelog-header__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.75rem 1.25rem; }
+.changelog-header h1 { margin: 0; color: var(--title-text-color); font-family: var(--font-sans-serif); font-size: var(--type-editorial-size); font-weight: 700; line-height: var(--type-editorial-leading); letter-spacing: var(--type-editorial-tracking); }
+.changelog-header__meta { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.75rem; }
+.changelog-total { color: var(--sub-text-color); font-family: var(--font-mono); font-size: var(--type-ui-size); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; line-height: 1.2; }
+.changelog-reset { padding: 0; border: 0; background: transparent; color: var(--sub-text-color); font: var(--type-caption-size) / 1.2 var(--font-mono); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in oklab, var(--title-text-color) 32%, transparent); cursor: pointer; transition: color 140ms ease, text-decoration-color 140ms ease; &:hover { color: var(--title-text-color); text-decoration-color: var(--title-text-color); } }
+.changelog-nav-popover { --popup-inset: var(--popup-top) auto auto var(--page-margin); --popup-width: 17.5rem; --popup-padding: 0; --popup-radius: 10px; }
+.changelog-nav-popover:popover-open::backdrop { background: transparent; }
+.changelog-popover__section { padding: 0.5rem 0.625rem; border-bottom: 0.5px solid var(--rule); }
+.changelog-popover__years, .changelog-popover__filters { display: flex; flex-wrap: wrap; gap: 2px; }
+.changelog-popover__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 1.875rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sub-text-color);
+  font: var(--type-caption-size) / 1 var(--font-sans-serif);
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease, transform 120ms var(--ease-out);
+  &[aria-pressed="true"] { background: var(--hover-fill); color: var(--title-text-color); font-weight: var(--font-weight-medium); }
+  &[aria-pressed="true"] i { opacity: 1; }
+  &:active { transform: scale(0.96); }
+}
+.changelog-popover__years .changelog-popover__chip { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.changelog-popover__chip span { color: var(--sub-text-color); font: 0.6875rem / 1 var(--font-mono); font-variant-numeric: tabular-nums; opacity: 0.65; }
+.changelog-popover__chip[aria-pressed="true"] span { color: var(--title-text-color); opacity: 0.85; }
+.changelog-popover__chip i, .changelog-kind i { flex-shrink: 0; display: block; width: 5px; height: 5px; border-radius: 50%; background: var(--kind-color, var(--overlay1)); opacity: 0.78; }
 x-changelog [data-kind="Feat"] { --kind-color: var(--green); }
 x-changelog [data-kind="uiux"] { --kind-color: var(--lavender); }
 x-changelog [data-kind="Perf"] { --kind-color: var(--yellow); }
 x-changelog [data-kind="fix"] { --kind-color: var(--red); }
 x-changelog [data-kind="refactor"] { --kind-color: var(--mauve); }
-.changelog-layout { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: clamp(2rem, 5vw, 5rem); padding-top: 2rem; }
-.changelog-sidebar { position: sticky; top: calc(var(--navbar-height) + 2rem); align-self: start; max-height: calc(100svh - var(--navbar-height) - 3rem); overflow-y: auto; scrollbar-width: thin; padding: 2px; }
-.changelog-year-select { appearance: none; -webkit-appearance: none; width: 100%; min-height: 44px; padding: 0.5rem 0.6rem; border: 0.5px solid var(--edge-color); border-radius: var(--radius-sm); background: var(--base); color: var(--title-text-color); font: var(--type-ui-font); cursor: pointer; }
-.changelog-month-nav { margin-top: 1.5rem; }
-.changelog-nav-year { border-bottom: 0.5px solid var(--rule); }
-.changelog-nav-year > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font: 500 var(--type-ui-size) / 1.5 var(--font-mono); cursor: pointer; list-style: none; }
-.changelog-nav-year > summary::-webkit-details-marker { display: none; }
-.changelog-nav-year[open] > summary svg { transform: rotate(180deg); }
-.changelog-nav-year > div { padding-bottom: 0.75rem; }
-.changelog-month-nav a { display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding: 0.4rem 0.6rem; border-left: 1px solid transparent; color: var(--sub-text-color); font-size: var(--type-ui-size); }
-.changelog-month-nav a > span:last-child { font: var(--type-label-size) / 1.5 var(--font-mono); }
-.changelog-month-nav a[aria-current] { border-color: var(--title-text-color); color: var(--title-text-color); background: var(--hover-fill); }
-.changelog-feed { min-width: 0; }
-.changelog-month { scroll-margin-top: calc(var(--navbar-height) + 1.5rem); }
-.changelog-month + .changelog-month { margin-top: 2.5rem; }
-.changelog-month-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-bottom: 1rem; border-bottom: 0.5px solid var(--edge-color); }
-.changelog-month-heading h2 { margin: 0; font: var(--type-subtitle-font); letter-spacing: var(--type-heading-tracking); }
-.changelog-month-heading > span { color: var(--sub-text-color); font: var(--type-label-size) / 1.5 var(--font-mono); }
-.changelog-entry { border-bottom: 0.5px solid var(--rule); scroll-margin-top: calc(var(--navbar-height) + 1.5rem); }
-.changelog-row { display: grid; grid-template-columns: 4rem minmax(0, 1fr) 1rem; align-items: start; gap: 1.5rem; padding: 1.5rem 0; list-style: none; cursor: pointer; }
-.changelog-row::-webkit-details-marker { display: none; }
-.changelog-row time { padding-top: 0.15rem; color: var(--sub-text-color); font: var(--type-ui-size) / 1.5 var(--font-mono); font-variant-numeric: tabular-nums; }
-.changelog-row-body { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
-.changelog-kind { display: flex; align-items: center; gap: 0.5rem; color: var(--sub-text-color); font: 500 var(--type-label-size) / 1.5 var(--font-sans-serif); }
-.changelog-entry-title { color: var(--title-text-color); font: var(--type-subtitle-font); font-weight: 500; overflow-wrap: anywhere; }
-.changelog-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--sub-text-color); font: var(--type-body-spaced-font); overflow-wrap: anywhere; }
-.changelog-entry[open] .changelog-preview { display: none; }
-.changelog-chevron { display: flex; color: var(--sub-text-color); padding-top: 0.1rem; }
-.changelog-entry[open] .changelog-chevron svg { transform: rotate(180deg); }
-.changelog-detail { padding: 0 2.5rem 1.5rem 5.5rem; color: var(--sub-text-color); font: var(--type-body-size) / var(--type-paragraph-leading) var(--font-sans-serif); overflow-wrap: anywhere; }
-.changelog-detail p { margin: 0 0 0.8rem; }
-.changelog-detail a { color: var(--title-text-color); text-decoration: underline; text-underline-offset: 3px; }
-.changelog-detail .changelog-permalink { display: inline-flex; align-items: center; min-height: 36px; margin-top: 0.25rem; color: var(--sub-text-color); font: var(--type-label-size) / 1.5 var(--font-mono); text-decoration: none; }
-.changelog-empty { min-height: 18rem; padding-top: 3rem; color: var(--sub-text-color); font: var(--type-body-spaced-font); }
-.changelog-empty button { min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--title-text-color); font: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-x-changelog :is(a, button, select, summary):focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
+.changelog-popover__nav { display: flex; flex-direction: column; gap: 0.625rem; max-height: min(22rem, 48dvh); overflow-y: auto; overscroll-behavior: contain; padding: 0.5rem 0.625rem 0.625rem; scrollbar-width: thin; }
+.changelog-popover__year-group { display: flex; flex-direction: column; gap: 0.25rem; }
+.changelog-popover__year-label { padding: 0 0.375rem; color: var(--sub-text-color); font: 600 0.6875rem / 1.4 var(--font-mono); letter-spacing: 0.06em; opacity: 0.65; }
+.changelog-popover__months { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
+.changelog-popover__month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+  border-radius: 6px;
+  color: var(--sub-text-color);
+  font: var(--type-ui-font);
+  transition: color 120ms ease, background-color 120ms ease;
+  &[aria-current] { background: var(--hover-fill); color: var(--title-text-color); font-weight: var(--font-weight-medium); }
+}
+.changelog-popover__month > span:last-child { font: 0.6875rem / 1 var(--font-mono); font-variant-numeric: tabular-nums; opacity: 0.62; }
+.changelog-popover__month[aria-current] > span:last-child { color: var(--title-text-color); opacity: 0.85; }
+.changelog-timeline { --rail-width: 7.5rem; --spine-gap: 3rem; --spine-x: calc(var(--rail-width) + var(--spine-gap) / 2); max-width: calc(var(--rail-width) + var(--spine-gap) + 42rem); margin-inline: auto; padding-top: clamp(2.5rem, 5svh, 4rem); }
+.changelog-month { scroll-margin-top: calc(var(--navbar-height) + 1.75rem); }
+.changelog-month + .changelog-month { margin-top: clamp(3.25rem, 6.5svh, 5rem); }
+.changelog-month__head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-bottom: 0.875rem; border-bottom: 0.5px solid var(--rule); }
+.changelog-month__title { display: inline-flex; align-items: baseline; gap: 0.6rem; margin: 0; }
+.changelog-month__name { color: var(--title-text-color); font-family: "Gentium", "Times New Roman", Times, Georgia, serif; font-size: 1.5rem; font-style: italic; font-weight: 400; line-height: 1.15; letter-spacing: 0.005em; }
+.changelog-month__year { color: var(--sub-text-color); font-family: var(--font-mono); font-size: var(--type-caption-size); font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; opacity: 0.72; }
+.changelog-month__count { color: var(--sub-text-color); font-family: var(--font-mono); font-size: var(--type-caption-size); font-variant-numeric: tabular-nums; letter-spacing: 0.06em; opacity: 0.55; }
+.changelog-days { position: relative; padding-top: 2rem; }
+.changelog-days::before { content: ""; position: absolute; top: 0; bottom: 0.5rem; left: var(--spine-x); width: 1px; background: var(--rule); pointer-events: none; }
+.changelog-day { position: relative; display: grid; grid-template-columns: var(--rail-width) minmax(0, 1fr); column-gap: var(--spine-gap); align-items: start; scroll-margin-top: calc(var(--navbar-height) + 1.75rem); }
+.changelog-day + .changelog-day { margin-top: clamp(2.25rem, 4.5svh, 3.25rem); }
+.changelog-day__rail { position: sticky; top: calc(var(--navbar-height) + 1.75rem); display: flex; align-items: center; justify-content: flex-end; min-height: 1.5rem; }
+.changelog-day__date { color: var(--sub-text-color); font-family: var(--font-mono); font-size: var(--type-caption-size); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; line-height: 1.5; transition: color 140ms ease; }
+.changelog-day__node { position: absolute; right: calc(var(--spine-gap) / -2 - 4px); width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid color-mix(in oklab, var(--title-text-color) 28%, transparent); background: var(--mantle); transition: border-color 160ms ease, background-color 160ms ease, transform 180ms var(--ease-out); }
+.changelog-day__items { display: flex; flex-direction: column; gap: 1.5rem; min-width: 0; padding-top: 0.05rem; }
+.changelog-entry { min-width: 0; scroll-margin-top: calc(var(--navbar-height) + 1.75rem); }
+.changelog-kind { display: inline-flex; align-items: center; gap: 0.45rem; margin-bottom: 0.45rem; color: var(--sub-text-color); font-family: var(--font-label); font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.06em; line-height: 1.2; text-transform: uppercase; }
+.changelog-entry-title { margin: 0 0 0.5rem; color: var(--title-text-color); font-family: var(--article-font-family); font-size: calc(var(--article-font-size) * 1.0625); font-weight: var(--font-weight-semibold); line-height: 1.45; letter-spacing: -0.015em; overflow-wrap: anywhere; text-wrap: balance; }
+.changelog-body { color: var(--sub-text-color); font-family: var(--article-font-family); font-size: calc(var(--article-font-size) * 0.9375); line-height: 1.75; overflow-wrap: anywhere; text-wrap: pretty; }
+.changelog-body--lead { color: var(--title-text-color); }
+.changelog-body p { margin: 0; }
+.changelog-body p + p { margin-top: 0.65rem; }
+.changelog-list { display: flex; flex-direction: column; gap: 0.55rem; margin: 0; padding: 0; list-style: none; }
+.changelog-list li { position: relative; padding-left: 1rem; }
+.changelog-list li::before { content: ""; position: absolute; left: 0; top: 0.8em; width: 0.4rem; height: 1px; background: color-mix(in oklab, var(--sub-text-color) 45%, transparent); }
+.changelog-body a { color: var(--title-text-color); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in oklab, var(--title-text-color) 36%, transparent); transition: text-decoration-color 140ms ease; }
+.changelog-body a:hover { text-decoration-color: var(--title-text-color); }
+.changelog-more { margin-top: 0.65rem; }
+.changelog-more > summary { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 1.75rem; color: var(--sub-text-color); font: var(--type-caption-size) / 1.4 var(--font-mono); cursor: pointer; list-style: none; transition: color 140ms ease; &::before { content: "+"; } }
+.changelog-more > summary::-webkit-details-marker { display: none; }
+.changelog-more[open] > summary { margin-bottom: 0.55rem; color: var(--title-text-color); &::before { content: "−"; } }
+.changelog-empty { min-height: 14rem; padding-top: 3rem; color: var(--sub-text-color); font: var(--type-body-spaced-font); }
+.changelog-empty p { margin: 0 0 0.5rem; }
+.changelog-empty button { min-height: 2.75rem; padding: 0; border: 0; background: transparent; color: var(--title-text-color); font: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+x-changelog :is(a, button, summary):focus-visible { outline: 2px solid var(--title-text-color); outline-offset: 3px; border-radius: 2px; }
 @media (hover: hover) and (pointer: fine) {
-  .changelog-filter:hover { border-color: var(--title-text-color); color: var(--title-text-color); }
-  .changelog-month-nav a:hover, .changelog-permalink:hover { color: var(--title-text-color); }
-  .changelog-row:hover .changelog-entry-title { text-decoration: underline; text-decoration-color: var(--edge-color); text-underline-offset: 4px; }
+  .changelog-popover__chip:hover, .changelog-popover__month:hover { background: var(--hover-fill); color: var(--title-text-color); }
+  .changelog-popover__chip:hover i { opacity: 1; }
+  .changelog-day:hover .changelog-day__date, .changelog-day__date:hover, .changelog-more > summary:hover { color: var(--title-text-color); }
+  .changelog-day:hover .changelog-day__node { border-color: var(--title-text-color); background: var(--title-text-color); transform: scale(1.15); }
 }
-@media (max-width: 760px) {
-  .main-content:has(> .changelog-page) { padding-top: 1.5rem; }
-  .changelog-header { flex-direction: column; align-items: start; gap: 1.25rem; padding-bottom: 1.5rem; }
-  .changelog-toolbar { align-items: start; flex-direction: column; }
-  .changelog-filter { min-height: 44px; padding-inline: 0.7rem; }
-  .changelog-layout { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding-top: 1.5rem; }
-  .changelog-sidebar { position: static; max-height: none; overflow: visible; }
-  .changelog-year-select { width: auto; min-width: 8rem; }
-  .changelog-month-nav { display: flex; gap: 1rem; overflow-x: auto; margin-top: 1rem; padding-bottom: 0.4rem; }
-  .changelog-nav-year { flex-shrink: 0; border: 0; }
-  .changelog-nav-year > summary { min-height: 36px; gap: 0.5rem; }
-  .changelog-nav-year > div { display: flex; padding-bottom: 0; }
-  .changelog-month-nav a { min-height: 44px; gap: 0.6rem; white-space: nowrap; padding-inline: 0.75rem; }
-  .changelog-month-nav a > span:last-child { display: none; }
-  .changelog-row { grid-template-columns: 2.8rem minmax(0, 1fr) 1rem; gap: 0.75rem; padding-block: 1.25rem; }
-  .changelog-entry-title { font-size: 1rem; }
-  .changelog-detail { padding: 0 0 1.25rem 3.55rem; }
+@media (max-width: 720px) {
+  .main-content:has(> .changelog-page) { padding: 1rem var(--page-margin) 4rem; }
+  .changelog-header__title { row-gap: 0.5rem; }
+  .changelog-total { font-size: var(--label-size); }
+  .changelog-timeline { --rail-width: 0px; --spine-gap: 0px; --spine-x: 3px; padding-top: 2rem; }
+  .changelog-month + .changelog-month { margin-top: 2.75rem; }
+  .changelog-month__name { font-size: 1.3125rem; }
+  .changelog-days { padding-top: 1.5rem; }
+  .changelog-day { grid-template-columns: minmax(0, 1fr); gap: 0.35rem; padding-left: 1.375rem; }
+  .changelog-day + .changelog-day { margin-top: 2rem; }
+  .changelog-day__rail { position: static; justify-content: flex-start; min-height: auto; }
+  .changelog-day__node { left: 0; right: auto; top: 0.35rem; }
+  .changelog-day__items { gap: 1.25rem; padding-top: 0; }
 }
-@media (max-width: 380px) {
-  .changelog-row { grid-template-columns: minmax(0, 1fr) 1rem; gap: 0.6rem; }
-  .changelog-row time { grid-column: 1; grid-row: 1; }
-  .changelog-chevron { grid-column: 2; grid-row: 1; }
-  .changelog-row-body { grid-column: 1 / -1; }
-  .changelog-detail { padding-left: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  :root.gnix-revealed:not(.gnix-vt) .changelog-header { animation: gnix-editorial-enter 420ms var(--ease-out) backwards; }
+  :root.gnix-revealed:not(.gnix-vt) .changelog-timeline { animation: gnix-editorial-enter 420ms var(--ease-out) 55ms backwards; }
+}
+@media (prefers-reduced-motion: reduce) {
+  x-changelog :is(a, button, summary), .changelog-day__node { transition: none; }
 }
