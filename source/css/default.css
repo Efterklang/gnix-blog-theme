@@ -7,7 +7,7 @@
   --font-sans-serif: "Helvetica Neue", Helvetica, Arial, system-ui, var(--font-symbols), sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", var(--font-symbols), monospace;
   --font-handwritten: "Bradley Hand", XingKai SC, var(--font-symbols), cursive;
-  --article-font-size: clamp(1rem, 0.96rem + 0.18vw, 1.0625rem);
+  --article-font-size: 14px;
   --article-font-family: var(--font-sans-serif);
   --font-weight-regular: 400;
   --font-weight-medium: 500;
