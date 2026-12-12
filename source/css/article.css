@@ -512,10 +512,10 @@ a strong { color: currentColor; }
   background: var(--hover-fill);
   img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
 }
-.article-dateline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; padding-top: 1.5rem; border-top: 0.5px solid var(--archive-hairline, color-mix(in oklab, var(--sub-text-color) 18%, transparent)); }
+.article-dateline { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 1.125rem 1.5rem; padding-top: 1.5rem; border-top: 0.5px solid var(--archive-hairline, color-mix(in oklab, var(--sub-text-color) 18%, transparent)); }
 .article-dateline__item { display: grid; align-content: start; gap: 0.35rem; min-width: 0; }
-.article-dateline__label { color: color-mix(in oklab, var(--sub-text-color) 75%, transparent); font-family: var(--font-label); font-size: var(--label-size); font-weight: var(--label-weight); letter-spacing: var(--label-tracking); line-height: 1.2; text-transform: uppercase; }
-.article-dateline__value { margin: 0; color: var(--title-text-color); font-family: var(--font-mono); font-size: var(--type-caption-size); font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; line-height: 1.5; text-transform: uppercase; overflow-wrap: anywhere; }
+.article-dateline__label { color: color-mix(in oklab, var(--sub-text-color) 75%, transparent); font-family: var(--font-label); font-size: var(--label-size); font-weight: var(--label-weight); letter-spacing: 0.01em; line-height: 1.2; }
+.article-dateline__value { margin: 0; color: var(--title-text-color); font-family: var(--font-mono); font-size: var(--type-caption-size); font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; line-height: 1.5; overflow-wrap: anywhere; }
 .article-opening__sheet {
   display: flex;
   flex-direction: column;
@@ -533,7 +533,7 @@ a strong { color: currentColor; }
   .article-dateline__value { text-align: right; }
   .article-dateline__tags { justify-content: flex-end; }
 }
-.article-opening__sheet-label { padding-bottom: 0.5rem; border-bottom: 0.5px solid var(--archive-hairline, color-mix(in oklab, var(--sub-text-color) 18%, transparent)); color: color-mix(in oklab, var(--sub-text-color) 65%, transparent); font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.12em; text-transform: uppercase; }
+.article-opening__sheet-label { padding-bottom: 0.5rem; border-bottom: 0.5px solid var(--archive-hairline, color-mix(in oklab, var(--sub-text-color) 18%, transparent)); color: color-mix(in oklab, var(--sub-text-color) 65%, transparent); font-family: var(--font-mono); font-size: var(--label-size); letter-spacing: 0.02em; }
 .article-dateline__tags {
   display: flex;
   flex-wrap: wrap;

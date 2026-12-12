@@ -4,6 +4,7 @@ const { Icon } = require("../include/util/lucide");
 const { filterByLanguage, getDefaultLanguageKey } = require("../include/util/i18n");
 const { isEncrypted } = require("../include/hexo/encrypt");
 const { withImageParams } = require("../include/util/image");
+const { getPostAlbums } = require("../include/util/gallery");
 const NavigationPicker = require("./common/navigation_picker");
 
 const COMMON_TOPIC_LIMIT = 12;
@@ -130,7 +131,7 @@ function getPostTags(post, tagUrl) {
 }
 
 // 季节组：迁移为带微小序列计数的标题风格（如 Autumn / 02）
-function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, formatReadTime, coverSrc, tagUrl, url_for, date_xml, date }) {
+function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, formatReadTime, coverSrc, tagUrl, albumsFor, url_for, date_xml, date }) {
   const countStr = String(posts.length).padStart(2, "0");
   return (
     <section id={sectionId} class={`archive-group ${marker}`} data-years={years} aria-labelledby={`${sectionId}-title`}>
@@ -158,6 +159,7 @@ function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, 
               excerpt={excerpt}
               cover={coverSrc(post.cover)}
               tags={getPostTags(post, tagUrl)}
+              albums={albumsFor(post)}
               readTime={readMinutes ? formatReadTime(readMinutes) : null}
             />
           );
@@ -297,6 +299,7 @@ module.exports = class extends Component {
         formatReadTime,
         coverSrc,
         tagUrl: (tag) => helper.localized_tag_url(tag, helper.language_key(page)),
+        albumsFor: (post) => getPostAlbums(post, site?.data?.gallery, helper, page),
         url_for,
         date_xml,
         date,
@@ -404,7 +407,6 @@ module.exports = class extends Component {
                   <img class="archive-inspector__img" alt="" decoding="async" />
                 </figure>
               </a>
-              <a class="archive-inspector__title"></a>
               <div class="archive-inspector__excerpt"></div>
               <dl class="archive-inspector__meta"></dl>
             </aside>

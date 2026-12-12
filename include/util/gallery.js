@@ -164,4 +164,45 @@ function enhanceGalleryLinks(content, gallery, helper) {
   });
 }
 
-module.exports = { topicFromPath, locationFromExif, enrichGps, buildTopics, buildLocations, enhanceGalleryLinks, displayUrl, thumbUrl, placeId };
+function getPostAlbums(post, gallery, helper, page = post) {
+  if (!post || !gallery?.topics?.length) return [];
+  let content = String(post._content || post.content || "");
+  if (post.cover) content += `\n${post.cover}`;
+  let decoded = content;
+  try {
+    decoded = decodeURIComponent(content);
+  } catch {
+    /* Keep raw Markdown when malformed escapes appear. */
+  }
+  const langKey = typeof helper?.language_key === "function" ? helper.language_key(page) : null;
+  const locale = typeof helper?.language_locale === "function" ? helper.language_locale(page) : page?.lang || "";
+  const chinese = String(locale).toLowerCase().startsWith("zh");
+  const tagLists = [...decoded.matchAll(/[?&]tags=([^&"'()\s<>]+)/gi)].map((m) => m[1].split(",").map((part) => part.trim()));
+
+  const matched = [];
+  for (const topic of gallery.topics) {
+    if (!topic?.id || !topic.sourcePath) continue;
+    const folder = topic.sourcePath.slice(7, -1);
+    const mentions = decoded.split(`/${topic.sourcePath}`).length - 1;
+    const escapedId = topic.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pathMatch = new RegExp(`/gallery/${escapedId}(?:/|["')\\s?#]|$)`).test(content);
+    const tagMatch = tagLists.some((list) => list.includes(folder));
+    const linked = pathMatch || tagMatch;
+    if (!linked && (topic.id === "misc" || mentions === 0)) continue;
+    const rawUrl = typeof helper?.localized_url_for === "function" ? helper.localized_url_for(`/gallery/${topic.id}/`, langKey) : `/gallery/${topic.id}/`;
+    const url = String(rawUrl).endsWith("/") ? String(rawUrl) : `${rawUrl}/`;
+    matched.push({
+      id: topic.id,
+      title: chinese ? topic.title : topic.titleEn || topic.title,
+      url,
+      count: topic.count || 0,
+      linked,
+      mentions,
+    });
+  }
+  return matched
+    .sort((a, b) => Number(b.linked) - Number(a.linked) || b.mentions - a.mentions)
+    .map(({ id, title, url, count }) => ({ id, title, url, count }));
+}
+
+module.exports = { topicFromPath, locationFromExif, enrichGps, buildTopics, buildLocations, enhanceGalleryLinks, getPostAlbums, displayUrl, thumbUrl, placeId };

@@ -222,7 +222,6 @@ function initArchiveInspector() {
   const coverLink = panel.querySelector(".archive-inspector__cover-link");
   const figure = panel.querySelector(".archive-inspector__cover");
   const img = panel.querySelector(".archive-inspector__img");
-  const title = panel.querySelector(".archive-inspector__title");
   const excerpt = panel.querySelector(".archive-inspector__excerpt");
   const meta = panel.querySelector(".archive-inspector__meta");
   const groups = page.querySelector(".archive-groups");
@@ -303,8 +302,6 @@ function initArchiveInspector() {
       coverLink.hidden = true;
     }
 
-    title.href = href;
-    title.textContent = text;
     const data = item.querySelector(".archive-item__data");
     const body = data?.querySelector(".archive-item__excerpt");
     excerpt.replaceChildren(...(body ? [body.cloneNode(true)] : []));
@@ -322,11 +319,22 @@ function initArchiveInspector() {
       tags.forEach((tag, i) => { if (i) frag.append(document.createTextNode(" · ")); frag.append(tag.cloneNode(true)); });
       rows.push(["Tags", frag]);
     }
+    const albums = data ? [...data.querySelectorAll("a.archive-item__album[href]")] : [];
+    if (albums.length) {
+      const frag = document.createDocumentFragment();
+      albums.forEach((album, i) => {
+        if (i) frag.append(document.createTextNode(" · "));
+        const link = album.cloneNode(true);
+        link.append(document.createTextNode(" ↗"));
+        frag.append(link);
+      });
+      rows.push([albums.length > 1 ? "Albums" : "Album", frag]);
+    }
     meta.replaceChildren(...rows.flatMap(([k, v]) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); typeof v === "string" ? (dd.textContent = v) : dd.append(v); return [dt, dd]; }));
     meta.hidden = !rows.length;
 
     if (animate && hadCurrent) {
-      animateInspector([coverChanged ? coverLink : null, title, excerpt, meta]);
+      animateInspector([coverChanged ? coverLink : null, excerpt, meta]);
     }
   }
 

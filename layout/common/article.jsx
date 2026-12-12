@@ -3,7 +3,7 @@ const { Icon } = require("../../include/util/lucide");
 const Comment = require("./comment");
 const ArticleCover = require("./article_cover");
 const Toc = require("./toc");
-const { enhanceGalleryLinks } = require("../../include/util/gallery");
+const { enhanceGalleryLinks, getPostAlbums } = require("../../include/util/gallery");
 
 // 文末「Send me an email」的收件人（主题只给一个人用，与首页 home.jsx 同一个地址）
 const AUTHOR_EMAIL = "gjx@linux.do";
@@ -53,6 +53,7 @@ module.exports = class extends Component {
         {tag.name}
       </a>
     );
+    const albums = isPost ? getPostAlbums(page, site?.data?.gallery, helper, page) : [];
     const dateline = isPost
       ? [
           page.date ? ["Published", <time datetime={helper.date_xml(page.date)}>{formatDate(page.date, helper)}</time>] : null,
@@ -69,6 +70,18 @@ module.exports = class extends Component {
                       {tags.slice(3).map(tagLink)}
                     </details>
                   ) : null}
+                </span>,
+              ]
+            : null,
+          albums.length
+            ? [
+                albums.length > 1 ? "Albums" : "Album",
+                <span class="article-dateline__tags">
+                  {albums.map((album) => (
+                    <a key={album.id} href={album.url}>
+                      {album.title} ↗
+                    </a>
+                  ))}
                 </span>,
               ]
             : null,

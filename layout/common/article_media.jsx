@@ -14,9 +14,10 @@ function formatDate(date, dateXml) {
 
 module.exports = class extends Component {
   render() {
-    const { url, title, date, dateXml, year, excerpt, readTime, cover, tags = [] } = this.props;
+    const { url, title, date, dateXml, year, excerpt, readTime, cover, tags = [], albums = [] } = this.props;
     const formattedDate = formatDate(date, dateXml);
     const tagList = Array.isArray(tags) ? tags.filter(Boolean) : [];
+    const albumList = Array.isArray(albums) ? albums.filter(Boolean) : [];
 
     return (
       <li class="archive-item" data-year={year ? String(year) : null} data-cover={cover || null}>
@@ -32,6 +33,11 @@ module.exports = class extends Component {
           {tagList.map((tag) => (
             <a key={tag.url} class="archive-item__tag" href={tag.url}>
               {tag.name}
+            </a>
+          ))}
+          {albumList.map((album) => (
+            <a key={album.url} class="archive-item__album" href={album.url}>
+              {album.title}
             </a>
           ))}
           {readTime ? <span class="archive-item__read">{readTime}</span> : null}
