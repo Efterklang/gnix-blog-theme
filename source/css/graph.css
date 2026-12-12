@@ -1,7 +1,7 @@
 .main-content:has(> .graph-page) { max-width: min(100%, 96rem); padding-inline: var(--page-margin); }
 .graph-page { display: grid; gap: 1.5rem; }
 .graph-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
-.graph-title { margin: 0; color: var(--title-text-color); font-family: var(--font-sans-serif); font-size: var(--type-editorial-size); font-weight: 700; line-height: var(--type-editorial-leading); letter-spacing: var(--type-editorial-tracking); }
+.graph-title { margin: 0; color: var(--title-text-color); font-family: var(--font-sans-serif); font-size: var(--type-editorial-size); font-weight: var(--font-weight-semibold); line-height: var(--type-editorial-leading); letter-spacing: var(--type-editorial-tracking); }
 .graph-caption { margin: 0; color: var(--sub-text-color); font-family: var(--font-label); font-size: var(--label-size); font-weight: var(--label-weight); letter-spacing: var(--label-tracking); text-transform: uppercase; }
 .graph-caption__count { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .graph-canvas { min-height: 60vh; overflow: hidden; touch-action: none; }

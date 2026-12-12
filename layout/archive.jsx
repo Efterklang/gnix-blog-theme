@@ -137,6 +137,7 @@ function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, 
       <h2 id={`${sectionId}-title`} class="archive-group__header">
         <a class="archive-group__link archive-folio" href={`#${sectionId}`} aria-label={`${title} ${yearLabel}`}>
           <span class="archive-folio__title">{title}</span>
+          <span class="archive-folio__year">{yearLabel}</span>
           <span class="archive-folio__sep">/</span>
           <span class="archive-folio__count">{countStr}</span>
         </a>
@@ -153,6 +154,7 @@ function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, 
               title={post.title}
               date={postDate.label}
               dateXml={postDate.xml}
+              year={post.date.year()}
               excerpt={excerpt}
               cover={coverSrc(post.cover)}
               tags={getPostTags(post, tagUrl)}
@@ -257,9 +259,11 @@ module.exports = class extends Component {
     const yearCounts = new Map();
     for (const post of visiblePosts) yearCounts.set(post.date.year(), (yearCounts.get(post.date.year()) || 0) + 1);
     const archiveYears = [...yearCounts].map(([year, count]) => ({ year, count })).sort((a, b) => b.year - a.year);
-    const yearList = archiveYears.map(({ year }) => year);
+    const yearList = archiveYears.map(({ year }) => String(year));
     const buildYear = String(new Date().getFullYear());
     const defaultYearIndex = Math.max(0, yearList.indexOf(yearList.includes(buildYear) ? buildYear : yearList[0]));
+    const defaultYear = yearList[defaultYearIndex];
+    const hasYearSwitcher = !isTagPage && archiveYears.length > 1;
 
     const writingsWord = totalVisiblePosts === 1 ? "writing" : "writings";
     const gardenCountLabel = `${gardenPosts.length} ${helper._p("archive.writing", gardenPosts.length)}`;
@@ -300,20 +304,24 @@ module.exports = class extends Component {
     );
 
     return (
-      <main class="archive-page" data-view="archive">
+      <main class="archive-page" data-view="archive" data-year={hasYearSwitcher ? defaultYear : "all"}>
         <div class="archive-hero">
           <div class="archive-hero__title">
-            <h1 id="archive-title" class="archive-watermark" data-garden-title="Secret Archive 🫥">
+            <h1 id="archive-title" class="archive-watermark" data-garden-title="Secret Archive ✳">
               <span class="archive-watermark__word">{ARCHIVE_TITLE}</span>
-              {!isTagPage && archiveYears.length > 1 ? (
+              {hasYearSwitcher ? (
                 <button
                   type="button"
                   class="archive-year"
                   data-year-counts={archiveYears.map(({ year, count }) => `${year}:${count}`).join(" ")}
+                  data-total-count={String(totalVisiblePosts)}
                   data-switch-label={helper.__("archive.year_switch")}
-                  aria-label={`${yearList[defaultYearIndex]} ${helper.__("archive.year_switch")}`}
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-controls="archive-year-picker"
+                  aria-label={`${defaultYear} ${helper.__("archive.year_switch")}`}
                 >
-                  <span class="archive-year__value">{`’${String(yearList[defaultYearIndex]).slice(-2)}`}</span>
+                  <span class="archive-year__value">{`’${defaultYear.slice(-2)}`}</span>
                 </button>
               ) : null}
             </h1>
@@ -329,6 +337,34 @@ module.exports = class extends Component {
             </div>
           </div>
         </div>
+
+        {hasYearSwitcher ? (
+          <div id="archive-year-picker" class="popup-card archive-year-picker" popover="auto" role="listbox" aria-label={helper.__("archive.year_switch")}>
+            {archiveYears.map(({ year, count }) => (
+              <button
+                key={String(year)}
+                type="button"
+                class="archive-year-picker__item"
+                role="option"
+                data-year-option={String(year)}
+                aria-selected={String(year) === defaultYear ? "true" : "false"}
+              >
+                <span class="archive-year-picker__label">{year}</span>
+                <span class="archive-year-picker__count">{count}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              class="archive-year-picker__item archive-year-picker__item--all"
+              role="option"
+              data-year-option="all"
+              aria-selected="false"
+            >
+              <span class="archive-year-picker__label">All</span>
+              <span class="archive-year-picker__count">{totalVisiblePosts}</span>
+            </button>
+          </div>
+        ) : null}
 
         {renderTopicPicker({
           tags: topicTags,
@@ -363,10 +399,12 @@ module.exports = class extends Component {
           <div class="archive-inspector-col">
             <aside class="archive-inspector" aria-live="polite" data-empty>
               <p class="archive-inspector__placeholder">Point at a writing to preview it</p>
-              <figure class="archive-inspector__cover" hidden>
-                <img class="archive-inspector__img" alt="" decoding="async" />
-              </figure>
-              <p class="archive-inspector__title"></p>
+              <a class="archive-inspector__cover-link" hidden>
+                <figure class="archive-inspector__cover">
+                  <img class="archive-inspector__img" alt="" decoding="async" />
+                </figure>
+              </a>
+              <a class="archive-inspector__title"></a>
               <div class="archive-inspector__excerpt"></div>
               <dl class="archive-inspector__meta"></dl>
             </aside>

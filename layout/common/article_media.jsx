@@ -14,12 +14,12 @@ function formatDate(date, dateXml) {
 
 module.exports = class extends Component {
   render() {
-    const { url, title, date, dateXml, excerpt, readTime, cover, tags = [] } = this.props;
+    const { url, title, date, dateXml, year, excerpt, readTime, cover, tags = [] } = this.props;
     const formattedDate = formatDate(date, dateXml);
     const tagList = Array.isArray(tags) ? tags.filter(Boolean) : [];
 
     return (
-      <li class="archive-item" data-cover={cover || null}>
+      <li class="archive-item" data-year={year ? String(year) : null} data-cover={cover || null}>
         <a class="archive-title" href={url}>
           {/* 两列：标题贴左缘占前六栏，日期落在第七栏；话题与时长只在检视面板里 */}
           <span class="archive-title__text">{title}</span>
