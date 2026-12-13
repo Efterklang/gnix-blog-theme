@@ -94,6 +94,7 @@ function getArticleFontInitScript() {
     }
 
     var candidate = Object.assign({}, defaults, parsed);
+    var rawCustom = candidate.customFonts && typeof candidate.customFonts === "object" ? candidate.customFonts : {};
 
     return {
       type: hasOption(config.fontOptions, candidate.type) ? candidate.type : defaults.type,
@@ -101,33 +102,48 @@ function getArticleFontInitScript() {
       width: hasOption(config.widthOptions, candidate.width) ? candidate.width : defaults.width,
       customFonts: utils.normalizeCustomFonts
         ? utils.normalizeCustomFonts(
-            candidate.customFonts,
+            rawCustom,
             config.customFonts && config.customFonts.familyOptions,
             config.customFonts && config.customFonts.importLimit,
             config.customFonts && config.customFonts.presets
           )
-        : { imports: [], families: {} }
+        : {
+            imports: Array.isArray(rawCustom.imports) ? rawCustom.imports : typeof rawCustom.imports === "string" && rawCustom.imports.trim() ? [rawCustom.imports] : [],
+            presets: Array.isArray(rawCustom.presets) ? rawCustom.presets : [],
+            families: rawCustom.families && typeof rawCustom.families === "object" ? rawCustom.families : {},
+          }
     };
   }
 
   function applySettings(settings) {
     var cf = settings.customFonts || {};
+    var familyOpts = (config.customFonts && config.customFonts.familyOptions) || {};
     var hasCustom = (cf.imports && cf.imports.length) || (cf.presets && cf.presets.length) || (cf.families && Object.keys(cf.families).length);
     if (hasCustom) {
       if (utils.applyCustomFontImports) {
         utils.applyCustomFontImports(cf.imports);
         utils.applyFontPresets(cf.presets, config.customFonts.presets);
-        utils.applyCustomFontFamilies(html, utils.resolveCustomFontFamilies(cf, config.customFonts.presets), config.customFonts && config.customFonts.familyOptions);
-      } else if (!document.querySelector('script[data-gnix-font-utils]')) {
-        var s = document.createElement("script");
-        s.src = "/js/article-font-utils.js";
-        s.async = true;
-        s.dataset.gnixFontUtils = "1";
-        s.onload = function() {
-          utils = window.__GNIX_ARTICLE_FONT_UTILS__ || {};
-          applySettings(readStoredSettings());
-        };
-        document.head.appendChild(s);
+        utils.applyCustomFontFamilies(html, utils.resolveCustomFontFamilies(cf, config.customFonts.presets), familyOpts);
+      } else {
+        if (cf.families) {
+          Object.keys(familyOpts).forEach(function(key) {
+            var val = typeof cf.families[key] === "string" ? cf.families[key].trim() : "";
+            if (val && !/[{};<>]/.test(val)) {
+              html.style.setProperty(familyOpts[key], val + ', var(--font-symbols, "Symbols Nerd Font Mono")');
+            }
+          });
+        }
+        if (!document.querySelector('script[data-gnix-font-utils]')) {
+          var s = document.createElement("script");
+          s.src = "/js/article-font-utils.js";
+          s.async = true;
+          s.dataset.gnixFontUtils = "1";
+          s.onload = function() {
+            utils = window.__GNIX_ARTICLE_FONT_UTILS__ || {};
+            applySettings(readStoredSettings());
+          };
+          document.head.appendChild(s);
+        }
       }
     }
     html.removeAttribute("data-article-font-size");

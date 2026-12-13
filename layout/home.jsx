@@ -2,12 +2,10 @@ const { Component, formatMonthDay, isValidDate, parseISO } = require("../include
 const { Icon } = require("../include/util/lucide");
 const { filterByLanguage } = require("../include/util/i18n");
 const { isEncrypted } = require("../include/hexo/encrypt");
-const { stripHTML, unescapeHTML } = require("hexo-util");
 
 const EMPTY_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
 const LEDGER_YEAR_LIMIT = 5;
 const CITY_LIMIT = 5;
-const CJK_RE = /\p{Script=Han}/gu;
 
 const CITY_LABELS = {
   上海: "Shanghai",
@@ -65,35 +63,12 @@ function getLanguagePosts(sitePosts, { page, config, helper }) {
   return collectItems(collection);
 }
 
-function estimateReadMinutes(content) {
-  if (typeof content !== "string" || !content) return 0;
-  const stripped = content.replace(/<\/?[a-z][^>]*>/gi, "").trim();
-  if (!stripped) return 0;
-  const cjkCount = stripped.match(CJK_RE)?.length || 0;
-  const wordCount = stripped.replace(CJK_RE, " ").match(/[^\s]+/g)?.length || 0;
-  const minutes = cjkCount / 350 + wordCount / 200;
-  return minutes > 0 ? Math.max(1, Math.ceil(minutes)) : 0;
-}
-
-function extractLeafExcerpt(post) {
-  const raw = post.excerpt || post.content || "";
-  if (!raw) return "";
-  const plain = unescapeHTML(stripHTML(String(raw).replace(/<\/(?:p|li|div|h[1-6]|blockquote)>|<br\s*\/?>/gi, " ")))
-    .replace(/\s+/g, " ")
-    .trim();
-  const chars = Array.from(plain);
-  return chars.length > 140 ? `${chars.slice(0, 140).join("")}…` : plain;
-}
-
-function formatLeafDate(postDate, helper) {
-  const parsed = parseISO(helper.date_xml(postDate));
-  if (isValidDate(parsed)) return `${formatMonthDay(parsed)}, ${postDate.year()}`;
-  return helper.date(postDate);
-}
-
-function getFirstTag(post) {
-  const tags = collectItems(post?.tags).filter((tag) => tag?.name);
-  return tags[0]?.name || "";
+function formatRecentDate(postDate, helper, refYear) {
+  const xml = helper.date_xml(postDate);
+  const parsed = parseISO(xml);
+  if (!isValidDate(parsed)) return { label: helper.date(postDate), xml };
+  const label = postDate.year() === refYear ? formatMonthDay(parsed) : `${formatMonthDay(parsed)}, ${postDate.year()}`;
+  return { label, xml };
 }
 
 function getCityTopics(siteTags, { page, config, helper }) {
@@ -156,21 +131,6 @@ module.exports = class extends Component {
     const totalCitiesLabel = `${cities.length} ${cities.length === 1 ? "city" : "cities"}`;
 
     const latestPost = posts[0];
-    const latestLeaf = latestPost
-      ? (() => {
-          const readMinutes = estimateReadMinutes(latestPost._content || latestPost.content);
-          return {
-            kind: "post",
-            key: latestPost.path,
-            url: helper.url_for(latestPost.link || latestPost.path),
-            title: latestPost.title,
-            date: formatLeafDate(latestPost.date, helper),
-            tag: getFirstTag(latestPost),
-            excerpt: extractLeafExcerpt(latestPost),
-            foot: readMinutes ? `${readMinutes} min` : String(latestPost.date.year()),
-          };
-        })()
-      : null;
     const yearsLeaf = {
       kind: "years",
       key: "archive-years",
@@ -196,38 +156,134 @@ module.exports = class extends Component {
           })),
         }
       : null;
-    const archiveLeaves = [latestLeaf, yearsLeaf, placesLeaf].filter(Boolean);
+    const archiveLeaves = [yearsLeaf, placesLeaf].filter(Boolean);
 
     const email = "gjx@linux.do";
     const title = config.home?.title || "GnixAij Oag";
+    const photoCount = site?.data?.gallery?.photos?.length || 0;
+    const recentLimit = Number.isInteger(config.home?.recent) ? config.home.recent : 5;
+    const latestYear = latestPost ? latestPost.date.year() : new Date().getFullYear();
+    const recentPosts = recentLimit > 0
+      ? posts.slice(0, recentLimit).map((post) => {
+          const date = formatRecentDate(post.date, helper, latestYear);
+          return {
+            key: post.path,
+            title: post.title,
+            url: helper.url_for(post.link || post.path),
+            date: date.label,
+            dateXml: date.xml,
+          };
+        })
+      : [];
 
-    const linkGroups = [
+    const identityLinks = [
       {
-        label: "Site pages",
-        links: [
-          ["Gallery", "gallery/", "internal"],
-          ["Changelog", "change", "internal"],
-          ["Colophon", "colophon", "internal"],
-        ],
+        id: "gallery",
+        label: "Gallery",
+        href: "gallery/",
+        title: photoCount ? `Gallery (${photoCount} photos)` : "Gallery",
       },
       {
-        label: "Contact and external sites",
-        links: [
-          ["Email", `mailto:${email}`, "email"],
-          ["Wiki", "https://wiki.vluv.space", "external"],
-          ["Travellings", "https://www.travellings.cn/go", "external"],
-        ],
+        id: "wiki",
+        label: "Wiki",
+        href: "https://wiki.vluv.space",
+        title: "wiki.vluv.space",
       },
+      {
+        id: "email",
+        label: "Email",
+        href: `mailto:${email}`,
+        title: email,
+      },
+    ];
+
+    const renderSketchIcon = (id) => {
+      if (id === "gallery") {
+        return (
+          <svg class="home-sketch__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3.6 9.3C3.5 7.9 4.5 7.2 6.1 7.2l1.8-.1c.7-1.6 1.4-2.2 2.8-2.2h2.8c1.3 0 2 .7 2.5 2.2l2 .1c1.6.1 2.4.9 2.3 2.4l-.1 7.4c0 1.5-.9 2.2-2.4 2.2l-11.8-.1c-1.6 0-2.4-.8-2.4-2.3Z" />
+            <path d="M12.1 10.1c2-.1 3.2 1.3 3.1 3.2-.1 1.9-1.4 3-3.3 2.9-1.8-.1-3-1.4-2.9-3.3.1-1.7 1.4-2.7 3.1-2.8Z" />
+            <path d="M17.4 10.1h.1" />
+          </svg>
+        );
+      }
+      if (id === "wiki") {
+        return (
+          <svg class="home-sketch__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 6.8C9.8 5.3 6.5 5.1 3.6 6.1l.1 11.6c2.9-1 6.1-.7 8.3.7 2.2-1.4 5.4-1.7 8.3-.7l.1-11.6c-2.8-1-6.2-.8-8.4.7Z" />
+            <path d="M12 6.8v11.6" />
+            <path d="M14.6 9.9c1.2-.2 2.3-.1 3.3.1M14.6 12.9c1.1-.1 2.2 0 3.1.2" />
+          </svg>
+        );
+      }
+      return (
+        <svg class="home-sketch__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3.5 6.7c0-.9.8-1.4 2-1.4l13.2.1c1.2 0 1.9.6 1.8 1.7l-.1 10.1c0 1-.8 1.6-2 1.6l-13-.1c-1.2 0-1.9-.7-1.9-1.8Z" />
+          <path d="M4.2 6.5c3.2 2.7 5.9 5 7.9 6.2 2.1-1.4 4.8-3.7 7.8-6.3" />
+        </svg>
+      );
+    };
+
+    const renderSketchArrow = (id) => {
+      if (id === "gallery") {
+        return (
+          <svg class="home-sketch__arrow" viewBox="0 0 42 36" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path class="home-sketch__shaft" pathLength="1" d="M26 33C17 28 11 20 13 6" />
+            <path class="home-sketch__tip" pathLength="1" d="M8.5 11.5L13 5.5L18 11" />
+          </svg>
+        );
+      }
+      if (id === "wiki") {
+        return (
+          <svg class="home-sketch__arrow" viewBox="0 0 46 36" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path class="home-sketch__shaft" pathLength="1" d="M6 33C14 22 23 13 37 8" />
+            <path class="home-sketch__tip" pathLength="1" d="M30.5 6L37.5 7.8L33.5 13.8" />
+          </svg>
+        );
+      }
+      return (
+        <svg class="home-sketch__arrow" viewBox="0 0 54 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path class="home-sketch__shaft" pathLength="1" d="M3 14C16 7 32 19 47 11" />
+          <path class="home-sketch__tip" pathLength="1" d="M41.5 7.5L48 10.8L43.5 16.5" />
+        </svg>
+      );
+    };
+
+    const secondaryLinks = [
+      ["Changelog", "change", "internal"],
+      ["Colophon", "colophon", "internal"],
+      ["Travellings", "https://www.travellings.cn/go", "external"],
     ];
 
     let order = 0;
     return (
       <main class="home-page">
         <section class="home-hero">
-          {/* 身份与简介各成一栏，与归档页共用同一套黄金比例列轨。 */}
           <div class="home-hero__top">
             <div class="home-hero__brand" style={`--i:${order++}`}>
-              <h1 class="home-hero__title">{title}</h1>
+              <h1 class="home-hero__title">
+                <button
+                  type="button"
+                  class="home-brand-trigger"
+                  data-home-brand-toggle
+                  aria-expanded="false"
+                  aria-controls="home-identity-tray"
+                >
+                  <span class="home-brand-trigger__text">{title}</span>
+                </button>
+              </h1>
+
+              <nav id="home-identity-tray" class="home-sketch" data-open="false" aria-label="Gallery, wiki and email" aria-hidden="true" inert>
+                {identityLinks.map((item, index) => (
+                  <div key={item.id} class={`home-sketch__node home-sketch__node--${item.id}`} style={`--slot:${index}`}>
+                    {renderSketchArrow(item.id)}
+                    <a class="home-sketch__link" title={item.title || null} {...linkAttrs(item.href, helper, langKey)}>
+                      {renderSketchIcon(item.id)}
+                      <span class="home-sketch__label">{item.label}</span>
+                    </a>
+                  </div>
+                ))}
+              </nav>
             </div>
 
             <div class="home-hero__about" style={`--i:${order++}`}>
@@ -266,28 +322,48 @@ module.exports = class extends Component {
             </div>
           </div>
 
-          {/* 桌面左右两组；手机依次显示两组通栏列表。 */}
-          <div class="home-hero__mid" id="home-links" style={`--i:${order++}`}>
-            {linkGroups.map((group) => (
-              <nav key={group.label} class="home-hero__link-group" aria-label={group.label}>
-                <ul class="home-hero__links">
-                  {group.links.map(([label, href, kind]) => (
-                    <li key={label} class="home-hero__link-item">
-                      <a class="home-hero__link" title={kind === "email" ? email : null} {...linkAttrs(href, helper, langKey)}>
-                        <span class="home-hero__link-text">{label}</span>
-                        <span class={`home-hero__link-mark home-hero__link-mark--${kind}`} aria-hidden="true">
-                          {kind === "email" ? "@" : kind === "external" ? "↗" : "→"}
-                        </span>
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </nav>
-            ))}
-          </div>
+          {recentPosts.length ? (
+            <section class="home-recent" aria-label="Recent writings" style={`--i:${order++}`}>
+              <header class="home-recent__head">
+                <span class="home-recent__label">Recent</span>
+                <a class="home-recent__all" href={archiveUrl} aria-label="All writings" title="All writings">
+                  <Icon name="arrow-up-right" size={14} />
+                </a>
+              </header>
+              <ol class="home-recent__list">
+                {recentPosts.map((post) => (
+                  <li key={post.key} class="home-recent__item">
+                    <a class="home-recent__row" href={post.url}>
+                      <span class="home-recent__title">{post.title}</span>
+                      <time class="home-recent__date" dateTime={post.dateXml || null}>
+                        {post.date}
+                      </time>
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
+
+          <nav class="home-hero__mid" id="home-links" aria-label="Site links" style={`--i:${order++}`}>
+            <ul class="home-hero__links">
+              {secondaryLinks.map(([label, href, kind]) => (
+                <li key={label} class="home-hero__link-item">
+                  <a class="home-hero__link" {...linkAttrs(href, helper, langKey)}>
+                    <span class="home-hero__link-text">{label}</span>
+                    {kind === "external" ? (
+                      <span class="home-hero__link-mark home-hero__link-mark--external" aria-hidden="true">
+                        ↗
+                      </span>
+                    ) : null}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
         </section>
 
-        {/* Archives 书笺：桌面悬停扇形展开最新文章、年份索引与去过的城市三张卡片；触屏点击打开横向预览窗。 */}
+        {/* Archives 书笺：桌面悬停扇形展开年份索引与去过的城市两张卡片；触屏点击打开横向预览窗。 */}
         <div
           id="home-archives-leaves"
           class="home-fan home-leaves"
@@ -307,65 +383,40 @@ module.exports = class extends Component {
           </header>
 
           <div class="home-fan__deck">
-            {archiveLeaves.map((leaf, index) =>
-              leaf.kind === "post" ? (
-                <a
-                  key={leaf.key}
-                  class="home-fan__card home-leaf"
-                  href={leaf.url}
-                  style={`--slot:${index}`}
-                  aria-label={`${leaf.title} · ${leaf.date}`}
-                >
-                  <span class="home-leaf__head">
-                    <span class="home-leaf__date">{leaf.date}</span>
-                    {leaf.tag ? <span class="home-leaf__tag">{leaf.tag}</span> : null}
-                  </span>
-                  <span class="home-leaf__title">{leaf.title}</span>
-                  <span class="home-leaf__body">
-                    {leaf.excerpt ? <span class="home-leaf__excerpt">{leaf.excerpt}</span> : null}
-                  </span>
-                  <span class="home-leaf__foot">
-                    <span>{leaf.foot}</span>
+            {archiveLeaves.map((leaf, index) => (
+              <section
+                key={leaf.key}
+                class="home-fan__card home-leaf home-leaf--ledger"
+                style={`--slot:${index}`}
+                aria-label={leaf.kind === "years" ? "Years" : "Places"}
+              >
+                <div class="home-leaf__head">
+                  <span class="home-leaf__date">{leaf.meta}</span>
+                </div>
+                {leaf.kind === "years" ? (
+                  <a class="home-leaf__title home-leaf__title--link" href={leaf.url}>
+                    <span>Archive</span>
                     <span class="home-leaf__arrow" aria-hidden="true">
                       ↗
                     </span>
-                  </span>
-                </a>
-              ) : (
-                <section
-                  key={leaf.key}
-                  class="home-fan__card home-leaf home-leaf--ledger"
-                  style={`--slot:${index}`}
-                  aria-label={leaf.kind === "years" ? "Years" : "Places"}
-                >
-                  <div class="home-leaf__head">
-                    <span class="home-leaf__date">{leaf.meta}</span>
-                  </div>
-                  {leaf.kind === "years" ? (
-                    <a class="home-leaf__title home-leaf__title--link" href={leaf.url}>
-                      <span>Archive</span>
-                      <span class="home-leaf__arrow" aria-hidden="true">
-                        ↗
-                      </span>
-                    </a>
-                  ) : (
-                    <span class="home-leaf__title">Places</span>
-                  )}
-                  <div class="home-leaf__body home-leaf__body--ledger">
-                    <ul class="home-leaf__ledger">
-                      {leaf.rows.map((row) => (
-                        <li key={row.key}>
-                          <a class="home-leaf__ledger-row" href={row.url}>
-                            <span class="home-leaf__ledger-label">{row.label}</span>
-                            <span class="home-leaf__ledger-count">{row.count}</span>
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </section>
-              ),
-            )}
+                  </a>
+                ) : (
+                  <span class="home-leaf__title">Places</span>
+                )}
+                <div class="home-leaf__body home-leaf__body--ledger">
+                  <ul class="home-leaf__ledger">
+                    {leaf.rows.map((row) => (
+                      <li key={row.key}>
+                        <a class="home-leaf__ledger-row" href={row.url}>
+                          <span class="home-leaf__ledger-label">{row.label}</span>
+                          <span class="home-leaf__ledger-count">{row.count}</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+            ))}
           </div>
 
           <a class="home-fan__more" href={archiveUrl}>

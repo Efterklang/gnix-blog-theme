@@ -1,4 +1,4 @@
-const { Component } = require("../../include/util/common");
+const { Component, Fragment } = require("../../include/util/common");
 const { Icon } = require("../../include/util/lucide");
 const { getLanguageOptions } = require("../../include/util/i18n");
 const { THEME_MODE_OPTIONS, FONT_TYPE_OPTIONS } = require("../../include/util/preference_options");
@@ -8,75 +8,99 @@ function translate(helper, key, fallback) {
   return value === key ? fallback : value;
 }
 
-// 快捷弹窗只留最常动的设置（主题模式、字体、字号、语言）与一条去设置页的链接；栏宽、配色在设置页。
-// 每行一条分段条（.segmented，样式在 default.css，与设置页共用）；preferences.js 按 data-* 钩子找控件，缺哪个都不报错
+// 快捷设置菜单（S2）：与 Gallery / Archive 弹窗同源的 4px 同心圆角菜单。
+// 顶部主题图标 + 语言切换，中部字体竖排点选 + 4px 墨点指示，底部进入完整设置页。
 module.exports = class extends Component {
   render() {
     const { config, helper, page } = this.props;
     const title = translate(helper, "preferences.title", "Preferences");
+    const typefaceLabel = translate(helper, "preferences.typeface", "Typeface");
     const langKey = helper.language_key(page);
     const settingsUrl = helper.localized_url_for("/preferences/", langKey);
     const languageOptions = getLanguageOptions(page, config, helper);
     const unavailableLabel = translate(helper, "preferences.language_unavailable", "Not translated");
 
-    const rows = [
-      [
-        "Theme",
-        THEME_MODE_OPTIONS.map(({ value, key, fallback, icon }) => {
-          const label = translate(helper, key, fallback);
-          return (
-            <button type="button" class="segmented__cell" data-theme-mode={value} aria-pressed="false" title={label} aria-label={label}>
-              <Icon name={icon} size={16} />
-            </button>
-          );
-        }),
-      ],
-      [
-        "Type",
-        FONT_TYPE_OPTIONS.map(({ value, key, fallback }) => {
-          const label = translate(helper, key, fallback);
-          return (
-            <button type="button" class="segmented__cell font-type-btn" data-font={value} aria-pressed="false" title={label} aria-label={label}>
-              <span class="font-type-preview">Aa</span>
-            </button>
-          );
-        }),
-      ],
-    ];
-    if (languageOptions) {
-      rows.push([
-        "Lang",
-        languageOptions.map((item) => (
-          <button
-            type="button"
-            class={`segmented__cell segmented__cell--text${item.current ? " is-active" : ""}`}
-            data-language-option={item.current || !item.url ? "" : item.url}
-            aria-pressed={String(Boolean(item.current))}
-            disabled={!item.current && !item.available}
-            title={item.available ? item.label : `${item.label} · ${unavailableLabel}`}
-            aria-label={item.label}
-            lang={item.locale}
-          >
-            {String(item.key || item.locale || "")
-              .split("-")[0]
-              .toUpperCase()}
-          </button>
-        )),
-      ]);
-    }
-
     return (
       <div id="preference-popup" class="preference-popup popup-card" popover="auto" role="dialog" aria-label={title}>
         <div class="preference-quick" data-preferences-page data-preference-surface="quick">
-          {rows.map(([label, controls]) => (
-            <div class="preference-quick__row">
-              <span class="preference-quick__label">{label}</span>
-              <div class="segmented">{controls}</div>
+          <div class="preference-quick__top">
+            <div class="preference-quick__themes" role="group" aria-label={translate(helper, "preferences.theme_eyebrow", "Theme")}>
+              {THEME_MODE_OPTIONS.map(({ value, key, fallback, icon }) => {
+                const label = translate(helper, key, fallback);
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    class="preference-quick__icon-btn"
+                    data-theme-mode={value}
+                    aria-pressed="false"
+                    aria-label={label}
+                    title={label}
+                  >
+                    <Icon name={icon} size={14} />
+                  </button>
+                );
+              })}
             </div>
-          ))}
+
+            {languageOptions ? (
+              <div class="preference-quick__lang" role="group" aria-label={translate(helper, "preferences.language", "Language")}>
+                {languageOptions.map((item, index) => {
+                  const code = String(item.key || item.locale || "")
+                    .split("-")[0]
+                    .toUpperCase();
+                  return (
+                    <Fragment key={item.key || item.locale}>
+                      {index > 0 ? (
+                        <span class="preference-quick__lang-sep" aria-hidden="true">
+                          /
+                        </span>
+                      ) : null}
+                      <button
+                        type="button"
+                        class={`preference-quick__lang-btn${item.current ? " is-active" : ""}`}
+                        data-language-option={item.current || !item.url ? "" : item.url}
+                        aria-pressed={String(Boolean(item.current))}
+                        aria-label={item.label}
+                        title={item.available ? item.label : `${item.label} · ${unavailableLabel}`}
+                        disabled={!item.current && !item.available ? true : null}
+                        lang={item.locale}
+                      >
+                        {code}
+                      </button>
+                    </Fragment>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+
+          <div class="preference-quick__list" role="group" aria-label={typefaceLabel}>
+            {FONT_TYPE_OPTIONS.map(({ value, key, fallback }) => {
+              const label = translate(helper, key, fallback);
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  class="preference-quick__item font-type-btn"
+                  data-font={value}
+                  aria-pressed="false"
+                >
+                  <span class="preference-quick__item-left">
+                    <span class="preference-quick__dot" aria-hidden="true"></span>
+                    <span class="preference-quick__item-label">{label}</span>
+                  </span>
+                  <span class="font-type-preview preference-quick__sample" aria-hidden="true">
+                    Aa
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
           <a class="preference-quick__link" href={settingsUrl}>
-            All settings
-            <Icon name="arrow-up-right" size={12} />
+            <span>More settings</span>
+            <Icon name="arrow-up-right" size={13} />
           </a>
         </div>
       </div>

@@ -2,58 +2,23 @@ import { runWhenActivated } from "./main.js";
 
 const FAN_MIN_WIDTH = 560;
 
-function initHomeIntroPopovers() {
+function initHomeInteractions() {
   const triggers = [...document.querySelectorAll("[data-home-popover]")];
-  if (!triggers.length || typeof HTMLElement.prototype.showPopover !== "function") return;
+  const brandTrigger = document.querySelector("[data-home-brand-toggle]");
+  const brandTray = document.getElementById("home-identity-tray");
 
   const finePointer = matchMedia("(hover: hover) and (pointer: fine)");
   const canUseFan = () => finePointer.matches && innerWidth >= FAN_MIN_WIDTH;
-  let active = null, openTimer = 0, closeTimer = 0, lastPointerType = "", sheetLocked = false;
-  const trail = [];
-  const clearTimers = () => { clearTimeout(openTimer); clearTimeout(closeTimer); openTimer = closeTimer = 0; };
+  let active = null, lastPointerType = "", sheetLocked = false;
 
-  const trackPointer = (e) => {
-    if (e.pointerType === "touch") return;
-    trail.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
-    while (trail.length > 2 && e.timeStamp - trail[1].t > 120) trail.shift();
+  const setBrandOpen = (open, { restoreFocus = false } = {}) => {
+    if (!brandTrigger || !brandTray) return;
+    brandTrigger.setAttribute("aria-expanded", String(open));
+    brandTray.dataset.open = String(open);
+    brandTray.setAttribute("aria-hidden", String(!open));
+    brandTray.inert = !open;
+    if (!open && restoreFocus) brandTrigger.focus({ preventScroll: true });
   };
-
-  function isAimingAtCard(card) {
-    const from = trail[0], to = trail.at(-1);
-    if (!card || !from || !to) return false;
-    const r = card.getBoundingClientRect();
-    if (!r.width || !r.height) return false;
-    const placement = card.dataset.placement || "bottom";
-    const margin = 18;
-    if (placement === "top") {
-      if (to.y >= from.y || to.y < r.bottom) return false;
-      const reach = (r.bottom - from.y) / (to.y - from.y);
-      const hitX = from.x + (to.x - from.x) * reach;
-      return hitX >= r.left - margin && hitX <= r.right + margin;
-    }
-    if (to.y <= from.y || to.y > r.top) return false;
-    const reach = (r.top - from.y) / (to.y - from.y);
-    const hitX = from.x + (to.x - from.x) * reach;
-    return hitX >= r.left - margin && hitX <= r.right + margin;
-  }
-
-  function syncActiveDeckCard(card) {
-    const deck = card.querySelector(".home-fan__deck");
-    const cards = deck ? [...deck.querySelectorAll(".home-fan__card")] : [];
-    if (!cards.length) return;
-    const deckRect = deck.getBoundingClientRect();
-    const center = deckRect.left + deckRect.width / 2;
-    let best = cards[0], bestDist = Infinity;
-    for (const item of cards) {
-      const r = item.getBoundingClientRect();
-      const dist = Math.abs(r.left + r.width / 2 - center);
-      if (dist < bestDist) { bestDist = dist; best = item; }
-    }
-    for (const item of cards) {
-      if (item === best) item.dataset.active = "true";
-      else delete item.dataset.active;
-    }
-  }
 
   const isPointInside = (el, x, y) => {
     const r = el.getBoundingClientRect();
@@ -72,6 +37,24 @@ function initHomeIntroPopovers() {
     document.documentElement.classList.toggle("home-sheet-open", locked);
     if (locked) document.addEventListener("touchmove", preventBackdropScroll, { passive: false });
     else document.removeEventListener("touchmove", preventBackdropScroll);
+  }
+
+  function syncActiveDeckCard(card) {
+    const deck = card.querySelector(".home-fan__deck");
+    const cards = deck ? [...deck.querySelectorAll(".home-fan__card")] : [];
+    if (!cards.length) return;
+    const deckRect = deck.getBoundingClientRect();
+    const center = deckRect.left + deckRect.width / 2;
+    let best = cards[0], bestDist = Infinity;
+    for (const item of cards) {
+      const r = item.getBoundingClientRect();
+      const dist = Math.abs(r.left + r.width / 2 - center);
+      if (dist < bestDist) { bestDist = dist; best = item; }
+    }
+    for (const item of cards) {
+      if (item === best) item.dataset.active = "true";
+      else delete item.dataset.active;
+    }
   }
 
   function hydrateImages(card) {
@@ -103,7 +86,6 @@ function initHomeIntroPopovers() {
   }
 
   function closeCurrent({ restoreFocus = false } = {}) {
-    clearTimers();
     if (!active) return;
     const { trigger, card } = active;
     active = null;
@@ -116,7 +98,7 @@ function initHomeIntroPopovers() {
   function openCard(trigger, { sheet = false } = {}) {
     const card = document.getElementById(trigger.dataset.homePopover);
     if (!card) return;
-    clearTimers();
+    setBrandOpen(false);
     if (active && active.card !== card) closeCurrent();
     hydrateImages(card);
     card.classList.remove("is-dragging", "is-dismissing");
@@ -211,81 +193,73 @@ function initHomeIntroPopovers() {
     card.addEventListener("touchcancel", () => finishDrag(true), { passive: true });
   }
 
-  const scheduleOpen = (trigger) => {
-    clearTimeout(closeTimer); closeTimer = 0;
-    if (active?.trigger === trigger && !active.sheet) return;
-    clearTimeout(openTimer);
-    openTimer = setTimeout(() => { openTimer = 0; openCard(trigger); }, 75);
-  };
-  const scheduleClose = (delay = 180) => {
-    clearTimeout(openTimer); openTimer = 0;
-    if (!active || active.sheet) return;
-    clearTimeout(closeTimer);
-    closeTimer = setTimeout(() => { closeTimer = 0; closeCurrent(); }, delay);
-  };
-
-  for (const trigger of triggers) {
-    const card = document.getElementById(trigger.dataset.homePopover);
-    if (!card) continue;
-    attachSheetSwipe(card);
-    const deck = card.querySelector(".home-fan__deck");
-    let deckFrame = 0;
-    deck?.addEventListener("scroll", () => {
-      if (!active?.sheet || active.card !== card || deckFrame) return;
-      deckFrame = requestAnimationFrame(() => { deckFrame = 0; syncActiveDeckCard(card); });
-    }, { passive: true });
-    trigger.addEventListener("pointerdown", (e) => { lastPointerType = e.pointerType || ""; }, { passive: true });
-    trigger.addEventListener("pointerenter", (e) => { trackPointer(e); if (canUseFan() && e.pointerType !== "touch") scheduleOpen(trigger); }, { passive: true });
-    trigger.addEventListener("pointerleave", (e) => {
-      trackPointer(e);
-      if (finePointer.matches && e.pointerType !== "touch" && !(e.relatedTarget && card.contains(e.relatedTarget))) {
-        scheduleClose(isAimingAtCard(card) ? 320 : 180);
-      }
-    }, { passive: true });
-    trigger.addEventListener("focus", () => { if (canUseFan() && trigger.matches(":focus-visible")) openCard(trigger); });
-    trigger.addEventListener("click", (e) => {
-      const useSheet = lastPointerType === "touch" || lastPointerType === "pen" || !canUseFan();
-      lastPointerType = "";
-      if (!useSheet) return closeCurrent();
-      e.preventDefault();
-      if (active?.card === card && active.sheet) closeCurrent({ restoreFocus: true });
-      else openCard(trigger, { sheet: true });
+  if (brandTrigger && brandTray) {
+    brandTrigger.addEventListener("click", () => {
+      const next = brandTray.dataset.open !== "true";
+      if (next) closeCurrent();
+      setBrandOpen(next);
     });
-    card.addEventListener("pointerenter", () => { clearTimeout(closeTimer); closeTimer = 0; }, { passive: true });
-    card.addEventListener("pointerleave", (e) => { if (!active?.sheet && !(e.relatedTarget && trigger.contains(e.relatedTarget))) scheduleClose(); }, { passive: true });
-    card.addEventListener("focusout", (e) => { if (active?.card === card && !active.sheet && !(e.relatedTarget && (card.contains(e.relatedTarget) || trigger.contains(e.relatedTarget)))) closeCurrent(); });
-    card.addEventListener("toggle", (e) => {
-      if (e.newState === "closed" && active?.card === card) {
-        const prev = active.trigger;
-        active = null;
-        setSheetLock(false);
-        prev.setAttribute("aria-expanded", "false");
-      }
-    });
-    card.querySelector("[data-home-close]")?.addEventListener("click", () => closeCurrent({ restoreFocus: true }));
   }
 
-  document.addEventListener("pointermove", (e) => {
-    if (!active || active.sheet) return;
-    trackPointer(e);
-    if (!closeTimer) return;
-    if (active.card.contains(e.target) || active.trigger.contains(e.target)) {
-      clearTimeout(closeTimer);
-      closeTimer = 0;
-    } else if (isAimingAtCard(active.card)) {
-      scheduleClose(260);
+  if (triggers.length && typeof HTMLElement.prototype.showPopover === "function") {
+    for (const trigger of triggers) {
+      const card = document.getElementById(trigger.dataset.homePopover);
+      if (!card) continue;
+      attachSheetSwipe(card);
+      const deck = card.querySelector(".home-fan__deck");
+      let deckFrame = 0;
+      deck?.addEventListener("scroll", () => {
+        if (!active?.sheet || active.card !== card || deckFrame) return;
+        deckFrame = requestAnimationFrame(() => { deckFrame = 0; syncActiveDeckCard(card); });
+      }, { passive: true });
+      trigger.addEventListener("pointerdown", (e) => { lastPointerType = e.pointerType || ""; }, { passive: true });
+      trigger.addEventListener("click", (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        const sheet = lastPointerType === "touch" || lastPointerType === "pen" || !canUseFan();
+        lastPointerType = "";
+        e.preventDefault();
+        if (active?.card === card) closeCurrent({ restoreFocus: true });
+        else openCard(trigger, { sheet });
+      });
+      card.addEventListener("toggle", (e) => {
+        if (e.newState === "closed" && active?.card === card) {
+          const prev = active.trigger;
+          active = null;
+          setSheetLock(false);
+          prev.setAttribute("aria-expanded", "false");
+        }
+      });
+      card.querySelector("[data-home-close]")?.addEventListener("click", () => closeCurrent({ restoreFocus: true }));
     }
-  }, { passive: true });
+  }
 
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && active) { e.preventDefault(); closeCurrent({ restoreFocus: true }); } });
-  document.addEventListener("pointerdown", (e) => { if (active && !active.sheet && !active.card.contains(e.target) && !active.trigger.contains(e.target)) closeCurrent(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (active) {
+      e.preventDefault();
+      closeCurrent({ restoreFocus: true });
+    } else if (brandTray?.dataset.open === "true") {
+      e.preventDefault();
+      setBrandOpen(false, { restoreFocus: true });
+    }
+  });
+
+  document.addEventListener("pointerdown", (e) => {
+    if (active && !active.sheet && !active.card.contains(e.target) && !active.trigger.contains(e.target)) {
+      closeCurrent();
+    }
+    if (brandTray?.dataset.open === "true" && !brandTray.contains(e.target) && !brandTrigger?.contains(e.target)) {
+      setBrandOpen(false);
+    }
+  });
+
   window.addEventListener("resize", () => {
     if (!active || active.sheet) return;
     if (!canUseFan()) closeCurrent();
     else positionCard(active.trigger, active.card);
   }, { passive: true });
   window.addEventListener("scroll", () => { if (active && !active.sheet) positionCard(active.trigger, active.card); }, { passive: true });
-  window.addEventListener("pagehide", () => closeCurrent());
+  window.addEventListener("pagehide", () => { closeCurrent(); setBrandOpen(false); });
 }
 
-runWhenActivated(initHomeIntroPopovers);
+runWhenActivated(initHomeInteractions);

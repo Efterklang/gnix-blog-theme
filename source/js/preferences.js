@@ -79,10 +79,46 @@
     window.dispatchEvent(new CustomEvent("gnix:article-font-settings-change", { detail: settings }));
   }
 
+  function syncSegmentedGroup(group, { animate = false } = {}) {
+    const thumb = group.querySelector(":scope > .segmented__thumb");
+    const active = group.querySelector(':scope > .segmented__cell[aria-pressed="true"], :scope > .segmented__cell.is-active');
+    if (!thumb) return;
+    if (!active || !active.offsetWidth || !active.offsetHeight) {
+      thumb.classList.remove("is-visible");
+      return;
+    }
+    const alreadyVisible = thumb.classList.contains("is-visible");
+    thumb.classList.toggle("is-animated", animate && alreadyVisible);
+    thumb.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
+    thumb.style.width = `${active.offsetWidth}px`;
+    thumb.style.height = `${active.offsetHeight}px`;
+    thumb.classList.add("is-visible");
+  }
+
+  function syncSegmented(root, { animate = false } = {}) {
+    root.querySelectorAll("[data-segmented]").forEach((group) => syncSegmentedGroup(group, { animate }));
+  }
+
+  function initSegmentedIndicators(root) {
+    const groups = [...root.querySelectorAll("[data-segmented]")];
+    if (!groups.length) return;
+    if (typeof ResizeObserver === "function") {
+      const ro = new ResizeObserver((entries) => {
+        for (const entry of entries) syncSegmentedGroup(entry.target, { animate: false });
+      });
+      groups.forEach((group) => ro.observe(group));
+    }
+    const popover = root.closest("[popover]");
+    popover?.addEventListener("toggle", (e) => {
+      if (e.newState === "open") requestAnimationFrame(() => syncSegmented(root, { animate: false }));
+    });
+    document.fonts?.ready.then(() => syncSegmented(root, { animate: false })).catch(() => {});
+  }
+
   function initThemePreferences(root) {
     const modeButtons = root.querySelectorAll("[data-theme-mode]");
     const schemeSelects = root.querySelectorAll(".theme-scheme-select[data-theme-scheme-kind]");
-    const sync = (prefs = getTheme()) => {
+    const sync = (prefs = getTheme(), { animate = false } = {}) => {
       modeButtons.forEach((btn) => {
         const active = btn.dataset.themeMode === prefs.mode;
         btn.classList.toggle("is-active", active);
@@ -92,11 +128,12 @@
         const val = prefs[sel.dataset.themeSchemeKind];
         if (val) sel.value = val;
       });
+      syncSegmented(root, { animate });
     };
     modeButtons.forEach((btn) => btn.addEventListener("click", () => setTheme({ ...getTheme(), mode: btn.dataset.themeMode })));
     schemeSelects.forEach((sel) => sel.addEventListener("change", () => setTheme({ ...getTheme(), [sel.dataset.themeSchemeKind]: sel.value })));
-    window.addEventListener("gnix:theme-change", (e) => sync(e.detail?.preferences || getTheme()));
-    sync();
+    window.addEventListener("gnix:theme-change", (e) => sync(e.detail?.preferences || getTheme(), { animate: true }));
+    sync(getTheme(), { animate: false });
   }
 
   function initArticleFontPreferences(root) {
@@ -115,21 +152,56 @@
     const pendingCopy = new Set();
 
     const setBtns = (btns, pred) => btns.forEach((b) => { const a = pred(b); b.classList.toggle("is-active", a); b.setAttribute("aria-pressed", String(a)); });
-    const setPresetStatus = (id, state) => {
+    const syncApplyBtn = (id, state) => {
+      const btn = root.querySelector(`[data-font-preset-apply="${id}"]`);
+      const preset = presets.find((p) => p.id === id);
+      if (!btn || !preset) return;
+      const available = state === "ready" || state === "uncached";
+      btn.hidden = !available;
+      if (!available) return;
+      const currentFamily = settings.customFonts.families?.[preset.type] || "";
+      const applied = currentFamily === preset.family || currentFamily === preset.name;
+      btn.dataset.applied = String(applied);
+      btn.textContent = applied ? (presetMsgs?.dataset.applied || "Current") : (presetMsgs?.dataset.apply || "Apply");
+    };
+    const setPresetStatus = (id, state, { loaded, total } = {}) => {
       const el = root.querySelector(`[data-font-preset-state="${id}"]`);
-      if (!el) return;
-      el.dataset.state = state || "idle";
-      el.textContent = presetMsgs?.dataset[state || "idle"] || "";
+      const row = root.querySelector(`[data-font-preset-row="${id}"]`);
+      const nextState = state || "idle";
+      if (row) {
+        row.dataset.state = nextState;
+        if (nextState === "loading" && Number.isFinite(total) && total > 0) {
+          row.style.setProperty("--preset-progress", String(Math.max(0.08, Math.min(1, loaded / total))));
+        } else {
+          row.style.removeProperty("--preset-progress");
+        }
+      }
+      if (el) {
+        el.dataset.state = nextState;
+        if (nextState === "loading" && Number.isFinite(total) && total > 0) {
+          const base = (presetMsgs?.dataset.loading || "Downloading…").replace(/…$/, "");
+          el.textContent = `${base} ${loaded}/${total}`;
+        } else {
+          el.textContent = presetMsgs?.dataset[nextState] || "";
+        }
+      }
+      syncApplyBtn(id, nextState);
     };
 
-    const syncUI = () => {
+    const syncUI = ({ animate = false } = {}) => {
       setBtns(typeButtons, (b) => b.dataset.font === settings.type);
       setBtns(weightButtons, (b) => b.dataset.weight === settings.weight);
       setBtns(widthButtons, (b) => b.dataset.width === settings.width);
       presetInputs.forEach((input) => {
-        input.checked = settings.customFonts.presets?.includes(input.dataset.fontPreset) || false;
-        if (!input.checked) setPresetStatus(input.dataset.fontPreset, "");
+        const id = input.dataset.fontPreset;
+        input.checked = settings.customFonts.presets?.includes(id) || false;
+        if (!input.checked) setPresetStatus(id, "");
+        else {
+          const state = root.querySelector(`[data-font-preset-state="${id}"]`)?.dataset.state || "idle";
+          syncApplyBtn(id, state);
+        }
       });
+      syncSegmented(root, { animate });
     };
 
     const syncCustomUI = () => {
@@ -148,7 +220,7 @@
       suppressSync = true;
       applySettings(settings);
       suppressSync = false;
-      syncUI();
+      syncUI({ animate: true });
     };
 
     const commitCustom = () => {
@@ -163,19 +235,26 @@
     widthButtons.forEach((b) => b.addEventListener("click", () => WIDTH_OPTS.has(b.dataset.width) && commit({ ...settings, width: b.dataset.width })));
 
     window.addEventListener("gnix:font-preset-state", (e) => {
-      const { id, state } = e.detail || {};
+      const { id, state, loaded, total } = e.detail || {};
       if (!presets.some((p) => p.id === id)) return;
-      setPresetStatus(id, settings.customFonts.presets?.includes(id) ? state : "");
+      setPresetStatus(id, settings.customFonts.presets?.includes(id) ? state : "", { loaded, total });
       if (!pendingCopy.has(id) || (state !== "ready" && state !== "uncached")) return;
       pendingCopy.delete(id);
       const preset = presets.find((p) => p.id === id);
       if (preset && navigator.clipboard) {
-        navigator.clipboard.writeText(preset.name).then(() => {
-          const el = root.querySelector(`[data-font-preset-state="${id}"]`);
-          if (el && presetMsgs?.dataset.copied) el.textContent = presetMsgs.dataset.copied.replace("%s", preset.name);
-        }).catch(() => {});
+        navigator.clipboard.writeText(preset.name).catch(() => {});
       }
     });
+
+    root.querySelectorAll("[data-font-preset-apply]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const preset = presets.find((p) => p.id === btn.dataset.fontPresetApply);
+        if (!preset) return;
+        const nextFamilies = { ...settings.customFonts.families, [preset.type]: preset.family };
+        commit({ ...settings, customFonts: { ...settings.customFonts, families: nextFamilies } });
+        syncCustomUI();
+      }),
+    );
 
     presetInputs.forEach((input) =>
       input.addEventListener("change", () => {
@@ -208,14 +287,14 @@
     window.addEventListener("gnix:article-font-settings-change", (e) => {
       if (suppressSync || !e.detail) return;
       settings = normalizeSettings(e.detail);
-      syncUI();
+      syncUI({ animate: true });
       syncCustomUI();
     });
 
     suppressSync = true;
     applySettings(settings);
     suppressSync = false;
-    syncUI();
+    syncUI({ animate: false });
     syncCustomUI();
   }
 
@@ -233,6 +312,7 @@
   function initRoot(root) {
     if (!root || root.dataset.bound === "true") return;
     root.dataset.bound = "true";
+    initSegmentedIndicators(root);
     initThemePreferences(root);
     initArticleFontPreferences(root);
     initNavigationControls(root);

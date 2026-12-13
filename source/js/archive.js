@@ -2,6 +2,7 @@ import { decryptJson, forgetPasswords, GARDEN_PASSWORD_KEY, readStoredPassword, 
 import { getNavbarBreadcrumb, runWhenActivated } from "./main.js";
 
 const GARDEN_CLICKS = 3;
+const INSPECTOR_MODE_KEY = "gnix-archive-inspector-mode";
 
 function initArchiveYears() {
   const page = document.querySelector(".archive-page");
@@ -226,10 +227,239 @@ function initArchiveInspector() {
   const meta = panel.querySelector(".archive-inspector__meta");
   const groups = page.querySelector(".archive-groups");
   const column = panel.parentElement;
+  const modeSwitch = page.querySelector(".archive-mode-switch");
+  const modeButtons = modeSwitch ? [...modeSwitch.querySelectorAll("[data-archive-mode]")] : [];
+  const modeThumb = modeSwitch?.querySelector(":scope > .segmented__thumb");
+  const preview = document.getElementById("archive-preview-popover");
+  const pScroll = preview?.querySelector(".archive-preview__scroll");
+  const pCoverWrap = preview?.querySelector("[data-cover-wrap]");
+  const pCoverLink = preview?.querySelector(".archive-preview__cover-link");
+  const pFigure = preview?.querySelector(".archive-preview__cover");
+  const pImg = preview?.querySelector(".archive-preview__img");
+  const pExcerpt = preview?.querySelector(".archive-preview__excerpt");
+  const pYear = preview?.querySelector(".archive-preview__year");
+  const pDate = preview?.querySelector(".archive-preview__date");
+  const pRead = preview?.querySelector(".archive-preview__read");
+  const pMeta = preview?.querySelector(".archive-preview__meta");
+  const pTags = preview?.querySelector(".archive-preview__tags");
+  const pAlbums = preview?.querySelector(".archive-preview__albums");
+  const pCta = preview?.querySelector(".archive-preview__cta");
   const desktopQuery = matchMedia("(min-width: 1024px)");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  let current = null, pending = null, restTimer = 0, panelAnims = [];
+  let current = null, pending = null, restTimer = 0, panelAnims = [], previewAnim = null;
+  let hoverItem = null, hoverOpenTimer = 0, hoverCloseTimer = 0;
+  let lastPointer = null;
   const trail = [];
+
+  const isPinnedMode = () => page.dataset.inspectorMode === "pinned";
+
+  function syncModeThumb({ animate = false } = {}) {
+    if (!modeThumb || !modeSwitch) return;
+    const activeBtn = modeSwitch.querySelector(':scope > .segmented__cell[aria-pressed="true"]');
+    if (!activeBtn || !activeBtn.offsetWidth || !activeBtn.offsetHeight) {
+      modeThumb.classList.remove("is-visible");
+      return;
+    }
+    const alreadyVisible = modeThumb.classList.contains("is-visible");
+    modeThumb.classList.toggle("is-animated", animate && alreadyVisible);
+    modeThumb.style.transform = `translate3d(${activeBtn.offsetLeft}px, ${activeBtn.offsetTop}px, 0)`;
+    modeThumb.style.width = `${activeBtn.offsetWidth}px`;
+    modeThumb.style.height = `${activeBtn.offsetHeight}px`;
+    modeThumb.classList.add("is-visible");
+  }
+
+  function applyInspectorMode(mode, { persist = false, animate = false } = {}) {
+    const next = mode === "pinned" ? "pinned" : "hover";
+    page.dataset.inspectorMode = next;
+    modeButtons.forEach((btn) => {
+      const on = btn.dataset.archiveMode === next;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", String(on));
+    });
+    syncModeThumb({ animate });
+    if (persist) {
+      try { localStorage.setItem(INSPECTOR_MODE_KEY, next); } catch {}
+    }
+    closePreview();
+    if (next === "pinned") {
+      if (!current || !current.isConnected || current.classList.contains("is-sliced-out") || current.closest(".is-sliced-out")) {
+        current = null;
+        inspectFirst();
+      } else {
+        requestAnimationFrame(placeDot);
+      }
+    } else {
+      dot.classList.remove("is-placed");
+      for (const o of page.querySelectorAll(".archive-item[data-inspected]")) delete o.dataset.inspected;
+      current = null;
+    }
+  }
+
+  function formatItemDate(item) {
+    const time = item.querySelector(".archive-title__date");
+    const parsed = time?.getAttribute("datetime") ? new Date(time.getAttribute("datetime")) : null;
+    if (parsed && !Number.isNaN(parsed.getTime())) {
+      return `${parsed.toLocaleDateString("en", { month: "short" })} ${String(parsed.getDate()).padStart(2, "0")}, ${parsed.getFullYear()}`;
+    }
+    return time?.textContent || "";
+  }
+
+  function getItemDateParts(item) {
+    const time = item.querySelector(".archive-title__date");
+    const dt = time?.getAttribute("datetime") || "";
+    const parsed = dt ? new Date(dt) : null;
+    if (parsed && !Number.isNaN(parsed.getTime())) {
+      const monthDay = `${parsed.toLocaleDateString("en", { month: "short" })} ${String(parsed.getDate()).padStart(2, "0")}`;
+      return { monthDay, year: String(parsed.getFullYear()), datetime: dt };
+    }
+    return { monthDay: time?.textContent?.trim() || "", year: item.dataset.year || "", datetime: dt };
+  }
+
+  function populatePreview(item) {
+    if (!preview || !item) return;
+    const itemLink = item.querySelector(".archive-title");
+    const href = itemLink?.getAttribute("href") || "";
+    const text = item.querySelector(".archive-title__text")?.textContent || "";
+    const cover = item.dataset.cover;
+    if (cover && pImg && pFigure && pCoverLink && pCoverWrap) {
+      pCoverLink.href = href;
+      pCoverLink.setAttribute("aria-label", text);
+      if (pImg.getAttribute("src") !== cover) {
+        pImg.onload = () => pFigure.classList.remove("is-loading");
+        pImg.onerror = () => {
+          pCoverWrap.hidden = true;
+          preview.dataset.hasCover = "false";
+        };
+        pImg.src = cover;
+        pFigure.classList.toggle("is-loading", !(pImg.complete && pImg.naturalWidth > 0));
+      }
+      pCoverWrap.hidden = false;
+      preview.dataset.hasCover = "true";
+    } else if (pCoverWrap) {
+      pCoverWrap.hidden = true;
+      preview.dataset.hasCover = "false";
+    }
+    if (pCta) pCta.href = href;
+    if (pScroll) pScroll.scrollTop = 0;
+    const data = item.querySelector(".archive-item__data");
+    const body = data?.querySelector(".archive-item__excerpt");
+    pExcerpt?.replaceChildren(...(body ? [body.cloneNode(true)] : []));
+    const read = data?.querySelector(".archive-item__read")?.textContent;
+    const parts = getItemDateParts(item);
+    if (pYear) pYear.textContent = parts.year;
+    if (pDate) {
+      pDate.textContent = parts.monthDay;
+      if (parts.datetime) pDate.dateTime = parts.datetime;
+      else pDate.removeAttribute("datetime");
+    }
+    if (pRead) {
+      pRead.textContent = read || "";
+      pRead.hidden = !read;
+    }
+    const tags = data ? [...data.querySelectorAll("a.archive-item__tag[href]")] : [];
+    const albums = data ? [...data.querySelectorAll("a.archive-item__album[href]")] : [];
+    const addSep = (frag) => {
+      const sep = document.createElement("span");
+      sep.className = "archive-preview__sep";
+      sep.setAttribute("aria-hidden", "true");
+      sep.textContent = "·";
+      frag.append(sep);
+    };
+    if (pTags) {
+      const frag = document.createDocumentFragment();
+      tags.forEach((tag, i) => {
+        if (i) addSep(frag);
+        frag.append(tag.cloneNode(true));
+      });
+      pTags.replaceChildren(frag);
+    }
+    if (pAlbums) {
+      const frag = document.createDocumentFragment();
+      albums.forEach((album, i) => {
+        if (i) addSep(frag);
+        const link = album.cloneNode(true);
+        link.classList.add("archive-preview__album");
+        link.append(document.createTextNode(" ↗"));
+        frag.append(link);
+      });
+      pAlbums.replaceChildren(frag);
+    }
+    if (pMeta) pMeta.hidden = !tags.length && !albums.length;
+  }
+
+  function positionHoverPreview(item, { glide = false } = {}) {
+    if (!preview || !item) return;
+    const target = item.querySelector(".archive-title") || item;
+    const rect = target.getBoundingClientRect();
+    const topSafe = (document.querySelector(".navbar")?.getBoundingClientRect().bottom || 56) + 12;
+    const pad = 16, offsetX = 18, offsetY = 14;
+    const w = preview.offsetWidth || (preview.dataset.hasCover === "true" ? 440 : 368);
+    const h = preview.offsetHeight || 224;
+    const px = lastPointer ? lastPointer.x : rect.right;
+    const py = lastPointer ? lastPointer.y : rect.bottom;
+    const fitsRight = px + offsetX + w <= innerWidth - pad;
+    const left = fitsRight
+      ? px + offsetX
+      : Math.max(pad, Math.min(innerWidth - w - pad, px - w - offsetX));
+    const fitsBelow = py + offsetY + h <= innerHeight - pad;
+    const top = fitsBelow
+      ? Math.max(topSafe, py + offsetY)
+      : Math.max(topSafe, Math.min(innerHeight - h - pad, py - h - offsetY));
+    preview.classList.toggle("is-gliding", glide);
+    preview.style.setProperty("--preview-x", `${Math.round(left)}px`);
+    preview.style.setProperty("--preview-y", `${Math.round(top)}px`);
+  }
+
+  function closePreview() {
+    clearTimeout(hoverOpenTimer);
+    clearTimeout(hoverCloseTimer);
+    hoverOpenTimer = hoverCloseTimer = 0;
+    if (hoverItem && !isPinnedMode()) {
+      for (const o of page.querySelectorAll(".archive-item[data-inspected]")) delete o.dataset.inspected;
+    }
+    hoverItem = null;
+    preview?.classList.remove("is-gliding");
+    if (preview?.matches(":popover-open")) preview.hidePopover();
+  }
+
+  function openPreview(item, mode) {
+    if (!preview || typeof preview.showPopover !== "function" || !item) return;
+    clearTimeout(hoverOpenTimer);
+    clearTimeout(hoverCloseTimer);
+    hoverOpenTimer = hoverCloseTimer = 0;
+    const wasOpenHover = mode === "hover" && preview.dataset.mode === "hover" && preview.matches(":popover-open");
+    const sameItem = wasOpenHover && hoverItem === item;
+    populatePreview(item);
+    preview.dataset.mode = mode;
+    const popMode = mode === "polaroid" ? "auto" : "manual";
+    if (preview.getAttribute("popover") !== popMode) preview.setAttribute("popover", popMode);
+    if (mode === "polaroid") {
+      preview.classList.remove("is-gliding");
+      preview.style.removeProperty("--preview-x");
+      preview.style.removeProperty("--preview-y");
+    } else {
+      for (const o of page.querySelectorAll(".archive-item[data-inspected]")) delete o.dataset.inspected;
+      item.dataset.inspected = "";
+    }
+    if (!preview.matches(":popover-open")) {
+      if (mode === "hover") positionHoverPreview(item, { glide: false });
+      preview.showPopover();
+    }
+    if (mode === "hover") {
+      hoverItem = item;
+      positionHoverPreview(item, { glide: wasOpenHover });
+      if (wasOpenHover && !sameItem && !reducedMotion.matches && pScroll && typeof pScroll.animate === "function") {
+        previewAnim?.cancel();
+        previewAnim = pScroll.animate(
+          [{ opacity: 0.25 }, { opacity: 1 }],
+          { duration: 150, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+        );
+      }
+    } else {
+      hoverItem = null;
+      preview.querySelector("[data-archive-preview-close]")?.focus({ preventScroll: true });
+    }
+  }
 
   function animateInspector(targets) {
     if (reducedMotion.matches) return;
@@ -254,7 +484,7 @@ function initArchiveInspector() {
   groups?.append(dot);
 
   function placeDot() {
-    if (!groups || !desktopQuery.matches || !current?.isConnected || current.classList.contains("is-sliced-out") || current.closest(".is-sliced-out")) {
+    if (!groups || !desktopQuery.matches || !isPinnedMode() || !current?.isConnected || current.classList.contains("is-sliced-out") || current.closest(".is-sliced-out")) {
       dot.classList.remove("is-placed");
       return;
     }
@@ -269,7 +499,7 @@ function initArchiveInspector() {
   const hold = (item) => { clearTimeout(restTimer); pending = item; if (item) restTimer = setTimeout(() => show(item), 150); };
 
   function show(item, { animate = true } = {}) {
-    if (!item || !desktopQuery.matches) return;
+    if (!item || !desktopQuery.matches || !isPinnedMode()) return;
     hold(null);
     if (item === current) return;
     const hadCurrent = Boolean(current);
@@ -307,10 +537,8 @@ function initArchiveInspector() {
     excerpt.replaceChildren(...(body ? [body.cloneNode(true)] : []));
 
     const rows = [];
-    const time = item.querySelector(".archive-title__date");
-    const parsed = time?.getAttribute("datetime") ? new Date(time.getAttribute("datetime")) : null;
-    if (parsed && !Number.isNaN(parsed.getTime())) rows.push(["Date", `${parsed.toLocaleDateString("en", { month: "short" })} ${String(parsed.getDate()).padStart(2, "0")}, ${parsed.getFullYear()}`]);
-    else if (time?.textContent) rows.push(["Date", time.textContent]);
+    const dateStr = formatItemDate(item);
+    if (dateStr) rows.push(["Date", dateStr]);
     const read = data?.querySelector(".archive-item__read")?.textContent;
     if (read) rows.push(["Reading", read]);
     const tags = data ? [...data.querySelectorAll("a.archive-item__tag[href]")] : [];
@@ -339,7 +567,7 @@ function initArchiveInspector() {
   }
 
   function inspectFirst({ animate = false } = {}) {
-    if (!desktopQuery.matches) {
+    if (!desktopQuery.matches || !isPinnedMode()) {
       dot.classList.remove("is-placed");
       return;
     }
@@ -354,7 +582,11 @@ function initArchiveInspector() {
     placeDot();
   }
 
-  const track = (e) => { trail.push({ x: e.clientX, y: e.clientY, t: e.timeStamp }); while (trail.length > 2 && e.timeStamp - trail[1].t > 100) trail.shift(); };
+  const track = (e) => {
+    lastPointer = { x: e.clientX, y: e.clientY };
+    trail.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+    while (trail.length > 2 && e.timeStamp - trail[1].t > 100) trail.shift();
+  };
   const isAiming = () => {
     const from = trail[0], to = trail.at(-1);
     if (!current?.isConnected || !from || !column) return false;
@@ -365,30 +597,173 @@ function initArchiveInspector() {
   };
   const aim = (item) => (item === current ? hold(null) : isAiming() ? hold(item) : show(item));
 
+  const isAimingAtPreview = () => {
+    const from = trail[0], to = trail.at(-1);
+    if (!hoverItem || !preview?.matches(":popover-open") || preview.dataset.mode !== "hover" || !from || !to) return false;
+    const box = preview.getBoundingClientRect();
+    if (!box.width || !box.height) return false;
+    const pad = 24;
+    if (from.x < box.left && to.x > from.x) {
+      const reach = (box.left - from.x) / (to.x - from.x);
+      const hitY = from.y + (to.y - from.y) * reach;
+      if (hitY >= box.top - pad && hitY <= box.bottom + pad) return true;
+    }
+    if (from.x > box.right && to.x < from.x) {
+      const reach = (box.right - from.x) / (to.x - from.x);
+      const hitY = from.y + (to.y - from.y) * reach;
+      if (hitY >= box.top - pad && hitY <= box.bottom + pad) return true;
+    }
+    if (from.y < box.top && to.y > from.y) {
+      const reach = (box.top - from.y) / (to.y - from.y);
+      const hitX = from.x + (to.x - from.x) * reach;
+      if (hitX >= box.left - pad && hitX <= box.right + pad) return true;
+    }
+    if (from.y > box.bottom && to.y < from.y) {
+      const reach = (box.bottom - from.y) / (to.y - from.y);
+      const hitX = from.x + (to.x - from.x) * reach;
+      if (hitX >= box.left - pad && hitX <= box.right + pad) return true;
+    }
+    return false;
+  };
+
+  let hoverPending = null;
+  const scheduleHoverOpen = (item) => {
+    clearTimeout(hoverCloseTimer);
+    hoverCloseTimer = 0;
+    if (hoverItem === item && preview?.matches(":popover-open")) {
+      clearTimeout(hoverOpenTimer);
+      hoverOpenTimer = 0;
+      hoverPending = null;
+      return;
+    }
+    hoverPending = item;
+    clearTimeout(hoverOpenTimer);
+    const delay = isAimingAtPreview() ? 280 : 80;
+    hoverOpenTimer = setTimeout(() => {
+      hoverOpenTimer = 0;
+      hoverPending = null;
+      openPreview(item, "hover");
+    }, delay);
+  };
+  const scheduleHoverClose = () => {
+    clearTimeout(hoverOpenTimer);
+    hoverOpenTimer = 0;
+    hoverPending = null;
+    if (!hoverItem) return;
+    clearTimeout(hoverCloseTimer);
+    const delay = isAimingAtPreview() ? 320 : 200;
+    hoverCloseTimer = setTimeout(() => { hoverCloseTimer = 0; closePreview(); }, delay);
+  };
+
+  modeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      applyInspectorMode(btn.dataset.archiveMode, { persist: true, animate: true });
+    });
+  });
+  if (modeSwitch && typeof ResizeObserver === "function") {
+    new ResizeObserver(() => syncModeThumb({ animate: false })).observe(modeSwitch);
+  }
+
+  preview?.querySelector("[data-archive-preview-close]")?.addEventListener("click", closePreview);
+  preview?.addEventListener("pointerenter", () => {
+    clearTimeout(hoverOpenTimer);
+    clearTimeout(hoverCloseTimer);
+    hoverOpenTimer = hoverCloseTimer = 0;
+    hoverPending = null;
+  }, { passive: true });
+  preview?.addEventListener("pointerleave", () => { if (preview.dataset.mode === "hover") scheduleHoverClose(); }, { passive: true });
+
+  // Mobile long-press on .archive-title opens polaroid preview
+  let lpTimer = 0, lpStart = null, suppressClick = false;
+  const cancelLongPress = () => { clearTimeout(lpTimer); lpTimer = 0; lpStart = null; };
+  groups?.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) return cancelLongPress();
+    const item = e.target.closest?.(".archive-item");
+    if (!item || !e.target.closest?.(".archive-title")) return;
+    const t = e.touches[0];
+    lpStart = { x: t.clientX, y: t.clientY, item };
+    clearTimeout(lpTimer);
+    lpTimer = setTimeout(() => {
+      lpTimer = 0;
+      const targetItem = lpStart?.item;
+      lpStart = null;
+      if (!targetItem) return;
+      suppressClick = true;
+      navigator.vibrate?.(12);
+      openPreview(targetItem, "polaroid");
+      setTimeout(() => { suppressClick = false; }, 600);
+    }, 420);
+  }, { passive: true });
+  groups?.addEventListener("touchmove", (e) => {
+    if (!lpStart || e.touches.length !== 1) return cancelLongPress();
+    const t = e.touches[0];
+    if (Math.hypot(t.clientX - lpStart.x, t.clientY - lpStart.y) > 10) cancelLongPress();
+  }, { passive: true });
+  groups?.addEventListener("touchend", cancelLongPress, { passive: true });
+  groups?.addEventListener("touchcancel", cancelLongPress, { passive: true });
+  groups?.addEventListener("click", (e) => {
+    if (!suppressClick) return;
+    e.preventDefault();
+    e.stopPropagation();
+    suppressClick = false;
+  }, true);
+  groups?.addEventListener("contextmenu", (e) => {
+    if ((lpTimer || suppressClick) && e.target.closest?.(".archive-title")) e.preventDefault();
+  });
+
   page.addEventListener("pointerover", (e) => {
     if (e.pointerType === "touch" || !desktopQuery.matches) return;
     track(e);
     const item = e.target.closest?.(".archive-item");
+    if (!isPinnedMode()) {
+      if (item && page.contains(item)) scheduleHoverOpen(item);
+      else if (!preview?.contains(e.target)) scheduleHoverClose();
+      return;
+    }
     if (item && page.contains(item)) aim(item); else hold(null);
   });
-  page.addEventListener("pointermove", (e) => { if (e.pointerType !== "touch" && desktopQuery.matches) { track(e); if (pending) aim(pending); } }, { passive: true });
-  page.addEventListener("pointerleave", () => hold(null));
-  page.addEventListener("focusin", (e) => { const item = e.target.closest?.(".archive-item"); if (item) show(item); });
+  page.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "touch" || !desktopQuery.matches) return;
+    track(e);
+    if (isPinnedMode()) {
+      if (pending) aim(pending);
+      return;
+    }
+    if (hoverPending && !isAimingAtPreview()) {
+      const next = hoverPending;
+      hoverPending = null;
+      clearTimeout(hoverOpenTimer);
+      hoverOpenTimer = 0;
+      openPreview(next, "hover");
+    } else if (hoverCloseTimer && isAimingAtPreview()) {
+      clearTimeout(hoverCloseTimer);
+      hoverCloseTimer = setTimeout(() => { hoverCloseTimer = 0; closePreview(); }, 280);
+    }
+  }, { passive: true });
+  page.addEventListener("pointerleave", () => { hold(null); scheduleHoverClose(); });
+  page.addEventListener("focusin", (e) => { const item = e.target.closest?.(".archive-item"); if (item && isPinnedMode()) show(item); });
   page.addEventListener("gnix:archive-sliced", () => {
     hold(null);
-    if (!current || !current.isConnected || current.classList.contains("is-sliced-out") || current.closest(".is-sliced-out")) {
+    closePreview();
+    if (isPinnedMode() && (!current || !current.isConnected || current.classList.contains("is-sliced-out") || current.closest(".is-sliced-out"))) {
       current = null;
       inspectFirst();
     }
     requestAnimationFrame(placeDot);
   });
+  window.addEventListener("scroll", () => { if (hoverItem && preview?.dataset.mode === "hover" && preview.matches(":popover-open")) closePreview(); }, { passive: true });
   window.addEventListener("resize", () => {
-    if (!current && desktopQuery.matches) inspectFirst();
+    syncModeThumb({ animate: false });
+    if (hoverItem && preview?.dataset.mode === "hover" && preview.matches(":popover-open")) positionHoverPreview(hoverItem, { glide: false });
+    if (!current && desktopQuery.matches && isPinnedMode()) inspectFirst();
     else placeDot();
   }, { passive: true });
   window.addEventListener("gnix:article-font-settings-change", placeDot);
-  document.fonts?.ready.then(placeDot).catch(() => {});
-  inspectFirst();
+  document.fonts?.ready.then(() => { syncModeThumb({ animate: false }); placeDot(); }).catch(() => {});
+
+  let savedMode = "hover";
+  try { savedMode = localStorage.getItem(INSPECTOR_MODE_KEY) || "hover"; } catch {}
+  applyInspectorMode(savedMode, { animate: false });
 }
 
 function initArchiveBreadcrumb() {

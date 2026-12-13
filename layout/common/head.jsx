@@ -335,6 +335,7 @@ module.exports = class extends Component {
         {speculationRulesScript ? <script type="speculationrules" dangerouslySetInnerHTML={{ __html: speculationRulesScript }}></script> : null}
         {is_post(page) && markdownSourceUrl ? <link rel="alternate" type={markdownSourceType} title={helper.__("article.markdown_source")} href={markdownSourceUrl} /> : null}
         <link rel="icon" href={url_for(favicon || "/img/favicon.svg")} />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lekton:ital,wght@0,400;0,700;1,400&display=swap" />
         {assets.styles.map((href) => (
           <link rel="stylesheet" href={url_for(href)} />
         ))}
