@@ -7,7 +7,7 @@ export function attachGridZoom(host, surface, { isDisabled = () => false, isZoom
   const controller = new AbortController();
   const { signal } = controller;
 
-  let touchPinching = false, touchBaseDist = 0, suppressClickUntil = 0;
+  let touchPinching = false, touchBaseDist = 0, suppressClickUntil = 0, lastTouchAt = 0;
   let gestureActive = false, gestureBaseScale = 1;
   let wheelActive = false, wheelScale = 1, wheelSettleTimer = 0;
   let pending = null, frame = 0;
@@ -20,6 +20,7 @@ export function attachGridZoom(host, surface, { isDisabled = () => false, isZoom
   const touchMetrics = ([a, b]) => ({ dist: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
 
   host.addEventListener("touchstart", (e) => {
+    lastTouchAt = Date.now();
     if (isDisabled() || e.touches.length < 2 || !inside(e)) return;
     e.preventDefault();
     const m = touchMetrics(e.touches);
@@ -46,6 +47,9 @@ export function attachGridZoom(host, surface, { isDisabled = () => false, isZoom
   host.addEventListener("touchend", endTouch, { passive: true, signal });
   host.addEventListener("touchcancel", endTouch, { passive: true, signal });
   host.addEventListener("click", (e) => { if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); } }, { capture: true, signal });
+  surface.addEventListener("contextmenu", (e) => {
+    if (e.pointerType === "touch" || touchPinching || Date.now() - lastTouchAt < 1500) e.preventDefault();
+  }, { signal });
 
   window.addEventListener("wheel", (e) => {
     if (!e.ctrlKey || isDisabled() || (!wheelActive && !inside(e))) return;
@@ -78,9 +82,9 @@ export function attachGridZoom(host, surface, { isDisabled = () => false, isZoom
   return () => { clearTimeout(wheelSettleTimer); cancelAnimationFrame(frame); controller.abort(); };
 }
 
-export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSwipe } = {}) {
+export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSwipe, onDismiss } = {}) {
   const MIN = 1, MAX = 5, R_MIN = 0.84, R_MAX = 5.6, DOUBLE = 2.5;
-  let scale = 1, tx = 0, ty = 0, pinch = null, drag = null, lastTap = null, gestureBase = 1;
+  let scale = 1, tx = 0, ty = 0, pinch = null, drag = null, lastTap = null, gestureBase = 1, lastTouchAt = 0;
   const pointers = new Map();
 
   function clampPan(s, x, y) {
@@ -101,7 +105,8 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
 
   function reset(animate = false) {
     scale = 1; tx = 0; ty = 0; pinch = null; drag = null; pointers.clear();
-    viewer.classList.remove("is-panning");
+    viewer.classList.remove("is-panning", "is-dragging");
+    viewer.style.removeProperty("--viewer-drag-alpha");
     apply(animate);
   }
 
@@ -121,7 +126,11 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
   const toggleDouble = (x, y) => zoomTo(scale > 1.05 ? 1 : DOUBLE, x, y, true);
   const pairMetrics = () => { const [a, b] = [...pointers.values()]; return { dist: Math.hypot(b.x - a.x, b.y - a.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
 
-  stage.addEventListener("touchmove", (e) => { if (e.touches.length >= 2 || scale > 1.01) e.preventDefault(); }, { passive: false });
+  stage.addEventListener("touchstart", () => { lastTouchAt = Date.now(); }, { passive: true });
+  stage.addEventListener("contextmenu", (e) => {
+    if (e.pointerType === "touch" || pinch || Date.now() - lastTouchAt < 1500) e.preventDefault();
+  });
+  stage.addEventListener("touchmove", (e) => { if (e.touches.length >= 2 || scale > 1.01 || drag?.mode === "dismiss") e.preventDefault(); }, { passive: false });
   stage.addEventListener("pointerdown", (e) => {
     if (e.target.closest("a, button") || (e.pointerType === "mouse" && e.button !== 0)) return;
     photoFrame.classList.remove("is-animating");
@@ -131,9 +140,10 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
       drag = null;
       const m = pairMetrics(), r = stage.getBoundingClientRect();
       pinch = { ...m, cx: r.left + r.width / 2, cy: r.top + r.height / 2, scale, tx, ty };
-      viewer.classList.remove("is-panning");
+      viewer.classList.remove("is-panning", "is-dragging");
+      viewer.style.removeProperty("--viewer-drag-alpha");
     } else if (pointers.size === 1) {
-      drag = { id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, tx, ty, moved: false };
+      drag = { id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, lastY: e.clientY, lastTime: performance.now(), vy: 0, tx, ty, moved: false, mode: "" };
       if (scale > 1.01) viewer.classList.add("is-panning");
     }
   });
@@ -152,7 +162,29 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
     if (drag && drag.id === e.pointerId) {
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) drag.moved = true;
-      if (scale > 1.01) { const p = clampPan(scale, drag.tx + dx, drag.ty + dy); tx = p.x; ty = p.y; apply(false); }
+      if (scale > 1.01) {
+        const p = clampPan(scale, drag.tx + dx, drag.ty + dy);
+        tx = p.x; ty = p.y;
+        apply(false);
+      } else if (drag.type === "touch" && onDismiss) {
+        if (!drag.mode && Math.hypot(dx, dy) > 8) {
+          drag.mode = dy > 0 && dy > Math.abs(dx) * 1.25 ? "dismiss" : "swipe";
+        }
+        if (drag.mode === "dismiss") {
+          const now = performance.now();
+          const dt = Math.max(1, now - drag.lastTime);
+          drag.vy = (e.clientY - drag.lastY) / dt;
+          drag.lastY = e.clientY;
+          drag.lastTime = now;
+          const pullY = Math.max(0, dy);
+          const pullX = dx * 0.35;
+          const pullScale = Math.max(0.82, 1 - pullY / 920);
+          const alpha = Math.max(0.12, 1 - pullY / 360);
+          viewer.classList.add("is-dragging");
+          viewer.style.setProperty("--viewer-drag-alpha", String(alpha));
+          photoFrame.style.transform = `translate3d(${pullX}px, ${pullY}px, 0) scale(${pullScale})`;
+        }
+      }
     }
   });
 
@@ -166,9 +198,19 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
       return;
     }
     if (drag && drag.id === e.pointerId) {
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y, isTouch = drag.type === "touch", moved = drag.moved;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y, isTouch = drag.type === "touch", moved = drag.moved, mode = drag.mode, vy = drag.vy;
       drag = null;
-      viewer.classList.remove("is-panning");
+      viewer.classList.remove("is-panning", "is-dragging");
+      if (mode === "dismiss") {
+        lastTap = null;
+        if (dy > 95 || (dy > 42 && vy > 0.45)) {
+          onDismiss?.();
+        } else {
+          viewer.style.removeProperty("--viewer-drag-alpha");
+          apply(true);
+        }
+        return;
+      }
       if (scale <= 1.01 && isTouch && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { onSwipe?.(dx < 0 ? 1 : -1); lastTap = null; return; }
       if (isTouch && !moved) {
         const now = Date.now();

@@ -24,7 +24,7 @@ const LABELS = {
   close: "Close",
   original: "Original ↗",
   map: "Map ↗",
-  story: "Read story ↗",
+  story: "Read story",
   empty: "No matching photographs",
   mapFit: "Fit all locations",
   mapSelection: "Map selection",
@@ -32,9 +32,39 @@ const LABELS = {
   mapEmpty: "No geotagged photographs match",
   mapError: "Map unavailable",
   photosUnit: "photos",
+  photoUnit: "photo",
+  filmstrip: "Photographs",
   removeFilter: "Remove filter",
   noAlbums: "No matching albums",
 };
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatShortDate(iso) {
+  if (!iso) return "";
+  const [y, m, d] = String(iso).split("-");
+  const mi = Number(m) - 1;
+  if (!y || mi < 0 || mi > 11) return iso;
+  return d ? `${SHORT_MONTHS[mi]} ${Number(d)}, ${y}` : `${SHORT_MONTHS[mi]} ${y}`;
+}
+
+function formatDateSpan(start, end, { exactSingleDay = false } = {}) {
+  if (!start && !end) return "";
+  const a = String(start || end);
+  const b = String(end || start);
+  if (exactSingleDay && a === b) return formatShortDate(a);
+  const [sy, sm] = a.split("-");
+  const [ey, em] = b.split("-");
+  const smi = Number(sm) - 1;
+  const emi = Number(em) - 1;
+  if (!sy) return "";
+  if (sy === ey) {
+    if (sm === em && smi >= 0 && smi < 12) return `${SHORT_MONTHS[smi]} ${sy}`;
+    if (smi >= 0 && emi >= 0 && smi < 12 && emi < 12) return `${SHORT_MONTHS[smi]}–${SHORT_MONTHS[emi]} ${sy}`;
+    return sy;
+  }
+  return `${sy}–${ey}`;
+}
 
 function placeholderStyle(photo) {
   return photo.placeholder ? `background-image:url('${photo.placeholder}');background-size:cover;background-position:center;background-repeat:no-repeat` : undefined;
@@ -54,7 +84,9 @@ function GalleryImage({ src, width, height, alt, first, cover = false }) {
 
 function PhotoFigure({ photo, index }) {
   const topicTitle = photo.topic.titleEn || photo.topic.title;
-  const locationText = photo.gps?.cityEn ? `${photo.gps.cityEn} · ${topicTitle}` : topicTitle || photo.location;
+  const cityLabel = photo.gps?.cityEn || "";
+  const locationText = cityLabel ? `${cityLabel} · ${topicTitle}` : topicTitle || photo.location;
+  const captionNote = cityLabel || photo.date;
   return (
     <figure
       key={photo.id}
@@ -62,6 +94,8 @@ function PhotoFigure({ photo, index }) {
       data-gallery-photo
       data-year={photo.date.slice(0, 4)}
       data-topic={photo.topic.id}
+      data-topic-title={topicTitle}
+      data-city={cityLabel}
       data-place={placeId(photo)}
       data-ratio={photo.width / photo.height}
       data-title={photo.title}
@@ -76,6 +110,7 @@ function PhotoFigure({ photo, index }) {
       </a>
       <figcaption class="gallery-caption">
         <span class="gallery-caption-title">{photo.title}</span>
+        {captionNote ? <span class="gallery-caption-date">{captionNote}</span> : null}
       </figcaption>
     </figure>
   );
@@ -112,6 +147,9 @@ module.exports = class extends Component {
       albumBase: ensureSlash(helper.localized_url_for("/gallery/")),
     };
     const totalCount = isMap ? page.mappedCount || 0 : overview ? cards.length : photos.length;
+    const detailCity = detail?.cityEn || detail?.city || "";
+    const detailSpan = detail ? formatDateSpan(detail.startDate, detail.endDate, { exactSingleDay: true }) : "";
+    const detailMetaPrefix = [detailCity, detailSpan].filter(Boolean).join(" · ");
     const ssrPhotos = isTime && photos.length > SSR_PHOTO_LIMIT ? photos.slice(0, SSR_PHOTO_LIMIT) : photos;
 
     return (
@@ -119,11 +157,13 @@ module.exports = class extends Component {
         class={`gallery-page${detail ? " gallery-page--topic" : ""}${isMap ? " gallery-page--map" : ""}`}
         data-gallery
         data-gallery-mode={mode}
+        data-gallery-total={totalCount}
         data-gallery-topic={page.topic?.id}
         data-gallery-place={page.location?.id}
         data-gallery-url-time={viewUrls.time}
         data-gallery-url-topics={viewUrls.topics}
         data-gallery-url-map={viewUrls.map}
+        data-gallery-album-base={viewUrls.albumBase}
         data-photos-src={isTime && photos.length > SSR_PHOTO_LIMIT ? helper.url_for("/gallery/photos.json") : undefined}
         data-remove-filter-label={LABELS.removeFilter}
       >
@@ -134,15 +174,22 @@ module.exports = class extends Component {
         <header class="gallery-header">
           <div class="gallery-header__lead">
             <h1 class="gallery-title">{title}</h1>
-            <span class="gallery-count" data-gallery-count data-total={totalCount} aria-live="polite">
-              {totalCount}
-            </span>
+            {detail ? (
+              <p class="gallery-detail-meta">
+                {detailMetaPrefix ? <span>{detailMetaPrefix}</span> : null}
+                {detailMetaPrefix ? <span class="gallery-detail-meta__sep" aria-hidden="true">·</span> : null}
+                <span>
+                  <span data-gallery-count data-total={totalCount}>{totalCount}</span> {totalCount === 1 ? LABELS.photoUnit : LABELS.photosUnit}
+                </span>
+              </p>
+            ) : null}
           </div>
 
           <div class="gallery-header__actions">
             {page.relatedPost ? (
               <a class="gallery-story-link" href={helper.url_for(page.relatedPost.path)} title={page.relatedPost.title}>
-                {LABELS.story}
+                <span>{LABELS.story}</span>
+                <Icon name="arrow-up-right" size={14} />
               </a>
             ) : null}
             {!isMap ? (
@@ -285,10 +332,11 @@ module.exports = class extends Component {
                   ).values(),
                 ];
                 const cardTitle = item.titleEn || item.title;
+                const cardSub = [isLocations ? "" : item.cityEn || item.city, formatDateSpan(item.startDate, item.endDate)].filter(Boolean).join(" · ");
                 return (
                   <a
                     key={item.id}
-                    class="gallery-album"
+                    class={`gallery-album${item.count > 1 ? " gallery-album--folio" : ""}`}
                     data-gallery-topic={item.id}
                     data-filter-groups={JSON.stringify(filterGroups)}
                     data-years={item.years.join(",")}
@@ -298,8 +346,11 @@ module.exports = class extends Component {
                       <GalleryImage src={thumbUrl(cover)} width={cover.width} height={cover.height} alt={cardTitle} first={index === 0} cover />
                     </div>
                     <div class="gallery-album__meta">
-                      <span class="gallery-album__title">{cardTitle}</span>
-                      <span class="gallery-album__count">{item.count}</span>
+                      <div class="gallery-album__head">
+                        <span class="gallery-album__title">{cardTitle}</span>
+                        <span class="gallery-album__count">{item.count}</span>
+                      </div>
+                      {cardSub ? <span class="gallery-album__sub">{cardSub}</span> : null}
                     </div>
                   </a>
                 );
@@ -336,26 +387,37 @@ module.exports = class extends Component {
                 <button type="button" data-viewer-zoom-in aria-label={LABELS.zoomIn}>
                   <Icon name="plus" size={18} />
                 </button>
+                <span class="gallery-viewer-sep" aria-hidden="true"></span>
                 <button type="button" data-viewer-previous aria-label={LABELS.previous}>
                   <Icon name="arrow-left" size={20} />
                 </button>
                 <button type="button" data-viewer-next aria-label={LABELS.next}>
                   <Icon name="arrow-right" size={20} />
                 </button>
+                <span class="gallery-viewer-sep" aria-hidden="true"></span>
                 <button type="button" data-viewer-close aria-label={LABELS.close} autofocus>
                   <Icon name="x" size={20} />
                 </button>
               </div>
             </div>
             <div class="gallery-viewer-stage" data-viewer-stage>
+              <button type="button" class="gallery-viewer-edge gallery-viewer-edge--prev" data-viewer-previous-edge aria-label={LABELS.previous}>
+                <Icon name="chevron-left" size={20} />
+              </button>
               <figure class="gallery-viewer-photo" data-viewer-photo></figure>
+              <button type="button" class="gallery-viewer-edge gallery-viewer-edge--next" data-viewer-next-edge aria-label={LABELS.next}>
+                <Icon name="chevron-right" size={20} />
+              </button>
             </div>
+            <div class="gallery-viewer-strip" data-viewer-strip role="listbox" aria-label={LABELS.filmstrip} hidden></div>
             <footer class="gallery-viewer-footer">
               <div class="gallery-viewer-identity">
                 <h2 id="gallery-viewer-title" data-viewer-title>{LABELS.view}</h2>
                 <span class="gallery-viewer-meta" data-viewer-meta></span>
+                <a class="gallery-viewer-album" data-viewer-album hidden></a>
               </div>
               <div class="gallery-viewer-facts">
+                <span class="gallery-viewer-dimensions" data-viewer-dimensions hidden></span>
                 <a data-viewer-map target="_blank" rel="noopener noreferrer" hidden>
                   {LABELS.map}
                 </a>

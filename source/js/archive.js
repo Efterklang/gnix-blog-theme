@@ -249,11 +249,12 @@ function initArchiveInspector() {
   const pAlbumsLabel = preview?.querySelector("[data-meta-albums-label]");
   const pAlbums = preview?.querySelector(".archive-preview__albums");
   const pSwitch = preview?.querySelector("[data-archive-preview-switch]");
+  const pCard = preview?.querySelector(".archive-preview__card");
   const pCta = preview?.querySelector(".archive-preview__cta");
   const desktopQuery = matchMedia("(min-width: 1024px)");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let current = null, pending = null, restTimer = 0, panelAnims = [], previewAnim = null, previewPanelAnim = null, previewStageAnim = null;
-  let hoverItem = null, previewItem = null, hoverOpenTimer = 0, hoverCloseTimer = 0, coverToken = 0;
+  let hoverItem = null, previewItem = null, hoverOpenTimer = 0, hoverCloseTimer = 0, coverToken = 0, previewOpenScrollY = 0;
   let lastPointer = null;
   const trail = [];
 
@@ -524,6 +525,7 @@ function initArchiveInspector() {
       if (mode === "hover") positionHoverPreview(item, { glide: false });
       preview.showPopover();
     }
+    previewOpenScrollY = window.scrollY;
     if (mode === "hover") {
       hoverItem = item;
       positionHoverPreview(item, { glide: wasOpenHover });
@@ -772,10 +774,18 @@ function initArchiveInspector() {
   }, { passive: true });
   preview?.addEventListener("pointerleave", () => { if (preview.dataset.mode === "hover") scheduleHoverClose(); }, { passive: true });
 
-  // Mobile long-press on .archive-title opens polaroid preview
-  let lpTimer = 0, lpStart = null, suppressClick = false;
+  // Mobile long-press on .archive-title opens preview without triggering browser callout/menu
+  let lpTimer = 0, lpStart = null, lpActive = false, suppressClick = false, suppressTimer = 0, lastTouchAt = 0;
   const cancelLongPress = () => { clearTimeout(lpTimer); lpTimer = 0; lpStart = null; };
+  const releaseLongPress = () => {
+    cancelLongPress();
+    if (!lpActive) return;
+    lpActive = false;
+    clearTimeout(suppressTimer);
+    suppressTimer = setTimeout(() => { suppressClick = false; }, 450);
+  };
   groups?.addEventListener("touchstart", (e) => {
+    lastTouchAt = Date.now();
     if (e.touches.length !== 1) return cancelLongPress();
     const item = e.target.closest?.(".archive-item");
     if (!item || !e.target.closest?.(".archive-title")) return;
@@ -787,10 +797,12 @@ function initArchiveInspector() {
       const targetItem = lpStart?.item;
       lpStart = null;
       if (!targetItem) return;
+      lpActive = true;
       suppressClick = true;
+      clearTimeout(suppressTimer);
+      window.getSelection?.()?.removeAllRanges?.();
       navigator.vibrate?.(12);
       openPreview(targetItem, "polaroid");
-      setTimeout(() => { suppressClick = false; }, 600);
     }, 420);
   }, { passive: true });
   groups?.addEventListener("touchmove", (e) => {
@@ -798,16 +810,23 @@ function initArchiveInspector() {
     const t = e.touches[0];
     if (Math.hypot(t.clientX - lpStart.x, t.clientY - lpStart.y) > 10) cancelLongPress();
   }, { passive: true });
-  groups?.addEventListener("touchend", cancelLongPress, { passive: true });
-  groups?.addEventListener("touchcancel", cancelLongPress, { passive: true });
+  groups?.addEventListener("touchend", releaseLongPress, { passive: true });
+  groups?.addEventListener("touchcancel", releaseLongPress, { passive: true });
   groups?.addEventListener("click", (e) => {
     if (!suppressClick) return;
     e.preventDefault();
     e.stopPropagation();
     suppressClick = false;
+    clearTimeout(suppressTimer);
   }, true);
   groups?.addEventListener("contextmenu", (e) => {
-    if ((lpTimer || suppressClick) && e.target.closest?.(".archive-title")) e.preventDefault();
+    if (!e.target.closest?.(".archive-title")) return;
+    if (e.pointerType === "touch" || lpTimer || lpActive || suppressClick || Date.now() - lastTouchAt < 1500) {
+      e.preventDefault();
+    }
+  });
+  groups?.addEventListener("selectstart", (e) => {
+    if ((lpTimer || lpActive) && e.target.closest?.(".archive-title")) e.preventDefault();
   });
 
   page.addEventListener("pointerover", (e) => {
@@ -850,7 +869,46 @@ function initArchiveInspector() {
     }
     requestAnimationFrame(placeDot);
   });
-  window.addEventListener("scroll", () => { if (hoverItem && preview?.dataset.mode === "hover" && preview.matches(":popover-open")) closePreview(); }, { passive: true });
+  // Dismiss open preview on outside tap/click without click-through.
+  let previewDismissId = null;
+  let blockPreviewClick = false;
+  let blockPreviewTimer = 0;
+  document.addEventListener("pointerdown", (e) => {
+    if (!preview?.matches(":popover-open")) return;
+    if (pCard ? pCard.contains(e.target) : preview.contains(e.target)) return;
+    if (preview.dataset.mode === "hover" && e.target.closest?.(".archive-title")) return;
+    previewDismissId = e.pointerId;
+    blockPreviewClick = true;
+    clearTimeout(blockPreviewTimer);
+    if (e.pointerType !== "touch") e.preventDefault();
+    e.stopPropagation();
+    closePreview();
+  }, { capture: true });
+  const endPreviewDismiss = (e) => {
+    if (previewDismissId === null || e.pointerId !== previewDismissId) return;
+    previewDismissId = null;
+    clearTimeout(blockPreviewTimer);
+    blockPreviewTimer = setTimeout(() => { blockPreviewClick = false; }, 320);
+  };
+  document.addEventListener("pointerup", endPreviewDismiss, { capture: true, passive: true });
+  document.addEventListener("pointercancel", endPreviewDismiss, { capture: true, passive: true });
+  document.addEventListener("click", (e) => {
+    if (!blockPreviewClick) return;
+    blockPreviewClick = false;
+    clearTimeout(blockPreviewTimer);
+    e.preventDefault();
+    e.stopPropagation();
+  }, { capture: true });
+
+  window.addEventListener("scroll", () => {
+    if (!preview?.matches(":popover-open")) return;
+    if (preview.dataset.mode === "hover" || Math.abs(window.scrollY - previewOpenScrollY) > 6) closePreview();
+  }, { passive: true });
+  window.addEventListener("wheel", (e) => {
+    if (!preview?.matches(":popover-open")) return;
+    if (pCard?.contains(e.target)) return;
+    if (Math.abs(e.deltaY) > 4 || Math.abs(e.deltaX) > 4) closePreview();
+  }, { passive: true });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && hoverItem && preview?.dataset.mode === "hover" && preview.matches(":popover-open")) closePreview();
   });

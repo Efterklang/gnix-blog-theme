@@ -80,7 +80,24 @@ function initGalleryMap() {
   const locText = (p) => [p.cityEn || p.city, topicName(p)].filter(Boolean).join(" · ");
   const toViewerItem = (p) => {
     const original = p.original || p.src;
-    return { title: p.title, src: original, original, thumbSrc: p.src, placeholder: p.placeholder, ratio: p.ratio || p.width / p.height, date: p.date, location: locText(p), latitude: p.lat, longitude: p.lng };
+    const albumTitle = topicName(p);
+    return {
+      title: p.title,
+      src: original,
+      original,
+      thumbSrc: p.src,
+      gridThumb: p.src,
+      placeholder: p.placeholder,
+      ratio: p.ratio || p.width / p.height,
+      date: p.date,
+      city: p.cityEn || p.city || "",
+      location: locText(p),
+      dimensions: p.width && p.height ? `${p.width} × ${p.height}` : "",
+      albumTitle,
+      albumUrl: p.topic ? `${albumBase.replace(/\/?$/, "/")}${p.topic}/` : "",
+      latitude: p.lat,
+      longitude: p.lng,
+    };
   };
   const openViewer = (list, idx, el) => viewer?.open(list.map(toViewerItem), idx, el);
   const setStatus = (msg) => { if (statusEl) { statusEl.textContent = msg || ""; statusEl.hidden = !msg; } };

@@ -91,6 +91,8 @@ function createPhotoElement(entry) {
   link.append(img);
   const cap = el("figcaption", "gallery-caption");
   cap.append(el("span", "gallery-caption-title", entry.title));
+  const note = entry.city || entry.date;
+  if (note) cap.append(el("span", "gallery-caption-date", note));
   fig.append(link, cap);
   entry.element = fig;
   entry.image = img;
@@ -322,6 +324,13 @@ function initGallery() {
     }
     if (albumEmpty) albumEmpty.hidden = shown > 0;
   });
+  topicSearch?.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !topicSearch.value) return;
+    e.preventDefault();
+    e.stopPropagation();
+    topicSearch.value = "";
+    topicSearch.dispatchEvent(new Event("input"));
+  });
 
   chipsBar?.addEventListener("click", (e) => {
     if (e.target.closest("[data-gallery-clear]")) return clearAllFilters();
@@ -403,6 +412,14 @@ function initGallery() {
   const parsePlaceholder = (img) => (img?.parentElement?.style.backgroundImage || "").match(/^url\(["']?(.*?)["']?\)$/)?.[1] || "";
   const block = { grid: overview ? albumGrid : grid, top: 0 };
 
+  const albumBase = (root.dataset.galleryAlbumBase || "/gallery/").replace(/\/?$/, "/");
+  const topicTitleById = new Map(
+    topicControls.map((b) => [b.dataset.galleryTopicFilter, (b.querySelector(".gallery-sheet__cell-name") || b).textContent.trim()]),
+  );
+  const placeTitleById = new Map(
+    placeControls.map((b) => [b.dataset.galleryPlaceFilter, (b.querySelector(".gallery-sheet__cell-name") || b).textContent.trim()]),
+  );
+
   let entries = overview
     ? [...albumGrid.querySelectorAll("[data-gallery-topic]")].map((node) => {
         const image = node.querySelector("img");
@@ -411,7 +428,8 @@ function initGallery() {
     : [...grid.querySelectorAll("[data-gallery-photo]")].map((node) => {
         const image = node.querySelector("img");
         const a = node.querySelector("a");
-        return { kind: "photo", element: node, image, title: node.dataset.title || "", originalSrc: a?.dataset.original || a?.href || image.dataset.gallerySrc || "", src: image.dataset.gallerySrc || a?.href || "", placeholder: parsePlaceholder(image), thumbSrc: "", date: node.dataset.date || "", year: node.dataset.year || "", placeLabel: "", location: node.dataset.location || "", latitude: node.dataset.latitude, longitude: node.dataset.longitude, ratio: Number(node.dataset.ratio) || 1, filterGroups: [[node.dataset.year, node.dataset.topic, node.dataset.place]], loaded: false, mounted: false, x: 0, y: 0, w: 0, h: 0, block, hidden: false };
+        const topicId = node.dataset.topic || "";
+        return { kind: "photo", element: node, image, title: node.dataset.title || "", originalSrc: a?.dataset.original || a?.href || image.dataset.gallerySrc || "", src: image.dataset.gallerySrc || a?.href || "", placeholder: parsePlaceholder(image), thumbSrc: "", date: node.dataset.date || "", year: node.dataset.year || "", city: node.dataset.city || "", topicId, topicTitle: node.dataset.topicTitle || topicTitleById.get(topicId) || "", dimensions: node.dataset.dimensions || "", placeLabel: "", location: node.dataset.location || "", latitude: node.dataset.latitude, longitude: node.dataset.longitude, ratio: Number(node.dataset.ratio) || 1, filterGroups: [[node.dataset.year, topicId, node.dataset.place]], loaded: false, mounted: false, x: 0, y: 0, w: 0, h: 0, block, hidden: false };
       });
 
   if (!overview && grid) {
@@ -419,7 +437,7 @@ function initGallery() {
     grid.dataset.masonry = "";
   }
 
-  const totalHint = Number(countEl?.dataset.total || entries.length);
+  const totalHint = Number(countEl?.dataset.total || root.dataset.galleryTotal || entries.length);
   const entryByImage = new Map(entries.map((e) => [e.image, e]));
   const cardLinks = overview ? [...albumGrid.querySelectorAll("a.gallery-album[href]")].map((link) => ({ link, url: new URL(link.href) })) : [];
   let visiblePhotos = entries;
@@ -540,7 +558,17 @@ function initGallery() {
     }, { passive: true });
   }
 
-  const getGap = (cols) => (overview ? 16 : cols >= 5 ? 4 : 6);
+  const getAlbumMetrics = () => {
+    if (!overview || !albumGrid) return { colGap: 16, rowGap: 26, metaH: 52, padTop: 4 };
+    const cs = getComputedStyle(albumGrid);
+    const colGap = Number.parseFloat(cs.columnGap) || 16;
+    const rowGap = Number.parseFloat(cs.rowGap) || 26;
+    const padTop = Number.parseFloat(cs.paddingTop) || 0;
+    const sampleMeta = visible[0]?.element?.querySelector(".gallery-album__meta");
+    const metaH = sampleMeta?.getBoundingClientRect().height || 52;
+    return { colGap, rowGap, metaH, padTop };
+  };
+  const getGap = (cols) => (overview ? getAlbumMetrics().colGap : cols >= 5 ? 4 : 6);
   const getTileWidth = (w, cols) => (w - getGap(cols) * (cols - 1)) / cols;
   const getStops = (w) => {
     const bounds = overview ? albumColumnBounds(w) : photoColumnBounds(w);
@@ -560,13 +588,15 @@ function initGallery() {
     const colW = (width - gap * (columns - 1)) / columns;
     const positions = new Map();
     if (overview) {
-      const tileH = colW / ALBUM_TILE_RATIO;
+      const { rowGap, metaH, padTop } = getAlbumMetrics();
+      const coverH = colW / ALBUM_TILE_RATIO;
+      const cardH = coverH + metaH;
       visible.forEach((entry, idx) => {
-        const y = Math.floor(idx / columns) * (tileH + gap);
-        positions.set(entry, { x: (idx % columns) * (colW + gap), y, localTop: y, w: colW, h: tileH });
+        const y = padTop + Math.floor(idx / columns) * (cardH + rowGap);
+        positions.set(entry, { x: (idx % columns) * (colW + gap), y, localTop: y, w: colW, h: cardH, coverH });
       });
       const rows = Math.ceil(visible.length / columns);
-      return { positions, totalH: rows ? rows * tileH + (rows - 1) * gap : 0, colW };
+      return { positions, totalH: rows ? padTop + rows * cardH + (rows - 1) * rowGap : 0, colW };
     }
     const heights = new Float64Array(columns);
     for (const entry of visible) {
@@ -640,7 +670,8 @@ function initGallery() {
       const tileY = pos.localTop + offsetY;
       if (tileY + pos.h < minY || tileY > maxY) continue;
       const tile = el("div", "gallery-zoom-tile");
-      Object.assign(tile.style, { width: `${pos.w}px`, height: `${pos.h}px`, transform: `translate3d(${pos.x}px, ${tileY}px, 0)` });
+      const tileH = pos.coverH ?? pos.h;
+      Object.assign(tile.style, { width: `${pos.w}px`, height: `${tileH}px`, transform: `translate3d(${pos.x}px, ${tileY}px, 0)` });
       if (entry.placeholder) tile.style.backgroundImage = `url('${entry.placeholder}')`;
       const imgSrc = entry.thumbSrc || (entry.loaded && entry.image ? entry.image.currentSrc : "");
       if (imgSrc) {
@@ -815,7 +846,10 @@ function initGallery() {
         entries = manifest.map((item) => {
           const existing = ssrBySrc.get(item.o);
           if (existing) { existing.placeLabel = item.pl || existing.placeLabel; return existing; }
-          return { kind: "photo", element: null, image: null, title: item.t || "", originalSrc: item.o, src: item.s, placeholder: item.ph || "", thumbSrc: "", date: item.d || "", year: item.y || "", placeLabel: item.pl || "", location: item.l || "", latitude: item.lat, longitude: item.lng, ratio: item.r || 1, filterGroups: [[item.y, item.tp, item.p]], loaded: false, mounted: false, x: 0, y: 0, w: 0, h: 0, block, hidden: false };
+          const topicTitle = topicTitleById.get(item.tp) || "";
+          const city = item.p && item.p !== "unmapped" ? (placeTitleById.get(item.p) || (item.pl !== topicTitle ? item.pl : "")) : "";
+          const dimensions = item.w && item.h ? `${item.w} × ${item.h}` : "";
+          return { kind: "photo", element: null, image: null, title: item.t || "", originalSrc: item.o, src: item.s, placeholder: item.ph || "", thumbSrc: "", date: item.d || "", year: item.y || "", city, topicId: item.tp || "", topicTitle, dimensions, placeLabel: item.pl || "", location: item.l || "", latitude: item.lat, longitude: item.lng, ratio: item.r || 1, filterGroups: [[item.y, item.tp, item.p]], loaded: false, mounted: false, x: 0, y: 0, w: 0, h: 0, block, hidden: false };
         });
         applyFilters();
       })
@@ -837,8 +871,26 @@ function initGallery() {
       const photoEl = link.closest("[data-gallery-photo]");
       const index = visiblePhotos.findIndex((entry) => entry.element === photoEl);
       if (index < 0) return;
+      const showAlbumLink = !root.dataset.galleryTopic;
       viewer.open(
-        visiblePhotos.map((en) => ({ title: en.title, src: en.originalSrc, original: en.originalSrc, placeholder: en.placeholder, thumbSrc: en.thumbSrc || (en.loaded && en.image ? en.image.currentSrc : ""), ratio: en.ratio, date: en.date, location: en.location, latitude: en.latitude, longitude: en.longitude, sourceEntry: en })),
+        visiblePhotos.map((en) => ({
+          title: en.title,
+          src: en.originalSrc,
+          original: en.originalSrc,
+          placeholder: en.placeholder,
+          thumbSrc: en.thumbSrc || (en.loaded && en.image ? en.image.currentSrc : ""),
+          gridThumb: en.src,
+          ratio: en.ratio,
+          date: en.date,
+          city: en.city,
+          location: en.location,
+          dimensions: en.dimensions,
+          albumTitle: showAlbumLink ? en.topicTitle : "",
+          albumUrl: showAlbumLink && en.topicId ? `${albumBase}${en.topicId}/` : "",
+          latitude: en.latitude,
+          longitude: en.longitude,
+          sourceEntry: en,
+        })),
         index,
         link,
       );
