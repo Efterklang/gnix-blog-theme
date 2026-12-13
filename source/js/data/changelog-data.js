@@ -3,6 +3,21 @@ const CHANGELOG_DATA = [
     year: 2026,
     items: [
       {
+        date: "12.14",
+        title: { cn: "归档主题浮层与克制预览卡片", en: "Fullscreen topic filter and understated archive preview" },
+        cn: [
+          "归档主题筛选改为全屏磨砂浮层，支持实时关键词筛选、首项高亮回车直达、分组计数联动与完整键盘焦点管理；界面标签统一为英文。",
+          "归档悬浮与移动端长按预览统一为与全站一致的克制磨砂卡片，支持点击切换图标在摘要与标签/相册清单之间平滑过渡高度，按弹出方向自动对齐缩放原点，并避免快速划过时的封面闪动。",
+          "文章首屏含相册链接时在宽屏下保持四列单行排布、窄屏收整为对称 2×2 网格；顶栏阅读进度与当前小节改为基线对齐。",
+        ],
+        en: [
+          "Move the archive topic filter into a fullscreen frosted overlay with live search, highlighted Enter target, synced section counts, keyboard focus management, and unified English labels.",
+          "Refine the archive hover and mobile long-press preview into a quiet frosted card matching the site's popover family, with a smooth height-morphing toggle between the excerpt and a two-column tags/albums ledger, origin-aware placement, and race-safe cover decoding.",
+          "Keep the four-item article dateline (with Album) on a single balanced row at wide widths and a 2×2 grid when narrow, and baseline-align the navbar reading progress percentage with the section heading.",
+        ],
+        category: "uiux",
+      },
+      {
         date: "11.19",
         title: { cn: "图片组按自然宽度排列", en: "Image groups follow each photograph’s proportions" },
         cn: ["图片组默认按 rows 固定行数，每行按图片自然宽度紧密排列并一起横向滚动，行之间不对齐列；手机端默认一行，显式 columns 可选固定列网格；文章配置改用行数。恢复图片内部底部的悬停说明与渐变遮罩，键盘聚焦也可显示，手机端在放大预览中阅读说明。"],

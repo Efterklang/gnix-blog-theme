@@ -5,7 +5,6 @@ const { filterByLanguage, getDefaultLanguageKey } = require("../include/util/i18
 const { isEncrypted } = require("../include/hexo/encrypt");
 const { withImageParams } = require("../include/util/image");
 const { getPostAlbums } = require("../include/util/gallery");
-const NavigationPicker = require("./common/navigation_picker");
 const SegmentedControl = require("./common/segmented_control");
 
 const COMMON_TOPIC_LIMIT = 12;
@@ -174,20 +173,22 @@ function renderTopicItem(tag, { variant = "row" } = {}) {
   return (
     <a
       key={tag.url}
-      class={`archive-topic-list__item archive-topic-list__item--${variant} navigation-picker__item`}
+      class={`archive-topic__item archive-topic__item--${variant}`}
+      data-topic-item
+      data-topic-name={String(tag.name).toLowerCase()}
       href={tag.url}
       aria-current={tag.current ? "page" : null}
     >
-      <span class="archive-topic-list__lead">
-        <span class="archive-topic-list__dot" aria-hidden="true"></span>
-        <span class="archive-topic-list__name">{tag.name}</span>
+      <span class="archive-topic__lead">
+        <span class="archive-topic__dot" aria-hidden="true"></span>
+        <span class="archive-topic__name">{tag.name}</span>
       </span>
-      <span class="archive-topic-list__count">{tag.count}</span>
+      <span class="archive-topic__count">{tag.count}</span>
     </a>
   );
 }
 
-function renderTopicPicker({ tags: allTags, allPosts, topicListLabel, closeLabel, commonLabel, cityLabel, restLabel }) {
+function renderTopicPicker({ tags: allTags, allPosts, topicListLabel, closeLabel, filterLabel, emptyLabel, commonLabel, cityLabel, restLabel }) {
   const cities = allTags.filter((tag) => isCityTag(tag.name)).sort((a, b) => b.count - a.count || String(a.name).localeCompare(String(b.name)));
   const tags = allTags.filter((tag) => !isCityTag(tag.name));
   const byCount = [...tags].sort((a, b) => b.count - a.count || String(a.name).localeCompare(String(b.name)));
@@ -197,57 +198,112 @@ function renderTopicPicker({ tags: allTags, allPosts, topicListLabel, closeLabel
   let bandIndex = 0;
 
   return (
-    <NavigationPicker id="archive-topic-picker" className="archive-topic-picker" title={topicListLabel} closeLabel={closeLabel}>
-      <nav class="archive-topic-list" aria-label={topicListLabel}>
-        {allPosts ? (
-          <div class="archive-topic-section archive-topic-section--all" style={`--band:${bandIndex++}`}>
-            <a
-              class="archive-topic-list__item archive-topic-list__item--all navigation-picker__item"
-              href={allPosts.url}
-              aria-current={allPosts.current ? "page" : null}
-            >
-              <span class="archive-topic-list__lead">
-                <span class="archive-topic-list__dot" aria-hidden="true"></span>
-                <span class="archive-topic-list__name">{allPosts.name}</span>
-              </span>
-              <span class="archive-topic-list__count">{allPosts.count}</span>
-            </a>
+    <div id="archive-topic-picker" class="archive-topic-picker" popover="auto" role="dialog" tabindex="-1" aria-label={topicListLabel}>
+      <div class="archive-topic-picker__shell">
+        <header class="archive-topic-picker__head">
+          <div class="archive-topic-picker__heading">
+            <h2 class="archive-topic-picker__title">{topicListLabel}</h2>
+            <span class="archive-topic-picker__tally" data-topic-tally data-total={String(allTags.length)}>
+              {allTags.length}
+            </span>
           </div>
-        ) : null}
+          <div class="archive-topic-picker__actions">
+            {allPosts ? (
+              <a class="archive-topic-picker__all" href={allPosts.url} aria-current={allPosts.current ? "page" : null}>
+                <span>{allPosts.name}</span>
+                <span class="archive-topic__count">{allPosts.count}</span>
+              </a>
+            ) : null}
+            <button
+              type="button"
+              class="archive-topic-picker__close"
+              popovertarget="archive-topic-picker"
+              popovertargetaction="hide"
+              aria-label={closeLabel}
+            >
+              <Icon name="x" size={18} />
+            </button>
+          </div>
+        </header>
 
-        {common.length ? (
-          <section class="archive-topic-section archive-topic-section--primary" style={`--band:${bandIndex++}`}>
-            <header class="archive-topic-section__head">
-              <h3 class="archive-topic-list__band archive-micro">{commonLabel}</h3>
-              <span class="archive-topic-section__total">{String(common.length).padStart(2, "0")}</span>
-            </header>
-            <div class="archive-topic-section__grid">{common.map((tag) => renderTopicItem(tag, { variant: "row" }))}</div>
-          </section>
-        ) : null}
+        <div class="archive-topic-picker__filter">
+          <Icon name="search" size={15} class="archive-topic-picker__search-icon" />
+          <input
+            type="search"
+            class="archive-topic-picker__search"
+            data-topic-search
+            placeholder={filterLabel}
+            aria-label={filterLabel}
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" class="archive-topic-picker__clear" data-topic-clear aria-label={closeLabel} hidden>
+            <Icon name="x" size={14} />
+          </button>
+        </div>
 
-        {cities.length ? (
-          <section class="archive-topic-section archive-topic-section--cities" style={`--band:${bandIndex++}`}>
-            <header class="archive-topic-section__head">
-              <h3 class="archive-topic-list__band archive-micro">{cityLabel}</h3>
-              <span class="archive-topic-section__total">{String(cities.length).padStart(2, "0")}</span>
-            </header>
-            <div class="archive-topic-section__chips">{cities.map((tag) => renderTopicItem(tag, { variant: "chip" }))}</div>
-          </section>
-        ) : null}
+        <nav class="archive-topic-picker__body" aria-label={topicListLabel}>
+          {common.length ? (
+            <section
+              class="archive-topic-picker__section archive-topic-picker__section--primary"
+              style={`--band:${bandIndex++}`}
+              data-topic-group
+              aria-label={commonLabel}
+            >
+              <header class="archive-topic-picker__section-head">
+                <h3 class="archive-topic-picker__label">{commonLabel}</h3>
+                <span class="archive-topic-picker__section-count" data-topic-group-count>
+                  {String(common.length).padStart(2, "0")}
+                </span>
+              </header>
+              <div class="archive-topic-picker__grid archive-topic-picker__grid--primary">
+                {common.map((tag) => renderTopicItem(tag, { variant: "primary" }))}
+              </div>
+            </section>
+          ) : null}
 
-        {rest.length ? (
-          <section class="archive-topic-section archive-topic-section--rest" style={`--band:${bandIndex++}`}>
-            <header class="archive-topic-section__head">
-              <h3 class="archive-topic-list__band archive-micro">{restLabel}</h3>
-              <span class="archive-topic-section__total">{String(rest.length).padStart(2, "0")}</span>
-            </header>
-            <div class="archive-topic-section__grid archive-topic-section__grid--compact">
-              {rest.map((tag) => renderTopicItem(tag, { variant: "row" }))}
-            </div>
-          </section>
-        ) : null}
-      </nav>
-    </NavigationPicker>
+          {cities.length ? (
+            <section
+              class="archive-topic-picker__section archive-topic-picker__section--cities"
+              style={`--band:${bandIndex++}`}
+              data-topic-group
+              aria-label={cityLabel}
+            >
+              <header class="archive-topic-picker__section-head">
+                <h3 class="archive-topic-picker__label">{cityLabel}</h3>
+                <span class="archive-topic-picker__section-count" data-topic-group-count>
+                  {String(cities.length).padStart(2, "0")}
+                </span>
+              </header>
+              <div class="archive-topic-picker__chips">{cities.map((tag) => renderTopicItem(tag, { variant: "chip" }))}</div>
+            </section>
+          ) : null}
+
+          {rest.length ? (
+            <section
+              class="archive-topic-picker__section archive-topic-picker__section--rest"
+              style={`--band:${bandIndex++}`}
+              data-topic-group
+              aria-label={restLabel}
+            >
+              <header class="archive-topic-picker__section-head">
+                <h3 class="archive-topic-picker__label">{restLabel}</h3>
+                <span class="archive-topic-picker__section-count" data-topic-group-count>
+                  {String(rest.length).padStart(2, "0")}
+                </span>
+              </header>
+              <div class="archive-topic-picker__grid archive-topic-picker__grid--compact">
+                {rest.map((tag) => renderTopicItem(tag, { variant: "row" }))}
+              </div>
+            </section>
+          ) : null}
+
+          <p class="archive-topic-picker__empty" data-topic-empty hidden>
+            {emptyLabel}
+          </p>
+        </nav>
+      </div>
+    </div>
   );
 }
 
@@ -438,16 +494,18 @@ module.exports = class extends Component {
         {renderTopicPicker({
           tags: topicTags,
           allPosts: {
-            name: helper.__("archive.all_posts"),
+            name: "All Posts",
             count: publicPostCount,
             url: helper.localized_url_for(config.archive_generator?.path || "archives"),
             current: !isTagPage,
           },
-          topicListLabel: helper._p("common.tag", Infinity),
-          closeLabel: helper.__("article.close"),
-          commonLabel: helper.__("archive.common_topics"),
-          cityLabel: helper.__("archive.city_topics"),
-          restLabel: helper.__("archive.all_topics"),
+          topicListLabel: "Topics",
+          closeLabel: "Close",
+          filterLabel: "Filter…",
+          emptyLabel: "No results",
+          commonLabel: "Most used",
+          cityLabel: "Cities",
+          restLabel: "All topics",
         })}
 
         {gardenBlob
@@ -479,39 +537,59 @@ module.exports = class extends Component {
           </div>
         </div>
 
-        {/* 移动端长按预览 / 桌面端单栏悬浮预览卡片（明信片邮票质感 + 斑驳邮戳 + 等宽排印） */}
-        <div id="archive-preview-popover" class="archive-preview" popover="auto" role="dialog" aria-label="Article preview" data-has-cover="false">
-          <div class="archive-preview__stamp">
-            <button type="button" class="archive-preview__close" data-archive-preview-close aria-label={helper.__("article.close")}>
+        {/* 移动端长按预览 / 桌面端单栏悬浮预览卡片（克制纸面 + 摘要/标签相册切换） */}
+        <div id="archive-preview-popover" class="archive-preview" popover="auto" role="dialog" aria-label="Article preview" data-has-cover="false" data-panel="excerpt">
+          <div class="archive-preview__card">
+            <button type="button" class="archive-preview__close" data-archive-preview-close aria-label="Close">
               <Icon name="x" size={14} />
             </button>
             <div class="archive-preview__scroll">
-              <div class="archive-preview__layout">
-                <div class="archive-preview__media">
-                  <div class="archive-preview__mount-wrap" data-cover-wrap hidden>
-                    <a class="archive-preview__cover-link">
-                      <figure class="archive-preview__cover">
-                        <img class="archive-preview__img" alt="" decoding="async" />
-                      </figure>
-                    </a>
+              <div class="archive-preview__cover-wrap" data-cover-wrap hidden>
+                <a class="archive-preview__cover-link">
+                  <figure class="archive-preview__cover">
+                    <img class="archive-preview__img" alt="" decoding="async" />
+                  </figure>
+                </a>
+              </div>
+              <div class="archive-preview__body">
+                <div class="archive-preview__bar">
+                  <div class="archive-preview__stamp-meta">
+                    <time class="archive-preview__date"></time>
+                    <span class="archive-preview__sep" data-read-sep aria-hidden="true" hidden>
+                      ·
+                    </span>
+                    <span class="archive-preview__read" hidden></span>
                   </div>
-                  <div class="archive-preview__postmark">
-                    <svg class="archive-preview__waves" viewBox="0 0 44 26" fill="none" stroke="currentColor" stroke-width="0.95" stroke-linecap="round" aria-hidden="true">
-                      <path d="M1 5.5c4-2.5 8 2.5 12 0s8 2.5 12 0 8 2.5 12 0 4 1.5 6 0.5" />
-                      <path d="M1 13c4-2.5 8 2.5 12 0s8 2.5 12 0 8 2.5 12 0 4 1.5 6 0.5" />
-                      <path d="M1 20.5c4-2.5 8 2.5 12 0s8 2.5 12 0 8 2.5 12 0 4 1.5 6 0.5" />
-                    </svg>
-                    <div class="archive-preview__seal">
-                      <span class="archive-preview__year"></span>
-                      <time class="archive-preview__date"></time>
-                      <span class="archive-preview__read" hidden></span>
+                  <button
+                    type="button"
+                    class="archive-preview__switch"
+                    data-archive-preview-switch
+                    aria-pressed="false"
+                    aria-label="Show tags and albums"
+                    title="Tags & Albums"
+                    hidden
+                  >
+                    <span class="archive-preview__switch-icon archive-preview__switch-icon--meta" aria-hidden="true">
+                      <Icon name="tags" size={13} />
+                    </span>
+                    <span class="archive-preview__switch-icon archive-preview__switch-icon--excerpt" aria-hidden="true">
+                      <Icon name="align-left" size={13} />
+                    </span>
+                  </button>
+                </div>
+                <h3 class="archive-preview__title"></h3>
+                <div class="archive-preview__stage" data-preview-stage>
+                  <div class="archive-preview__excerpt"></div>
+                  <div class="archive-preview__meta" hidden>
+                    <div class="archive-preview__meta-row" data-meta-tags hidden>
+                      <span class="archive-preview__meta-label">Tags</span>
+                      <div class="archive-preview__tags"></div>
+                    </div>
+                    <div class="archive-preview__meta-row" data-meta-albums hidden>
+                      <span class="archive-preview__meta-label" data-meta-albums-label>Albums</span>
+                      <div class="archive-preview__albums"></div>
                     </div>
                   </div>
-                </div>
-                <div class="archive-preview__excerpt"></div>
-                <div class="archive-preview__meta" hidden>
-                  <div class="archive-preview__tags"></div>
-                  <div class="archive-preview__albums"></div>
                 </div>
               </div>
             </div>
