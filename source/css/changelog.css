@@ -9,8 +9,7 @@ x-changelog a { text-decoration: none; }
 .changelog-header__meta { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.75rem; }
 .changelog-total { color: var(--sub-text-color); font-family: var(--font-mono); font-size: var(--type-ui-size); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; line-height: 1.2; }
 .changelog-reset { padding: 0; border: 0; background: transparent; color: var(--sub-text-color); font: var(--type-caption-size) / 1.2 var(--font-mono); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in oklab, var(--title-text-color) 32%, transparent); cursor: pointer; transition: color 140ms ease, text-decoration-color 140ms ease; &:hover { color: var(--title-text-color); text-decoration-color: var(--title-text-color); } }
-.changelog-nav-popover { --popup-inset: var(--popup-top) auto auto var(--page-margin); --popup-width: 17.5rem; --popup-padding: 0; --popup-radius: 10px; }
-.changelog-nav-popover:popover-open::backdrop { background: transparent; }
+.changelog-nav-popover { --popup-inset: var(--popup-top) auto auto var(--page-margin); --popup-width: 17.5rem; --popup-padding: 0; --popup-radius: 10px; --popup-origin: top left; }
 .changelog-popover__section { padding: 0.5rem 0.625rem; border-bottom: 0.5px solid var(--rule); }
 .changelog-popover__years, .changelog-popover__filters { display: flex; flex-wrap: wrap; gap: 2px; }
 .changelog-popover__chip {
@@ -39,7 +38,7 @@ x-changelog [data-kind="uiux"] { --kind-color: var(--lavender); }
 x-changelog [data-kind="Perf"] { --kind-color: var(--yellow); }
 x-changelog [data-kind="fix"] { --kind-color: var(--red); }
 x-changelog [data-kind="refactor"] { --kind-color: var(--mauve); }
-.changelog-popover__nav { display: flex; flex-direction: column; gap: 0.625rem; max-height: min(22rem, 48dvh); overflow-y: auto; overscroll-behavior: contain; padding: 0.5rem 0.625rem 0.625rem; scrollbar-width: thin; }
+.changelog-popover__nav { display: flex; flex-direction: column; gap: 0.625rem; max-height: min(22rem, 48dvh); overflow-y: auto; overscroll-behavior: contain; padding: 0.5rem 0.625rem 1.25rem; scrollbar-width: thin; scrollbar-color: var(--overlay0) transparent; -webkit-mask-image: linear-gradient(to bottom, #000 84%, transparent); mask-image: linear-gradient(to bottom, #000 84%, transparent); }
 .changelog-popover__year-group { display: flex; flex-direction: column; gap: 0.25rem; }
 .changelog-popover__year-label { padding: 0 0.375rem; color: var(--sub-text-color); font: var(--font-weight-medium) var(--type-12-size) / 1.4 var(--font-mono); letter-spacing: 0.06em; opacity: 0.65; }
 .changelog-popover__months { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
@@ -66,7 +65,7 @@ x-changelog [data-kind="refactor"] { --kind-color: var(--mauve); }
 .changelog-month__year { color: var(--sub-text-color); font-family: var(--font-mono); font-size: var(--type-caption-size); font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; opacity: 0.72; }
 .changelog-month__count { color: var(--sub-text-color); font-family: var(--font-mono); font-size: var(--type-caption-size); font-variant-numeric: tabular-nums; letter-spacing: 0.06em; opacity: 0.55; }
 .changelog-days { position: relative; padding-top: 2rem; }
-.changelog-days::before { content: ""; position: absolute; top: 0; bottom: 0.5rem; left: var(--spine-x); width: 1px; background: var(--rule); pointer-events: none; }
+.changelog-days::before { content: ""; position: absolute; top: 0; bottom: 0.5rem; left: var(--spine-x); width: 0.5px; background: var(--rule); pointer-events: none; }
 .changelog-day { position: relative; display: grid; grid-template-columns: var(--rail-width) minmax(0, 1fr); column-gap: var(--spine-gap); align-items: start; scroll-margin-top: calc(var(--navbar-height) + 1.75rem); }
 .changelog-day + .changelog-day { margin-top: clamp(2.25rem, 4.5svh, 3.25rem); }
 .changelog-day__rail { position: sticky; top: calc(var(--navbar-height) + 1.75rem); display: flex; align-items: center; justify-content: flex-end; min-height: 1.5rem; }

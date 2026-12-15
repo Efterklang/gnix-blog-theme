@@ -26,7 +26,7 @@ module.exports = class NavbarBreadcrumb extends Component {
           aria-expanded="false"
           title={title || label}
           data-navbar-breadcrumb={kind}
-          data-gallery-view-trigger={kind === "gallery" ? "" : undefined}
+          data-filter-sheet-trigger={kind === "gallery" ? "" : undefined}
           data-archive-topic-trigger={kind === "archive" ? "" : undefined}
         >
           {meta ? (

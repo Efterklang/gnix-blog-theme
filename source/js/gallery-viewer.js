@@ -17,6 +17,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
 
   const stage = viewer.querySelector("[data-viewer-stage]");
   const photoFrame = viewer.querySelector("[data-viewer-photo]");
+  const loadingEl = viewer.querySelector("[data-viewer-loading]");
   const strip = viewer.querySelector("[data-viewer-strip]");
   const previous = viewer.querySelector("[data-viewer-previous]");
   const next = viewer.querySelector("[data-viewer-next]");
@@ -37,11 +38,28 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
   let flipAnim = null;
   let closing = false;
   let closeFallbackTimer = 0;
+  let loadingTimer = 0;
   let backdropDown = null;
   let stripButtons = [];
   let activeThumb = null;
+  let stripObserver = null;
   const preloaded = new Set();
   const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  function setLoading(pending) {
+    clearTimeout(loadingTimer);
+    loadingTimer = 0;
+    if (!loadingEl) return;
+    if (!pending) {
+      loadingEl.hidden = true;
+      return;
+    }
+    loadingEl.hidden = true;
+    loadingTimer = setTimeout(() => {
+      loadingTimer = 0;
+      if (viewer.open && !closing) loadingEl.hidden = false;
+    }, 360);
+  }
 
   function cancelAnims() {
     stepAnim?.cancel();
@@ -50,6 +68,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
     flipAnim = null;
     clearTimeout(closeFallbackTimer);
     closeFallbackTimer = 0;
+    setLoading(false);
   }
 
   function preloadIndex(index) {
@@ -84,6 +103,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
     onZoomChange: updateZoomUi,
     onSwipe: (dir) => show(active + dir, dir),
     onDismiss: () => requestClose(),
+    canSwipe: (dir) => active + dir >= 0 && active + dir < items.length,
   });
 
   function fitPhoto() {
@@ -99,7 +119,43 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
   }
   new ResizeObserver(fitPhoto).observe(stage);
 
+  function mountThumbImage(btn) {
+    const src = btn?.dataset.thumbSrc;
+    if (!src || btn.querySelector("img")) return;
+    delete btn.dataset.thumbSrc;
+    const img = document.createElement("img");
+    img.src = src;
+    img.alt = "";
+    img.decoding = "async";
+    img.onload = () => img.classList.add("is-loaded");
+    if (img.complete && img.naturalWidth > 1) img.classList.add("is-loaded");
+    btn.append(img);
+  }
+
+  function observeStrip() {
+    stripObserver?.disconnect();
+    stripObserver = null;
+    if (!strip || strip.hidden || !stripButtons.length) return;
+    if (typeof IntersectionObserver !== "function") {
+      stripButtons.forEach(mountThumbImage);
+      return;
+    }
+    stripObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          mountThumbImage(entry.target);
+          stripObserver?.unobserve(entry.target);
+        }
+      },
+      { root: strip, rootMargin: "0px 320px" },
+    );
+    for (const btn of stripButtons) if (btn.dataset.thumbSrc) stripObserver.observe(btn);
+  }
+
   function buildStrip() {
+    stripObserver?.disconnect();
+    stripObserver = null;
     stripButtons = [];
     activeThumb = null;
     if (!strip) return;
@@ -120,14 +176,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
       btn.style.aspectRatio = String(clamp(item.ratio || 1.33, 0.65, 1.85));
       if (item.placeholder) btn.style.backgroundImage = `url('${item.placeholder}')`;
       const thumbSrc = item.thumbSrc || item.gridThumb || "";
-      if (thumbSrc) {
-        const img = document.createElement("img");
-        img.src = thumbSrc;
-        img.alt = "";
-        img.loading = "lazy";
-        img.decoding = "async";
-        btn.append(img);
-      }
+      if (thumbSrc) btn.dataset.thumbSrc = thumbSrc;
       stripButtons.push(btn);
       frag.append(btn);
     });
@@ -142,6 +191,9 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
     activeThumb = nextThumb;
     if (!nextThumb) return;
     nextThumb.setAttribute("aria-selected", "true");
+    for (let i = Math.max(0, index - 4); i <= Math.min(stripButtons.length - 1, index + 4); i += 1) {
+      mountThumbImage(stripButtons[i]);
+    }
     nextThumb.scrollIntoView({ block: "nearest", inline: "center", behavior: smooth && !reducedMotion() ? "smooth" : "instant" });
   }
 
@@ -234,13 +286,16 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
     const image = new Image();
     image.alt = item.title;
     image.decoding = "async";
+    setLoading(true);
     image.onload = async () => {
       try {
         await image.decode();
       } catch {
+        if (photoFrame.querySelector("img") === preview) setLoading(false);
         return;
       }
       if (photoFrame.querySelector("img") === preview) {
+        setLoading(false);
         preview.replaceWith(image);
         photoFrame.style.backgroundImage = "none";
         if (image.naturalWidth > 1 && image.naturalHeight > 1) {
@@ -249,6 +304,9 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
         }
       }
       onLoad?.(item, image);
+    };
+    image.onerror = () => {
+      if (photoFrame.querySelector("img") === preview) setLoading(false);
     };
     image.src = item.src;
 
@@ -272,7 +330,10 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
       fields.dimensions.hidden = !item.dimensions;
     }
     if (fields.original) fields.original.href = item.original || item.src;
-    if (fields.counter) fields.counter.textContent = `${String(index + 1).padStart(3, "0")} / ${String(items.length).padStart(3, "0")}`;
+    if (fields.counter) {
+      const pad = Math.max(2, String(items.length).length);
+      fields.counter.textContent = `${String(index + 1).padStart(pad, "0")} / ${String(items.length).padStart(pad, "0")}`;
+    }
     if (fields.map) {
       const hasCoords = item.latitude != null && item.longitude != null && item.latitude !== "" && item.longitude !== "";
       fields.map.hidden = !hasCoords;
@@ -334,6 +395,12 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
       event.preventDefault();
       const dir = event.key === "ArrowLeft" ? -1 : 1;
       show(active + dir, dir);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      if (active !== 0) show(0, -1);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      if (active !== items.length - 1) show(items.length - 1, 1);
     } else if (event.key === "+" || event.key === "=") {
       event.preventDefault();
       zoom.zoomBy(1.5);
@@ -355,6 +422,8 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
     viewer.style.removeProperty("--viewer-drag-alpha");
     zoom.reset(false);
     photoFrame.querySelector("img")?.remove();
+    stripObserver?.disconnect();
+    stripObserver = null;
     strip?.replaceChildren();
     stripButtons = [];
     activeThumb = null;
@@ -380,6 +449,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
       if (!viewer.open) viewer.showModal();
       fitPhoto();
       syncStrip(startIndex, false);
+      observeStrip();
 
       if (canFlip) {
         const toRect = photoFrame.getBoundingClientRect();

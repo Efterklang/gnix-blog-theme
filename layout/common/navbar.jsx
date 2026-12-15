@@ -22,7 +22,7 @@ function renderBrand(brand) {
 
 class Navbar extends Component {
   render() {
-    const { menu, brand, brandUrl, preferencesTitle, searchTitle, menuTitle, closeTitle, isSearchEnabled, breadcrumb, galleryViews, galleryFilterLabel } = this.props;
+    const { menu, brand, brandUrl, preferencesTitle, searchTitle, menuTitle, closeTitle, isSearchEnabled, breadcrumb } = this.props;
     const names = Object.keys(menu);
 
     return (
@@ -52,21 +52,6 @@ class Navbar extends Component {
             {breadcrumb ? <NavbarBreadcrumb {...breadcrumb} /> : null}
           </div>
           <div class="navbar-actions">
-            {galleryFilterLabel ? (
-              <button
-                type="button"
-                class="navbar-item gallery-filter-trigger"
-                popovertarget="gallery-filter-sheet"
-                data-filter-sheet-trigger
-                aria-haspopup="dialog"
-                aria-expanded="false"
-                title={galleryFilterLabel}
-                aria-label={galleryFilterLabel}
-              >
-                <Icon name="sliders-horizontal" size={18} />
-                <span class="gallery-filter-trigger__dot" data-filter-badge hidden></span>
-              </button>
-            ) : null}
             <button type="button" id="preferences-link" class="navbar-item" title={preferencesTitle} aria-label={preferencesTitle} popovertarget="preference-popup">
               <Icon name="type" size={18} />
             </button>
@@ -77,25 +62,6 @@ class Navbar extends Component {
             ) : null}
           </div>
         </nav>
-        {galleryViews ? (
-          <div id="gallery-view-popover" class="popup-card gallery-view-popover" popover="auto" role="dialog" aria-label={galleryViews.menuLabel} data-gallery-view-popover>
-            <nav class="gallery-view-menu" aria-label={galleryViews.menuLabel}>
-              {galleryViews.views.map((view) => (
-                <a
-                  key={view.key}
-                  class="gallery-view-menu__item"
-                  href={view.url}
-                  data-gallery-view-link={view.key}
-                  aria-current={view.current ? "page" : undefined}
-                >
-                  <Icon name={view.icon} size={15} />
-                  <span class="gallery-view-menu__label">{view.label}</span>
-                  {view.count ? <span class="gallery-view-menu__count">{view.count}</span> : null}
-                </a>
-              ))}
-            </nav>
-          </div>
-        ) : null}
         {/* 栏目页：整屏的一张纸。Exit 与顶栏站名在同一位置；下面是大字栏目名，不编号，
             一律墨色、悬停变灰；外链带一枚斜箭头 */}
         {names.length ? (
@@ -180,46 +146,18 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
     };
   }
 
-  let galleryViews = null;
-  let galleryFilterLabel = null;
   if (page.gallery) {
-    const mode = page.galleryMode || "time";
-    const ensureSlash = (url) => (url.endsWith("/") ? url : `${url}/`);
-    const topics = page.topics || [];
-    const totalPhotoCount = topics.reduce((sum, item) => sum + (item.count || 0), 0) || (page.photos || []).length;
-    const views = [
-      ["time", "/gallery/", "Photos", "clock", totalPhotoCount],
-      ["topics", "/gallery/albums/", "Albums", "layout-grid", topics.length],
-      ["map", "/gallery/map/", "Map", "map", page.mappedCount || 0],
-    ].map(([key, path, label, icon, count]) => ({
-      key,
-      url: ensureSlash(helper.localized_url_for(path, langKey)),
-      label,
-      icon,
-      count,
-      current: key === (mode === "map" ? "map" : mode === "topics" ? "topics" : mode === "time" ? "time" : ""),
-    }));
-
-    const menuLabel = "Switch view";
-    const defaultLabel = page.topic ? "Albums" : "Gallery";
-
     breadcrumb = {
       kind: "gallery",
-      target: "gallery-view-popover",
-      label: defaultLabel,
-      title: menuLabel,
+      target: "gallery-filter-sheet",
+      label: "Filter",
+      title: "Filter photographs",
     };
-    galleryViews = { menuLabel, views };
-    if (mode === "time" || mode === "topic" || mode === "location") {
-      galleryFilterLabel = "Filter";
-    }
   }
 
   return {
     menu,
     breadcrumb,
-    galleryViews,
-    galleryFilterLabel,
     brand: config.home?.title || "",
     brandUrl: helper.localized_url_for("/", langKey),
     preferencesTitle: __("preferences.title"),

@@ -82,7 +82,7 @@ export function attachGridZoom(host, surface, { isDisabled = () => false, isZoom
   return () => { clearTimeout(wheelSettleTimer); cancelAnimationFrame(frame); controller.abort(); };
 }
 
-export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSwipe, onDismiss } = {}) {
+export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSwipe, onDismiss, canSwipe } = {}) {
   const MIN = 1, MAX = 5, R_MIN = 0.84, R_MAX = 5.6, DOUBLE = 2.5;
   let scale = 1, tx = 0, ty = 0, pinch = null, drag = null, lastTap = null, gestureBase = 1, lastTouchAt = 0;
   const pointers = new Map();
@@ -130,7 +130,7 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
   stage.addEventListener("contextmenu", (e) => {
     if (e.pointerType === "touch" || pinch || Date.now() - lastTouchAt < 1500) e.preventDefault();
   });
-  stage.addEventListener("touchmove", (e) => { if (e.touches.length >= 2 || scale > 1.01 || drag?.mode === "dismiss") e.preventDefault(); }, { passive: false });
+  stage.addEventListener("touchmove", (e) => { if (e.touches.length >= 2 || scale > 1.01 || drag?.mode === "dismiss" || drag?.mode === "swipe") e.preventDefault(); }, { passive: false });
   stage.addEventListener("pointerdown", (e) => {
     if (e.target.closest("a, button") || (e.pointerType === "mouse" && e.button !== 0)) return;
     photoFrame.classList.remove("is-animating");
@@ -143,7 +143,7 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
       viewer.classList.remove("is-panning", "is-dragging");
       viewer.style.removeProperty("--viewer-drag-alpha");
     } else if (pointers.size === 1) {
-      drag = { id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, lastY: e.clientY, lastTime: performance.now(), vy: 0, tx, ty, moved: false, mode: "" };
+      drag = { id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, lastTime: performance.now(), vx: 0, vy: 0, tx, ty, moved: false, mode: "" };
       if (scale > 1.01) viewer.classList.add("is-panning");
     }
   });
@@ -166,9 +166,10 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
         const p = clampPan(scale, drag.tx + dx, drag.ty + dy);
         tx = p.x; ty = p.y;
         apply(false);
-      } else if (drag.type === "touch" && onDismiss) {
+      } else if (drag.type === "touch") {
         if (!drag.mode && Math.hypot(dx, dy) > 8) {
-          drag.mode = dy > 0 && dy > Math.abs(dx) * 1.25 ? "dismiss" : "swipe";
+          if (onDismiss && dy > 0 && dy > Math.abs(dx) * 1.25) drag.mode = "dismiss";
+          else if (onSwipe && Math.abs(dx) > Math.abs(dy) * 1.1) drag.mode = "swipe";
         }
         if (drag.mode === "dismiss") {
           const now = performance.now();
@@ -183,6 +184,16 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
           viewer.classList.add("is-dragging");
           viewer.style.setProperty("--viewer-drag-alpha", String(alpha));
           photoFrame.style.transform = `translate3d(${pullX}px, ${pullY}px, 0) scale(${pullScale})`;
+        } else if (drag.mode === "swipe") {
+          const now = performance.now();
+          const dt = Math.max(1, now - drag.lastTime);
+          drag.vx = (e.clientX - drag.lastX) / dt;
+          drag.lastX = e.clientX;
+          drag.lastTime = now;
+          const dir = dx < 0 ? 1 : -1;
+          const allowed = !canSwipe || canSwipe(dir);
+          const pullX = allowed ? dx : dx * 0.26;
+          photoFrame.style.transform = `translate3d(${pullX}px, 0, 0)`;
         }
       }
     }
@@ -198,7 +209,7 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
       return;
     }
     if (drag && drag.id === e.pointerId) {
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y, isTouch = drag.type === "touch", moved = drag.moved, mode = drag.mode, vy = drag.vy;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y, isTouch = drag.type === "touch", moved = drag.moved, mode = drag.mode, vx = drag.vx, vy = drag.vy;
       drag = null;
       viewer.classList.remove("is-panning", "is-dragging");
       if (mode === "dismiss") {
@@ -207,6 +218,17 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
           onDismiss?.();
         } else {
           viewer.style.removeProperty("--viewer-drag-alpha");
+          apply(true);
+        }
+        return;
+      }
+      if (mode === "swipe") {
+        lastTap = null;
+        const dir = dx < 0 ? 1 : -1;
+        const allowed = !canSwipe || canSwipe(dir);
+        if (allowed && (Math.abs(dx) > 52 || (Math.abs(dx) > 22 && Math.abs(vx) > 0.35))) {
+          onSwipe?.(dir);
+        } else {
           apply(true);
         }
         return;

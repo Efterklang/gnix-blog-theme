@@ -9,8 +9,10 @@ const LABELS = {
   viewTime: "Photos",
   viewAlbums: "Albums",
   viewMap: "Map",
+  switchView: "Switch view",
   filter: "Filter",
   reset: "Reset",
+  done: "Done",
   year: "Year",
   location: "Location",
   album: "Album",
@@ -32,7 +34,7 @@ const LABELS = {
   mapEmpty: "No geotagged photographs match",
   mapError: "Map unavailable",
   photosUnit: "photos",
-  photoUnit: "photo",
+  albumsUnit: "albums",
   filmstrip: "Photographs",
   removeFilter: "Remove filter",
   noAlbums: "No matching albums",
@@ -40,19 +42,10 @@ const LABELS = {
 
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-function formatShortDate(iso) {
-  if (!iso) return "";
-  const [y, m, d] = String(iso).split("-");
-  const mi = Number(m) - 1;
-  if (!y || mi < 0 || mi > 11) return iso;
-  return d ? `${SHORT_MONTHS[mi]} ${Number(d)}, ${y}` : `${SHORT_MONTHS[mi]} ${y}`;
-}
-
-function formatDateSpan(start, end, { exactSingleDay = false } = {}) {
+function formatDateSpan(start, end) {
   if (!start && !end) return "";
   const a = String(start || end);
   const b = String(end || start);
-  if (exactSingleDay && a === b) return formatShortDate(a);
   const [sy, sm] = a.split("-");
   const [ey, em] = b.split("-");
   const smi = Number(sm) - 1;
@@ -128,7 +121,6 @@ module.exports = class extends Component {
     const isLocations = mode === "locations";
     const isTime = mode === "time";
     const overview = mode === "topics" || isLocations;
-    const isPhotos = !isMap && !overview;
     const cards = isLocations ? locationsList : topics;
     const title = detail
       ? detail.titleEn || detail.title
@@ -146,10 +138,14 @@ module.exports = class extends Component {
       map: ensureSlash(helper.localized_url_for("/gallery/map/")),
       albumBase: ensureSlash(helper.localized_url_for("/gallery/")),
     };
+    const headerViews = [
+      { key: "time", label: LABELS.viewTime, icon: "images", url: viewUrls.time, current: mode === "time" },
+      { key: "topics", label: LABELS.viewAlbums, icon: "layout-grid", url: viewUrls.topics, current: mode === "topics" },
+      { key: "map", label: LABELS.viewMap, icon: "map", url: viewUrls.map, current: mode === "map" },
+    ];
+    const showPlaceFilter = locationsList.length > 0 && !isLocations;
+    const showTopicFilter = topics.length > 0 && mode !== "topics";
     const totalCount = isMap ? page.mappedCount || 0 : overview ? cards.length : photos.length;
-    const detailCity = detail?.cityEn || detail?.city || "";
-    const detailSpan = detail ? formatDateSpan(detail.startDate, detail.endDate, { exactSingleDay: true }) : "";
-    const detailMetaPrefix = [detailCity, detailSpan].filter(Boolean).join(" · ");
     const ssrPhotos = isTime && photos.length > SSR_PHOTO_LIMIT ? photos.slice(0, SSR_PHOTO_LIMIT) : photos;
 
     return (
@@ -158,6 +154,7 @@ module.exports = class extends Component {
         data-gallery
         data-gallery-mode={mode}
         data-gallery-total={totalCount}
+        data-gallery-unit={overview ? LABELS.albumsUnit : LABELS.photosUnit}
         data-gallery-topic={page.topic?.id}
         data-gallery-place={page.location?.id}
         data-gallery-url-time={viewUrls.time}
@@ -174,15 +171,6 @@ module.exports = class extends Component {
         <header class="gallery-header">
           <div class="gallery-header__lead">
             <h1 class="gallery-title">{title}</h1>
-            {detail ? (
-              <p class="gallery-detail-meta">
-                {detailMetaPrefix ? <span>{detailMetaPrefix}</span> : null}
-                {detailMetaPrefix ? <span class="gallery-detail-meta__sep" aria-hidden="true">·</span> : null}
-                <span>
-                  <span data-gallery-count data-total={totalCount}>{totalCount}</span> {totalCount === 1 ? LABELS.photoUnit : LABELS.photosUnit}
-                </span>
-              </p>
-            ) : null}
           </div>
 
           <div class="gallery-header__actions">
@@ -192,6 +180,21 @@ module.exports = class extends Component {
                 <Icon name="arrow-up-right" size={14} />
               </a>
             ) : null}
+            <nav class="gallery-view-tabs" aria-label={LABELS.switchView}>
+              {headerViews.map((view) => (
+                <a
+                  key={view.key}
+                  class="gallery-view-tabs__item"
+                  href={view.url}
+                  data-gallery-view-link={view.key}
+                  aria-label={view.label}
+                  title={view.label}
+                  aria-current={view.current ? "page" : undefined}
+                >
+                  <Icon name={view.icon} size={16} />
+                </a>
+              ))}
+            </nav>
             {!isMap ? (
               <div class="gallery-zoom-controls">
                 <button type="button" class="gallery-icon-btn" data-gallery-zoom-out aria-label={LABELS.zoomOut} title={LABELS.zoomOut}>
@@ -205,75 +208,77 @@ module.exports = class extends Component {
           </div>
         </header>
 
-        {isPhotos ? (
-          <>
-            <div class="gallery-chips" data-gallery-chips hidden>
-              <div class="gallery-chips__list" data-gallery-chips-list></div>
-              <button type="button" class="gallery-chips__reset" data-gallery-clear>
+        <div class="gallery-chips" data-gallery-chips hidden>
+          <div class="gallery-chips__list" data-gallery-chips-list></div>
+          <button type="button" class="gallery-chips__reset" data-gallery-clear>
+            {LABELS.reset}
+          </button>
+        </div>
+
+        <div id="gallery-filter-sheet" class="popup-card gallery-sheet" popover="auto" role="dialog" aria-label={LABELS.filter} data-filter-sheet>
+          <div class="gallery-sheet__handle" aria-hidden="true"></div>
+          {years.length ? (
+            <section class="gallery-sheet__row">
+              <h3 class="gallery-sheet__label">{LABELS.year}</h3>
+              <div class="gallery-sheet__years">
+                {years.map((year) => (
+                  <button key={year} type="button" class="gallery-sheet__year" data-gallery-year={year} aria-pressed="false">
+                    {year}
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {showPlaceFilter ? (
+            <section class="gallery-sheet__section">
+              <h3 class="gallery-sheet__label">{LABELS.location}</h3>
+              <div class="gallery-sheet__places">
+                {locationsList.map((place) => (
+                  <button key={place.id} type="button" class="gallery-sheet__cell" data-gallery-place-filter={place.id} aria-pressed="false">
+                    <span class="gallery-sheet__cell-name">{place.titleEn || place.title}</span>
+                    <span class="gallery-sheet__cell-count">{place.count}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {showTopicFilter ? (
+            <section class="gallery-sheet__section gallery-sheet__section--albums">
+              <div class="gallery-sheet__section-head">
+                <h3 class="gallery-sheet__label">{LABELS.album}</h3>
+                <div class="gallery-sheet__search-box">
+                  <Icon name="search" size={13} class="gallery-sheet__search-icon" />
+                  <input type="search" class="gallery-sheet__search" data-gallery-topic-search placeholder={LABELS.searchAlbums} aria-label={LABELS.searchAlbums} />
+                </div>
+              </div>
+              <div class="gallery-sheet__albums" data-gallery-album-list>
+                {topics.map((item) => (
+                  <button key={item.id} type="button" class="gallery-sheet__cell" data-gallery-topic-filter={item.id} aria-pressed="false">
+                    <span class="gallery-sheet__cell-name">{item.titleEn || item.title}</span>
+                    <span class="gallery-sheet__cell-count">{item.count}</span>
+                  </button>
+                ))}
+              </div>
+              <p class="gallery-sheet__empty" data-gallery-album-empty hidden>
+                {LABELS.noAlbums}
+              </p>
+            </section>
+          ) : null}
+
+          <footer class="gallery-sheet__footer" data-sheet-footer>
+            <span class="gallery-sheet__status" data-sheet-status></span>
+            <div class="gallery-sheet__footer-actions">
+              <button type="button" class="gallery-sheet__reset" data-gallery-clear hidden>
                 {LABELS.reset}
               </button>
+              <button type="button" class="gallery-sheet__done" popovertarget="gallery-filter-sheet" popovertargetaction="hide">
+                {LABELS.done}
+              </button>
             </div>
-
-            <div id="gallery-filter-sheet" class="popup-card gallery-sheet" popover="auto" role="dialog" aria-label={LABELS.filter} data-filter-sheet>
-              {years.length ? (
-                <section class="gallery-sheet__row">
-                  <h3 class="gallery-sheet__label">{LABELS.year}</h3>
-                  <div class="gallery-sheet__years">
-                    {years.map((year) => (
-                      <button key={year} type="button" class="gallery-sheet__year" data-gallery-year={year} aria-pressed="false">
-                        {year}
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              ) : null}
-
-              {locationsList.length ? (
-                <section class="gallery-sheet__section">
-                  <h3 class="gallery-sheet__label">{LABELS.location}</h3>
-                  <div class="gallery-sheet__places">
-                    {locationsList.map((place) => (
-                      <button key={place.id} type="button" class="gallery-sheet__cell" data-gallery-place-filter={place.id} aria-pressed="false">
-                        <span class="gallery-sheet__cell-name">{place.titleEn || place.title}</span>
-                        <span class="gallery-sheet__cell-count">{place.count}</span>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              ) : null}
-
-              {topics.length ? (
-                <section class="gallery-sheet__section gallery-sheet__section--albums">
-                  <div class="gallery-sheet__section-head">
-                    <h3 class="gallery-sheet__label">{LABELS.album}</h3>
-                    <div class="gallery-sheet__search-box">
-                      <Icon name="search" size={13} class="gallery-sheet__search-icon" />
-                      <input type="search" class="gallery-sheet__search" data-gallery-topic-search placeholder={LABELS.searchAlbums} aria-label={LABELS.searchAlbums} />
-                    </div>
-                  </div>
-                  <div class="gallery-sheet__albums" data-gallery-album-list>
-                    {topics.map((item) => (
-                      <button key={item.id} type="button" class="gallery-sheet__cell" data-gallery-topic-filter={item.id} aria-pressed="false">
-                        <span class="gallery-sheet__cell-name">{item.titleEn || item.title}</span>
-                        <span class="gallery-sheet__cell-count">{item.count}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <p class="gallery-sheet__empty" data-gallery-album-empty hidden>
-                    {LABELS.noAlbums}
-                  </p>
-                </section>
-              ) : null}
-
-              <footer class="gallery-sheet__footer" data-sheet-footer hidden>
-                <span class="gallery-sheet__status" data-sheet-status></span>
-                <button type="button" class="gallery-sheet__reset" data-gallery-clear>
-                  {LABELS.reset}
-                </button>
-              </footer>
-            </div>
-          </>
-        ) : null}
+          </footer>
+        </div>
 
         {isMap ? (
           <section
@@ -291,13 +296,13 @@ module.exports = class extends Component {
           >
             <div class="gallery-map__canvas" data-gallery-map-canvas></div>
             <div class="gallery-map__controls">
-              <button type="button" class="gallery-map__btn" data-map-zoom-in aria-label={LABELS.zoomIn}>
+              <button type="button" class="gallery-map__btn" data-map-zoom-in aria-label={LABELS.zoomIn} title={LABELS.zoomIn}>
                 <Icon name="plus" size={16} />
               </button>
-              <button type="button" class="gallery-map__btn" data-map-zoom-out aria-label={LABELS.zoomOut}>
+              <button type="button" class="gallery-map__btn" data-map-zoom-out aria-label={LABELS.zoomOut} title={LABELS.zoomOut}>
                 <Icon name="minus" size={16} />
               </button>
-              <button type="button" class="gallery-map__btn" data-map-fit aria-label={LABELS.mapFit}>
+              <button type="button" class="gallery-map__btn" data-map-fit aria-label={LABELS.mapFit} title={LABELS.mapFit}>
                 <Icon name="maximize-2" size={15} />
               </button>
             </div>
@@ -322,6 +327,7 @@ module.exports = class extends Component {
             <div class="gallery-albums" data-gallery-albums>
               {cards.map((item, index) => {
                 const cover = photoMap.get(item.coverIds[0]);
+                if (!cover) return null;
                 const groupPhotos = photos.filter((photo) => (isLocations ? placeId(photo) === item.id : photo.topic.id === item.id));
                 const filterGroups = [
                   ...new Map(
@@ -368,9 +374,12 @@ module.exports = class extends Component {
         )}
 
         {!isMap ? (
-          <p class="gallery-empty" data-gallery-empty hidden>
-            {LABELS.empty}
-          </p>
+          <div class="gallery-empty" data-gallery-empty hidden>
+            <p class="gallery-empty__text">{overview ? LABELS.noAlbums : LABELS.empty}</p>
+            <button type="button" class="gallery-empty__reset" data-gallery-clear hidden>
+              {LABELS.reset}
+            </button>
+          </div>
         ) : null}
 
         {!overview ? (
@@ -378,24 +387,24 @@ module.exports = class extends Component {
             <div class="gallery-viewer-toolbar">
               <span class="gallery-viewer-counter" data-viewer-counter aria-live="polite"></span>
               <div class="gallery-viewer-controls">
-                <button type="button" data-viewer-zoom-out aria-label={LABELS.zoomOut}>
+                <button type="button" data-viewer-zoom-out aria-label={LABELS.zoomOut} title={LABELS.zoomOut}>
                   <Icon name="minus" size={18} />
                 </button>
-                <button type="button" class="gallery-viewer-zoom-reset" data-viewer-zoom-reset aria-label={LABELS.resetZoom} hidden>
+                <button type="button" class="gallery-viewer-zoom-reset" data-viewer-zoom-reset aria-label={LABELS.resetZoom} title={LABELS.resetZoom} hidden>
                   100%
                 </button>
-                <button type="button" data-viewer-zoom-in aria-label={LABELS.zoomIn}>
+                <button type="button" data-viewer-zoom-in aria-label={LABELS.zoomIn} title={LABELS.zoomIn}>
                   <Icon name="plus" size={18} />
                 </button>
-                <span class="gallery-viewer-sep" aria-hidden="true"></span>
-                <button type="button" data-viewer-previous aria-label={LABELS.previous}>
+                <span class="gallery-viewer-sep gallery-viewer-sep--nav" aria-hidden="true"></span>
+                <button type="button" class="gallery-viewer-nav" data-viewer-previous aria-label={LABELS.previous} title={LABELS.previous}>
                   <Icon name="arrow-left" size={20} />
                 </button>
-                <button type="button" data-viewer-next aria-label={LABELS.next}>
+                <button type="button" class="gallery-viewer-nav" data-viewer-next aria-label={LABELS.next} title={LABELS.next}>
                   <Icon name="arrow-right" size={20} />
                 </button>
                 <span class="gallery-viewer-sep" aria-hidden="true"></span>
-                <button type="button" data-viewer-close aria-label={LABELS.close} autofocus>
+                <button type="button" data-viewer-close aria-label={LABELS.close} title={LABELS.close} autofocus>
                   <Icon name="x" size={20} />
                 </button>
               </div>
@@ -405,6 +414,7 @@ module.exports = class extends Component {
                 <Icon name="chevron-left" size={20} />
               </button>
               <figure class="gallery-viewer-photo" data-viewer-photo></figure>
+              <div class="gallery-viewer-progress" data-viewer-loading hidden aria-hidden="true"></div>
               <button type="button" class="gallery-viewer-edge gallery-viewer-edge--next" data-viewer-next-edge aria-label={LABELS.next}>
                 <Icon name="chevron-right" size={20} />
               </button>

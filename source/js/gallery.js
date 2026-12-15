@@ -9,7 +9,7 @@ const ALBUM_ZOOM_STORAGE_KEY = "gnix:gallery-album-zoom";
 const ALBUM_TILE_RATIO = 4 / 3;
 const EMPTY_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-const photoColumnBounds = (w) => (w < 600 ? { min: 1, base: 2, max: 4 } : w < 1020 ? { min: 1, base: 2, max: 5 } : { min: 1, base: 3, max: 6 });
+const photoColumnBounds = (w) => (w < 600 ? { min: 1, base: 2, max: 4 } : w < 1020 ? { min: 1, base: 2, max: 5 } : { min: 2, base: 3, max: 6 });
 const albumColumnBounds = (w) => (w < 600 ? { min: 1, base: 2, max: 3 } : w < 1020 ? { min: 2, base: 3, max: 4 } : { min: 2, base: 4, max: 5 });
 
 function readZoomOffset(key) {
@@ -108,23 +108,12 @@ function initGallery() {
   const overview = mode === "topics" || mode === "locations";
   const removeFilterLabel = root.dataset.removeFilterLabel || "Remove filter";
 
-  const viewPopover = document.querySelector("[data-gallery-view-popover]");
-  const viewTrigger = document.querySelector("[data-gallery-view-trigger]");
   const viewLinks = [...document.querySelectorAll("[data-gallery-view-link]")];
-  if (viewPopover && viewTrigger) {
-    viewPopover.addEventListener("beforetoggle", (e) => {
-      if (e.newState !== "open") return;
-      const r = viewTrigger.getBoundingClientRect();
-      const left = Math.max(12, Math.min(innerWidth - 196, Math.round(r.left)));
-      viewPopover.style.setProperty("--popup-inset", `${Math.round(r.bottom + 6)}px auto auto ${left}px`);
-    });
-  }
   const sheet = document.querySelector("[data-filter-sheet]");
   const sheetTrigger = document.querySelector("[data-filter-sheet-trigger]");
   const sheetFooter = sheet?.querySelector("[data-sheet-footer]");
   const sheetStatus = sheet?.querySelector("[data-sheet-status]");
   const albumEmpty = sheet?.querySelector("[data-gallery-album-empty]");
-  const filterBadge = document.querySelector("[data-filter-badge]");
   const chipsBar = root.querySelector("[data-gallery-chips]");
   const chipsList = root.querySelector("[data-gallery-chips-list]");
   const clearButtons = [...document.querySelectorAll("[data-gallery-clear]")];
@@ -153,8 +142,8 @@ function initGallery() {
     breadcrumb.setLabel(titleText || null);
   }
 
-  // Dismiss open gallery popovers on outside tap/click without click-through.
-  const galleryPopovers = [sheet, viewPopover].filter(Boolean);
+  // Dismiss open filter popover on outside tap/click without click-through.
+  const galleryPopovers = [sheet].filter(Boolean);
   let dismissedId = null;
   let blockClick = false;
   let clearTimer = 0;
@@ -200,7 +189,12 @@ function initGallery() {
 
   const labelForValue = (controls, attr, id) => {
     const match = controls.find((b) => b.dataset[attr] === id);
-    return match ? (match.querySelector(".gallery-sheet__cell-name") || match.querySelector("span:first-child") || match).textContent.trim() : id;
+    if (match) return (match.querySelector(".gallery-sheet__cell-name") || match.querySelector("span:first-child") || match).textContent.trim();
+    if (attr === "galleryTopicFilter") {
+      const card = root.querySelector(`[data-gallery-topic="${CSS.escape(id)}"] .gallery-album__title`);
+      if (card) return card.textContent.trim();
+    }
+    return id;
   };
 
   function activeFilterEntries(state) {
@@ -236,6 +230,34 @@ function initGallery() {
     chipsBar.hidden = chips.length === 0;
   }
 
+  const unitLabel = root.dataset.galleryUnit || "photos";
+  const totalHint = Number(root.dataset.galleryTotal || 0);
+  let currentMatchedCount = totalHint;
+  let currentTotalCount = totalHint;
+
+  function updateSheetStatus(matched = currentMatchedCount, total = currentTotalCount) {
+    currentMatchedCount = matched;
+    currentTotalCount = total;
+    if (!sheetStatus) return;
+    if (!total) {
+      sheetStatus.textContent = `0 ${unitLabel}`;
+      return;
+    }
+    sheetStatus.textContent = matched < total ? `${matched} / ${total} ${unitLabel}` : `${total} ${unitLabel}`;
+  }
+
+  function positionFilterSheet() {
+    if (!sheet || !sheetTrigger) return;
+    if (innerWidth <= 640) {
+      sheet.style.removeProperty("--popup-inset");
+      return;
+    }
+    const r = sheetTrigger.getBoundingClientRect();
+    const sheetW = Math.min(392, innerWidth - 32);
+    const left = Math.max(12, Math.min(innerWidth - sheetW - 12, Math.round(r.left)));
+    sheet.style.setProperty("--popup-inset", `${Math.round(r.bottom + 6)}px auto auto ${left}px`);
+  }
+
   function syncFilterControls(state) {
     yearControls.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.galleryYear === state.year)));
     for (const [controls, selected, attr] of [
@@ -246,11 +268,9 @@ function initGallery() {
     }
     const visibleChips = activeFilterEntries(state);
     const anyFilter = state.year !== "all" || state.topics.size > 0 || state.places.size > 0;
-    const activeTotal = (state.year === "all" ? 0 : 1) + state.topics.size + state.places.size;
     if (sheetTrigger) sheetTrigger.dataset.active = visibleChips.length ? "true" : "false";
-    if (filterBadge) filterBadge.hidden = !visibleChips.length;
-    if (sheetFooter) sheetFooter.hidden = !anyFilter;
-    if (sheetStatus) sheetStatus.textContent = `${activeTotal} active`;
+    if (sheetFooter) sheetFooter.dataset.hasFilter = anyFilter ? "true" : "false";
+    updateSheetStatus();
     clearButtons.forEach((b) => { b.hidden = !anyFilter; });
     renderChips(state);
     viewLinks.forEach((link) => {
@@ -287,6 +307,7 @@ function initGallery() {
 
   sheet?.addEventListener("beforetoggle", (e) => {
     if (e.newState !== "open") return;
+    positionFilterSheet();
     if (topicSearch) {
       topicSearch.value = "";
       topicControls.forEach((b) => { b.hidden = false; });
@@ -295,6 +316,7 @@ function initGallery() {
     syncFilterControls(readFilters());
   });
   sheet?.addEventListener("toggle", (e) => sheetTrigger?.setAttribute("aria-expanded", String(e.newState === "open")));
+  window.addEventListener("resize", () => { if (sheet?.matches(":popover-open")) positionFilterSheet(); }, { passive: true });
   sheet?.addEventListener("click", (e) => {
     const btn = e.target.closest("button");
     if (!btn) return;
@@ -325,6 +347,14 @@ function initGallery() {
     if (albumEmpty) albumEmpty.hidden = shown > 0;
   });
   topicSearch?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      const firstMatch = topicControls.find((b) => !b.hidden);
+      if (firstMatch) {
+        e.preventDefault();
+        firstMatch.click();
+      }
+      return;
+    }
     if (e.key !== "Escape" || !topicSearch.value) return;
     e.preventDefault();
     e.stopPropagation();
@@ -348,15 +378,23 @@ function initGallery() {
   const albumGrid = root.querySelector("[data-gallery-albums]");
   const grid = overview ? null : root.querySelector("[data-gallery-masonry]");
   const empty = root.querySelector("[data-gallery-empty]");
+  empty?.addEventListener("click", (e) => {
+    if (e.target.closest("[data-gallery-clear]")) clearAllFilters();
+  });
   const zoomInBtn = root.querySelector("[data-gallery-zoom-in]");
   const zoomOutBtn = root.querySelector("[data-gallery-zoom-out]");
   const siteMenu = document.getElementById("navbar-menu");
   const viewerEl = root.querySelector("[data-gallery-viewer]");
 
   if (isMap || (!albumGrid && !grid)) {
+    window.addEventListener("gnix:gallery-map-count", (e) => {
+      if (e.detail) updateSheetStatus(e.detail.matched, e.detail.total);
+    });
     applyFilters = () => {
       const state = readFilters();
+      lastFilterState = state;
       syncFilterControls(state);
+      updateNavbarContext(state);
       window.dispatchEvent(new CustomEvent("gnix:gallery-filters-change", { detail: { state } }));
     };
     window.addEventListener("popstate", applyFilters);
@@ -364,7 +402,7 @@ function initGallery() {
     return;
   }
 
-  const popoverElements = [siteMenu, viewPopover, sheet].filter(Boolean);
+  const popoverElements = [siteMenu, sheet].filter(Boolean);
   let menuOpen = popoverElements.some((p) => p.matches(":popover-open"));
   let zoomSession = null;
   function revealEntry(entry, url, ratio) {
@@ -387,7 +425,7 @@ function initGallery() {
     const parent = img.parentElement;
     if (parent && parent.style.backgroundImage && parent.style.backgroundImage !== "none") {
       if (reducedMotion()) parent.style.backgroundImage = "none";
-      else setTimeout(() => { if (img.classList.contains("is-loaded")) parent.style.backgroundImage = "none"; }, 220);
+      else setTimeout(() => { if (img.classList.contains("is-loaded")) parent.style.backgroundImage = "none"; }, 280);
     }
   }
 
@@ -434,10 +472,9 @@ function initGallery() {
 
   if (!overview && grid) {
     grid.replaceChildren();
-    grid.dataset.masonry = "";
+    grid.dataset.masonry = "ready";
   }
 
-  const totalHint = Number(countEl?.dataset.total || root.dataset.galleryTotal || entries.length);
   const entryByImage = new Map(entries.map((e) => [e.image, e]));
   const cardLinks = overview ? [...albumGrid.querySelectorAll("a.gallery-album[href]")].map((link) => ({ link, url: new URL(link.href) })) : [];
   let visiblePhotos = entries;
@@ -815,8 +852,10 @@ function initGallery() {
     visiblePhotos = matchedEntries;
     visible = matchedEntries;
     lastFilterState = state;
-    syncFilterControls(state);
     const denom = Math.max(entries.length, totalHint);
+    currentMatchedCount = visiblePhotos.length;
+    currentTotalCount = denom;
+    syncFilterControls(state);
     if (countEl) {
       const anyFilter = state.year !== "all" || state.topics.size > 0 || state.places.size > 0;
       countEl.textContent = anyFilter && visiblePhotos.length < denom ? `${visiblePhotos.length} / ${denom}` : String(denom);
