@@ -136,22 +136,64 @@ function initArchiveGarden() {
   const title = document.getElementById("archive-title");
   const titleWord = title?.querySelector(".archive-watermark__word");
   const publicTitle = titleWord?.textContent || "";
+  const body = page.querySelector(".archive-body");
   const blob = panel.querySelector(".encrypted-data")?.textContent.trim();
   const form = panel.querySelector(".archive-garden__gate");
   const input = form?.querySelector("input");
+  const submit = form?.querySelector('button[type="submit"]');
   const list = panel.querySelector(".archive-garden__list");
-  const lock = panel.querySelector(".archive-garden__lock");
+  const enterBtn = page.querySelector("[data-garden-enter]");
+  const exitBtn = page.querySelector("[data-garden-exit]");
+  const lockBtn = page.querySelector("[data-garden-lock]");
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   if (!blob || !form || !input || !list) return;
 
   let unlocked = false;
+  let bodyAnimTimer = 0;
+
+  const swapTitle = (next) => {
+    if (!titleWord || titleWord.textContent === next) return;
+    if (reducedMotion?.matches) {
+      titleWord.textContent = next;
+      return;
+    }
+    titleWord.classList.add("is-swapping");
+    titleWord.textContent = next;
+    requestAnimationFrame(() => titleWord.classList.remove("is-swapping"));
+  };
+
+  const setUnlockedUi = (next) => {
+    unlocked = next;
+    page.dataset.gardenUnlocked = next ? "true" : "false";
+    if (enterBtn) enterBtn.hidden = !next;
+    if (lockBtn) lockBtn.hidden = !next;
+  };
+
   const setView = (view) => {
     if (page.dataset.view === view) return;
+    const hadGardenFocus = panel.contains(document.activeElement) || document.activeElement === exitBtn || document.activeElement === lockBtn;
     page.dataset.view = view;
-    if (titleWord) titleWord.textContent = view === "garden" ? title.dataset.gardenTitle || publicTitle : publicTitle;
-    if (view !== "garden") return;
-    document.getElementById("archive-topic-picker")?.hidePopover?.();
-    document.getElementById("archive-year-picker")?.hidePopover?.();
-    if (matchMedia("(hover: hover)").matches) (unlocked ? lock : input)?.focus();
+    enterBtn?.setAttribute("aria-pressed", String(view === "garden"));
+    swapTitle(view === "garden" ? title?.dataset.gardenTitle || publicTitle : publicTitle);
+
+    if (view === "garden") {
+      document.getElementById("archive-topic-picker")?.hidePopover?.();
+      document.getElementById("archive-year-picker")?.hidePopover?.();
+      document.getElementById("archive-preview-popover")?.hidePopover?.();
+      if (matchMedia("(hover: hover)").matches) {
+        requestAnimationFrame(() => (unlocked ? exitBtn : input)?.focus({ preventScroll: true }));
+      }
+      return;
+    }
+
+    if (body && !reducedMotion?.matches) {
+      clearTimeout(bodyAnimTimer);
+      body.classList.remove("is-entering");
+      void body.offsetWidth;
+      body.classList.add("is-entering");
+      bodyAnimTimer = setTimeout(() => body.classList.remove("is-entering"), 280);
+    }
+    if (hadGardenFocus) requestAnimationFrame(() => enterBtn?.focus({ preventScroll: true }));
   };
 
   async function unlock(password) {
@@ -163,7 +205,7 @@ function initArchiveGarden() {
     posts.forEach((post, i) => {
       const li = document.createElement("li");
       li.className = "archive-garden__item";
-      li.style.setProperty("--i", i);
+      li.style.setProperty("--i", String(i));
       const a = document.createElement("a");
       a.className = "archive-title";
       a.href = post.url;
@@ -179,9 +221,12 @@ function initArchiveGarden() {
       items.append(li);
     });
     list.replaceChildren(items);
-    unlocked = true;
+    setUnlockedUi(true);
     panel.dataset.state = "unlocked";
   }
+
+  enterBtn?.addEventListener("click", () => setView("garden"));
+  exitBtn?.addEventListener("click", () => setView("archive"));
 
   let clicks = 0, clickTimer = 0;
   title?.addEventListener("click", (e) => {
@@ -194,22 +239,61 @@ function initArchiveGarden() {
 
   let typed = "";
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { typed = ""; return; }
+    if (e.key === "Escape") {
+      typed = "";
+      if (page.dataset.view !== "garden" || document.querySelector(":popover-open, dialog[open]")) return;
+      if (document.activeElement === input && input.value) {
+        e.preventDefault();
+        input.value = "";
+        if (panel.dataset.state === "error") panel.dataset.state = "locked";
+        return;
+      }
+      e.preventDefault();
+      setView("archive");
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return;
     if (e.target instanceof HTMLElement && (e.target.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
     typed = (typed + e.key.toLowerCase()).slice(-6);
-    if (typed === "garden") { typed = ""; setView("garden"); }
+    if (typed === "garden") { typed = ""; setView(page.dataset.view === "garden" ? "archive" : "garden"); }
+  });
+
+  input.addEventListener("input", () => {
+    if (panel.dataset.state === "error") panel.dataset.state = "locked";
   });
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (form.getAttribute("aria-busy") === "true") return;
     const pwd = input.value.trim();
     if (!pwd) return;
-    try { await unlock(pwd); } catch { panel.dataset.state = "error"; input.value = ""; input.focus(); }
+    form.setAttribute("aria-busy", "true");
+    if (submit) submit.disabled = true;
+    try {
+      await unlock(pwd);
+      input.value = "";
+    } catch {
+      panel.dataset.state = "error";
+      input.value = "";
+      if (!reducedMotion?.matches) {
+        form.classList.remove("is-shaking");
+        void form.offsetWidth;
+        form.classList.add("is-shaking");
+      }
+      input.focus();
+    } finally {
+      form.removeAttribute("aria-busy");
+      if (submit) submit.disabled = false;
+    }
   });
 
-  lock?.addEventListener("click", () => {
-    forgetPasswords(); list.textContent = ""; input.value = ""; unlocked = false; panel.dataset.state = "locked"; setView("archive");
+  lockBtn?.addEventListener("click", () => {
+    forgetPasswords();
+    list.textContent = "";
+    input.value = "";
+    setUnlockedUi(false);
+    panel.dataset.state = "locked";
+    setView("archive");
   });
 
   const saved = readStoredPassword(GARDEN_PASSWORD_KEY);

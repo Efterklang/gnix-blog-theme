@@ -2,6 +2,8 @@ import { attachViewerZoom } from "./gallery-zoom.js";
 
 const EMPTY_GIF = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
 const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
+const EASE_FLIP_OPEN = "cubic-bezier(0.2, 0.9, 0.25, 1)";
+const EASE_FLIP_CLOSE = "cubic-bezier(0.22, 1, 0.36, 1)";
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
 function visibleRectOf(el) {
@@ -34,9 +36,11 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
   let items = [];
   let active = 0;
   let trigger = null;
+  let hiddenSourceEl = null;
   let stepAnim = null;
   let flipAnim = null;
   let closing = false;
+  let enterFrame = 0;
   let closeFallbackTimer = 0;
   let loadingTimer = 0;
   let backdropDown = null;
@@ -45,6 +49,21 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
   let stripObserver = null;
   const preloaded = new Set();
   const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  function syncSourceVisibility(el) {
+    const next = el?.classList?.contains("gallery-image-link") && el.isConnected ? el : null;
+    if (hiddenSourceEl === next) return;
+    if (hiddenSourceEl) hiddenSourceEl.style.visibility = "";
+    hiddenSourceEl = next;
+    if (hiddenSourceEl) hiddenSourceEl.style.visibility = "hidden";
+  }
+
+  function sameAspect(a, b) {
+    if (!a || !b || a.height < 1 || b.height < 1) return false;
+    const ra = a.width / a.height;
+    const rb = b.width / b.height;
+    return Math.abs(ra - rb) / Math.max(ra, rb) < 0.08;
+  }
 
   function setLoading(pending) {
     clearTimeout(loadingTimer);
@@ -62,6 +81,8 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
   }
 
   function cancelAnims() {
+    cancelAnimationFrame(enterFrame);
+    enterFrame = 0;
     stepAnim?.cancel();
     stepAnim = null;
     flipAnim?.cancel();
@@ -217,11 +238,13 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
     cancelAnims();
 
     if (reducedMotion() || typeof photoFrame.animate !== "function") {
+      syncSourceVisibility(null);
       viewer.close();
       return;
     }
 
     const fromTransform = getComputedStyle(photoFrame).transform;
+    const viewerShadow = getComputedStyle(photoFrame).boxShadow || "none";
     const targetEl = resolveReturnTarget();
     const targetRect = zoom.getScale() <= 1.05 ? visibleRectOf(targetEl) : null;
     photoFrame.classList.remove("is-animating");
@@ -229,35 +252,42 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
     const baseRect = photoFrame.getBoundingClientRect();
     const startTransform = fromTransform && fromTransform !== "none" ? fromTransform : "translate3d(0, 0, 0) scale(1)";
 
+    viewer.classList.remove("is-entering");
     viewer.classList.add("is-closing", "is-flipping");
     const finish = () => {
       clearTimeout(closeFallbackTimer);
       closeFallbackTimer = 0;
+      syncSourceVisibility(null);
       if (viewer.open) viewer.close();
     };
 
     if (targetRect && baseRect.width > 1) {
+      const matched = sameAspect(targetRect, baseRect);
+      if (matched) syncSourceVisibility(targetEl);
+      else syncSourceVisibility(null);
       const dx = targetRect.left + targetRect.width / 2 - (baseRect.left + baseRect.width / 2);
       const dy = targetRect.top + targetRect.height / 2 - (baseRect.top + baseRect.height / 2);
-      const scale = clamp(targetRect.width / baseRect.width, 0.08, 1);
+      const scale = clamp(matched ? targetRect.width / baseRect.width : Math.min(targetRect.width / baseRect.width, targetRect.height / baseRect.height), 0.08, 2);
       flipAnim = photoFrame.animate(
         [
-          { transform: startTransform, opacity: 1 },
-          { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`, opacity: 0.2 },
+          { transform: startTransform, boxShadow: viewerShadow, opacity: 1 },
+          { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`, boxShadow: "0 0 0 0 rgb(0 0 0 / 0)", opacity: matched ? 1 : 0 },
         ],
-        { duration: 220, easing: EASE_OUT, fill: "forwards" },
+        { duration: 260, easing: EASE_FLIP_CLOSE, fill: "forwards" },
       );
+      closeFallbackTimer = setTimeout(finish, 320);
     } else {
+      syncSourceVisibility(null);
       flipAnim = photoFrame.animate(
         [
           { transform: startTransform, opacity: 1 },
-          { transform: "translate3d(0, 12px, 0) scale(0.95)", opacity: 0 },
+          { transform: "translate3d(0, 10px, 0) scale(0.95)", opacity: 0 },
         ],
-        { duration: 170, easing: EASE_OUT, fill: "forwards" },
+        { duration: 180, easing: EASE_FLIP_CLOSE, fill: "forwards" },
       );
+      closeFallbackTimer = setTimeout(finish, 240);
     }
     flipAnim.onfinish = finish;
-    closeFallbackTimer = setTimeout(finish, 280);
   }
 
   function show(index, dir = 0) {
@@ -272,6 +302,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
     }
     zoom.reset(false);
     const item = items[index];
+    if (viewer.open) syncSourceVisibility(resolveReturnTarget());
     onShow?.(item);
 
     const preview = new Image();
@@ -417,8 +448,9 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
     const focusTarget = resolveReturnTarget() || trigger;
     closing = false;
     cancelAnims();
+    syncSourceVisibility(null);
     backdropDown = null;
-    viewer.classList.remove("is-closing", "is-flipping", "is-dragging");
+    viewer.classList.remove("is-entering", "is-closing", "is-flipping", "is-dragging");
     viewer.style.removeProperty("--viewer-drag-alpha");
     zoom.reset(false);
     photoFrame.querySelector("img")?.remove();
@@ -444,7 +476,9 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
       buildStrip();
       show(startIndex, 0);
 
-      const canFlip = Boolean(fromRect && !reducedMotion() && typeof photoFrame.animate === "function");
+      const animateOpen = !reducedMotion();
+      const canFlip = Boolean(fromRect && animateOpen && typeof photoFrame.animate === "function");
+      if (animateOpen) viewer.classList.add("is-entering");
       if (canFlip) viewer.classList.add("is-flipping");
       if (!viewer.open) viewer.showModal();
       fitPhoto();
@@ -454,15 +488,18 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
       if (canFlip) {
         const toRect = photoFrame.getBoundingClientRect();
         if (toRect.width > 1) {
+          const matched = sameAspect(fromRect, toRect);
+          if (matched) syncSourceVisibility(triggerEl);
+          const viewerShadow = getComputedStyle(photoFrame).boxShadow || "none";
           const dx = fromRect.left + fromRect.width / 2 - (toRect.left + toRect.width / 2);
           const dy = fromRect.top + fromRect.height / 2 - (toRect.top + toRect.height / 2);
-          const scale = clamp(fromRect.width / toRect.width, 0.08, 1);
+          const scale = clamp(matched ? fromRect.width / toRect.width : Math.min(fromRect.width / toRect.width, fromRect.height / toRect.height), 0.08, 2);
           flipAnim = photoFrame.animate(
             [
-              { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})` },
-              { transform: "translate3d(0, 0, 0) scale(1)" },
+              { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`, boxShadow: "0 0 0 0 rgb(0 0 0 / 0)", opacity: matched ? 1 : 0.45 },
+              { transform: "translate3d(0, 0, 0) scale(1)", boxShadow: viewerShadow, opacity: 1 },
             ],
-            { duration: 300, easing: EASE_OUT },
+            { duration: 320, easing: EASE_FLIP_OPEN },
           );
           flipAnim.onfinish = () => {
             flipAnim = null;
@@ -471,6 +508,13 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
         } else {
           viewer.classList.remove("is-flipping");
         }
+      }
+      if (animateOpen) {
+        void viewer.offsetWidth;
+        enterFrame = requestAnimationFrame(() => {
+          enterFrame = 0;
+          viewer.classList.remove("is-entering");
+        });
       }
     },
     isOpen: () => viewer.open,

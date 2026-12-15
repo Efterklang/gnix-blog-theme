@@ -307,12 +307,9 @@ function renderTopicPicker({ tags: allTags, allPosts, topicListLabel, closeLabel
   );
 }
 
-function renderGarden({ title, count, placeholder, unlockLabel, lockLabel, errorLabel, blob }) {
+function renderGarden({ title, placeholder, unlockLabel, errorLabel, blob }) {
   return (
     <section id="archive-garden" class="archive-garden" data-state="locked" aria-label={title}>
-      <header class="archive-garden__header">
-        <span class="archive-garden__count">{count}</span>
-      </header>
       <form class="gate archive-garden__gate" autocomplete="off">
         <div class="gate__field">
           <span class="gate__mark" aria-hidden="true">
@@ -328,9 +325,6 @@ function renderGarden({ title, count, placeholder, unlockLabel, lockLabel, error
         </p>
       </form>
       <div class="archive-garden__list"></div>
-      <button class="archive-garden__lock archive-micro" type="button">
-        {lockLabel}
-      </button>
       <div class="encrypted-data" hidden>
         {blob}
       </div>
@@ -368,7 +362,7 @@ module.exports = class extends Component {
     const hasYearSwitcher = !isTagPage && archiveYears.length > 1;
 
     const writingsWord = totalVisiblePosts === 1 ? "writing" : "writings";
-    const gardenCountLabel = `${gardenPosts.length} ${helper._p("archive.writing", gardenPosts.length)}`;
+    const gardenCountLabel = `${gardenPosts.length} ${gardenPosts.length === 1 ? "writing" : "writings"}`;
     const formatReadTime = (minutes) => `${minutes} min`;
 
     const coverSrc = (cover) => {
@@ -407,11 +401,16 @@ module.exports = class extends Component {
     );
 
     return (
-      <main class="archive-page" data-view="archive" data-year={hasYearSwitcher ? defaultYear : "all"} data-inspector-mode="hover">
+      <main class="archive-page" data-view="archive" data-garden-unlocked="false" data-year={hasYearSwitcher ? defaultYear : "all"} data-inspector-mode="hover">
         <div class="archive-hero">
           <div class="archive-hero__title">
-            <h1 id="archive-title" class="archive-watermark" data-garden-title="Secret Archive ✳">
+            <h1 id="archive-title" class="archive-watermark" data-garden-title="Secret Archive">
               <span class="archive-watermark__word">{ARCHIVE_TITLE}</span>
+              {gardenBlob ? (
+                <span class="archive-watermark__mark" aria-hidden="true">
+                  ✳
+                </span>
+              ) : null}
               {hasYearSwitcher ? (
                 <button
                   type="button"
@@ -429,36 +428,75 @@ module.exports = class extends Component {
               ) : null}
             </h1>
 
-            {/* 刊头注记：完全独立的两列纵排，间距舒适 */}
+            {/* 刊头注记：公开归档与秘密归档共用同一基线与右侧操作区 */}
             <div class="archive-masthead">
-              <p class="archive-masthead__col archive-masthead__stat">
+              <p class="archive-masthead__col archive-masthead__stat archive-masthead__stat--public">
                 {isTagPage ? <span class="archive-masthead__subject">{page.tag} </span> : null}
                 <span class="archive-masthead__count">
                   <span data-archive-count>{totalVisiblePosts}</span> <span data-archive-count-word>{writingsWord}</span>
                 </span>
               </p>
-              <SegmentedControl
-                legend="Inspector layout"
-                className="archive-mode-switch"
-                items={[
-                  {
-                    key: "hover",
-                    label: "Hover preview",
-                    title: "Hover preview",
-                    active: true,
-                    data: { "archive-mode": "hover" },
-                    content: <Icon name="list" size={14} />,
-                  },
-                  {
-                    key: "pinned",
-                    label: "Pinned inspector",
-                    title: "Pinned inspector",
-                    active: false,
-                    data: { "archive-mode": "pinned" },
-                    content: <Icon name="columns-2" size={14} />,
-                  },
-                ]}
-              />
+              {gardenBlob ? <p class="archive-masthead__col archive-masthead__stat archive-masthead__stat--garden">{gardenCountLabel}</p> : null}
+              <div class="archive-masthead__controls">
+                <SegmentedControl
+                  legend="Inspector layout"
+                  className="archive-mode-switch"
+                  items={[
+                    {
+                      key: "hover",
+                      label: "Hover preview",
+                      title: "Hover preview",
+                      active: true,
+                      data: { "archive-mode": "hover" },
+                      content: <Icon name="list" size={14} />,
+                    },
+                    {
+                      key: "pinned",
+                      label: "Pinned inspector",
+                      title: "Pinned inspector",
+                      active: false,
+                      data: { "archive-mode": "pinned" },
+                      content: <Icon name="columns-2" size={14} />,
+                    },
+                  ]}
+                />
+                {gardenBlob ? (
+                  <>
+                    <button
+                      type="button"
+                      class="archive-garden-toggle"
+                      data-garden-enter
+                      aria-label={helper.__("encrypt.garden")}
+                      title={helper.__("encrypt.garden")}
+                      aria-pressed="false"
+                      hidden
+                    >
+                      <Icon name="lock-open" size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      class="archive-garden-action archive-garden-action--lock"
+                      data-garden-lock
+                      title={helper.__("encrypt.garden_lock")}
+                      aria-label={helper.__("encrypt.garden_lock")}
+                      hidden
+                    >
+                      <Icon name="lock" size={13} />
+                      <span>{helper.__("encrypt.garden_lock")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="archive-garden-action archive-garden-action--back"
+                      data-garden-exit
+                      title={ARCHIVE_TITLE}
+                      aria-label={ARCHIVE_TITLE}
+                    >
+                      <Icon name="arrow-left" size={14} />
+                      <span>{ARCHIVE_TITLE}</span>
+                    </button>
+                  </>
+                ) : null}
+              </div>
             </div>
           </div>
         </div>
@@ -511,10 +549,8 @@ module.exports = class extends Component {
         {gardenBlob
           ? renderGarden({
               title: helper.__("encrypt.garden"),
-              count: gardenCountLabel,
               placeholder: helper.__("encrypt.placeholder"),
               unlockLabel: helper.__("encrypt.unlock"),
-              lockLabel: helper.__("encrypt.garden_lock"),
               errorLabel: helper.__("encrypt.error"),
               blob: gardenBlob,
             })
