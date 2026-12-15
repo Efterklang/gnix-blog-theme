@@ -142,7 +142,6 @@ function initArchiveGarden() {
   const input = form?.querySelector("input");
   const submit = form?.querySelector('button[type="submit"]');
   const list = panel.querySelector(".archive-garden__list");
-  const enterBtn = page.querySelector("[data-garden-enter]");
   const exitBtn = page.querySelector("[data-garden-exit]");
   const lockBtn = page.querySelector("[data-garden-lock]");
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -165,15 +164,12 @@ function initArchiveGarden() {
   const setUnlockedUi = (next) => {
     unlocked = next;
     page.dataset.gardenUnlocked = next ? "true" : "false";
-    if (enterBtn) enterBtn.hidden = !next;
     if (lockBtn) lockBtn.hidden = !next;
   };
 
   const setView = (view) => {
     if (page.dataset.view === view) return;
-    const hadGardenFocus = panel.contains(document.activeElement) || document.activeElement === exitBtn || document.activeElement === lockBtn;
     page.dataset.view = view;
-    enterBtn?.setAttribute("aria-pressed", String(view === "garden"));
     swapTitle(view === "garden" ? title?.dataset.gardenTitle || publicTitle : publicTitle);
 
     if (view === "garden") {
@@ -193,7 +189,6 @@ function initArchiveGarden() {
       body.classList.add("is-entering");
       bodyAnimTimer = setTimeout(() => body.classList.remove("is-entering"), 280);
     }
-    if (hadGardenFocus) requestAnimationFrame(() => enterBtn?.focus({ preventScroll: true }));
   };
 
   async function unlock(password) {
@@ -225,7 +220,6 @@ function initArchiveGarden() {
     panel.dataset.state = "unlocked";
   }
 
-  enterBtn?.addEventListener("click", () => setView("garden"));
   exitBtn?.addEventListener("click", () => setView("archive"));
 
   let clicks = 0, clickTimer = 0;

@@ -464,17 +464,6 @@ module.exports = class extends Component {
                   <>
                     <button
                       type="button"
-                      class="archive-garden-toggle"
-                      data-garden-enter
-                      aria-label={helper.__("encrypt.garden")}
-                      title={helper.__("encrypt.garden")}
-                      aria-pressed="false"
-                      hidden
-                    >
-                      <Icon name="lock-open" size={14} />
-                    </button>
-                    <button
-                      type="button"
                       class="archive-garden-action archive-garden-action--lock"
                       data-garden-lock
                       title={helper.__("encrypt.garden_lock")}
