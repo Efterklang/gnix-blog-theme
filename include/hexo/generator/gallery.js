@@ -63,6 +63,11 @@ async function compactPlaceholders(photos) {
   return result;
 }
 
+function photoFormat(photo) {
+  const ext = String(photo.originalUrl || "").split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i)?.[1] || "";
+  return ext ? ext.toUpperCase() : "";
+}
+
 function buildMapData(photos) {
   return photos
     .filter((photo) => photo.gps && Number.isFinite(photo.gps.latitude) && Number.isFinite(photo.gps.longitude))
@@ -70,6 +75,7 @@ function buildMapData(photos) {
       id: photo.id,
       title: photo.title,
       date: photo.date,
+      taken: photo.dateTaken || "",
       year: photo.date.slice(0, 4),
       topic: photo.topic.id,
       topicTitle: photo.topic.title,
@@ -79,6 +85,8 @@ function buildMapData(photos) {
       cityEn: photo.gps.cityEn || "",
       width: photo.width,
       height: photo.height,
+      size: photo.storage?.size || 0,
+      format: photoFormat(photo),
       ratio: Number((photo.width / photo.height).toFixed(4)),
       src: thumbUrl(photo),
       original: displayUrl(photo),
@@ -96,6 +104,7 @@ function buildPhotosManifest(photos) {
       id: photo.id,
       t: photo.title,
       d: photo.date,
+      dt: photo.dateTaken || "",
       y: photo.date.slice(0, 4),
       tp: photo.topic.id,
       p: placeId(photo),
@@ -103,6 +112,8 @@ function buildPhotosManifest(photos) {
       l: loc,
       w: photo.width,
       h: photo.height,
+      sz: photo.storage?.size || 0,
+      fmt: photoFormat(photo),
       r: Number((photo.width / photo.height).toFixed(4)),
       s: thumbUrl(photo),
       o: displayUrl(photo),

@@ -6,6 +6,52 @@ const EASE_FLIP_OPEN = "cubic-bezier(0.2, 0.9, 0.25, 1)";
 const EASE_FLIP_CLOSE = "cubic-bezier(0.22, 1, 0.36, 1)";
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
+const ambientCache = new Map();
+let ambientCtx = null;
+
+function sampleAmbientColor(placeholder) {
+  if (!placeholder) return Promise.resolve("");
+  if (ambientCache.has(placeholder)) return Promise.resolve(ambientCache.get(placeholder));
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => {
+      try {
+        if (!ambientCtx) {
+          const canvas = document.createElement("canvas");
+          canvas.width = 8;
+          canvas.height = 8;
+          ambientCtx = canvas.getContext("2d", { willReadFrequently: true });
+        }
+        if (!ambientCtx) return resolve("");
+        ambientCtx.clearRect(0, 0, 8, 8);
+        ambientCtx.drawImage(img, 0, 0, 8, 8);
+        const data = ambientCtx.getImageData(0, 0, 8, 8).data;
+        let r = 0, g = 0, b = 0, total = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 128) continue;
+          const pr = data[i], pg = data[i + 1], pb = data[i + 2];
+          const chroma = Math.max(pr, pg, pb) - Math.min(pr, pg, pb);
+          const lum = 0.299 * pr + 0.587 * pg + 0.114 * pb;
+          const midWeight = 1 - Math.abs(lum - 128) / 170;
+          const w = (0.35 + chroma / 110) * Math.max(0.25, midWeight);
+          r += pr * w;
+          g += pg * w;
+          b += pb * w;
+          total += w;
+        }
+        const color = total > 0 ? `rgb(${Math.round(r / total)} ${Math.round(g / total)} ${Math.round(b / total)})` : "";
+        ambientCache.set(placeholder, color);
+        resolve(color);
+      } catch {
+        resolve("");
+      }
+    };
+    img.onerror = () => resolve("");
+    img.src = placeholder;
+  });
+}
+
 function visibleRectOf(el) {
   if (!el || !el.isConnected) return null;
   const r = el.getBoundingClientRect();
@@ -14,13 +60,18 @@ function visibleRectOf(el) {
   return r;
 }
 
-export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
+export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase } = {}) {
   if (!viewer || typeof viewer.showModal !== "function") return null;
 
   const stage = viewer.querySelector("[data-viewer-stage]");
   const photoFrame = viewer.querySelector("[data-viewer-photo]");
   const loadingEl = viewer.querySelector("[data-viewer-loading]");
   const strip = viewer.querySelector("[data-viewer-strip]");
+  const inspector = viewer.querySelector("[data-viewer-inspector]");
+  const inspectorToggle = viewer.querySelector("[data-viewer-inspector-toggle]");
+  const inspectorClose = viewer.querySelector("[data-viewer-inspector-close]");
+  const histogramCanvas = viewer.querySelector("[data-viewer-histogram]");
+  const ledger = viewer.querySelector("[data-viewer-ledger]");
   const previous = viewer.querySelector("[data-viewer-previous]");
   const next = viewer.querySelector("[data-viewer-next]");
   const previousEdge = viewer.querySelector("[data-viewer-previous-edge]");
@@ -47,8 +98,242 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
   let stripButtons = [];
   let activeThumb = null;
   let stripObserver = null;
+  let inspectorOpen = false;
+  let histToken = 0;
+  const histCache = new Map();
+  let histCtx = null;
   const preloaded = new Set();
   const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  function formatCaptured(item) {
+    if (item.dateTaken) {
+      const dt = new Date(item.dateTaken);
+      if (!Number.isNaN(dt.getTime())) {
+        const hh = String(dt.getHours()).padStart(2, "0");
+        const mm = String(dt.getMinutes()).padStart(2, "0");
+        return item.date ? `${item.date} · ${hh}:${mm}` : `${dt.toISOString().slice(0, 10)} · ${hh}:${mm}`;
+      }
+    }
+    return item.date || "";
+  }
+
+  function formatFileSize(bytes) {
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n <= 0) return "";
+    if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+    return `${Math.round(n / 1024)} KB`;
+  }
+
+  function formatCoords(lat, lng) {
+    const la = Number(lat), lo = Number(lng);
+    if (!Number.isFinite(la) || !Number.isFinite(lo)) return "";
+    return `${Math.abs(la).toFixed(4)}°${la >= 0 ? "N" : "S"}, ${Math.abs(lo).toFixed(4)}°${lo >= 0 ? "E" : "W"}`;
+  }
+
+  function computeHistogramFromImage(img) {
+    if (!histCtx) {
+      const c = document.createElement("canvas");
+      c.width = 96;
+      c.height = 96;
+      histCtx = c.getContext("2d", { willReadFrequently: true });
+    }
+    if (!histCtx) return null;
+    histCtx.clearRect(0, 0, 96, 96);
+    histCtx.drawImage(img, 0, 0, 96, 96);
+    const { data } = histCtx.getImageData(0, 0, 96, 96);
+    const BINS = 64;
+    const r = new Uint32Array(BINS);
+    const g = new Uint32Array(BINS);
+    const b = new Uint32Array(BINS);
+    const l = new Uint32Array(BINS);
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 128) continue;
+      const pr = data[i], pg = data[i + 1], pb = data[i + 2];
+      r[pr >> 2] += 1;
+      g[pg >> 2] += 1;
+      b[pb >> 2] += 1;
+      const lum = Math.min(255, Math.round(0.2126 * pr + 0.7152 * pg + 0.0722 * pb));
+      l[lum >> 2] += 1;
+    }
+    return { r, g, b, l, bins: BINS };
+  }
+
+  function drawHistogram(bins) {
+    if (!histogramCanvas || !bins) return;
+    const ctx = histogramCanvas.getContext("2d");
+    if (!ctx) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cssW = histogramCanvas.clientWidth || 256;
+    const cssH = histogramCanvas.clientHeight || 84;
+    const w = Math.round(cssW * dpr);
+    const h = Math.round(cssH * dpr);
+    if (histogramCanvas.width !== w || histogramCanvas.height !== h) {
+      histogramCanvas.width = w;
+      histogramCanvas.height = h;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark");
+    ctx.strokeStyle = dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)";
+    ctx.lineWidth = 0.5;
+    for (let i = 1; i <= 3; i += 1) {
+      const y = Math.round((cssH / 4) * i) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(cssW, y);
+      ctx.stroke();
+    }
+
+    let maxVal = 1;
+    for (let i = 0; i < bins.bins; i += 1) {
+      if (bins.l[i] > maxVal) maxVal = bins.l[i];
+      if (bins.r[i] > maxVal) maxVal = bins.r[i];
+      if (bins.g[i] > maxVal) maxVal = bins.g[i];
+      if (bins.b[i] > maxVal) maxVal = bins.b[i];
+    }
+
+    const drawChannel = (arr, color) => {
+      ctx.beginPath();
+      ctx.moveTo(0, cssH);
+      const step = cssW / (bins.bins - 1);
+      for (let i = 0; i < bins.bins; i += 1) {
+        const y = cssH - (arr[i] / maxVal) * (cssH - 6);
+        ctx.lineTo(i * step, y);
+      }
+      ctx.lineTo(cssW, cssH);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+    };
+
+    drawChannel(bins.l, dark ? "rgba(255,255,255,0.16)" : "rgba(0,0,0,0.12)");
+    ctx.globalCompositeOperation = dark ? "screen" : "multiply";
+    drawChannel(bins.r, dark ? "rgba(243,139,168,0.48)" : "rgba(210,70,70,0.34)");
+    drawChannel(bins.g, dark ? "rgba(166,227,161,0.46)" : "rgba(64,160,84,0.34)");
+    drawChannel(bins.b, dark ? "rgba(137,180,250,0.50)" : "rgba(56,120,218,0.34)");
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function loadHistogram(item) {
+    if (!histogramCanvas || !item) return;
+    const token = ++histToken;
+    const key = item.gridThumb || item.thumbSrc || item.placeholder || "";
+    if (!key) return;
+    if (histCache.has(key)) {
+      drawHistogram(histCache.get(key));
+      return;
+    }
+    const drawFallback = () => {
+      if (!item.placeholder || token !== histToken) return;
+      const phImg = new Image();
+      phImg.onload = () => {
+        if (token !== histToken) return;
+        const bins = computeHistogramFromImage(phImg);
+        if (bins) {
+          histCache.set(item.placeholder, bins);
+          drawHistogram(bins);
+        }
+      };
+      phImg.src = item.placeholder;
+    };
+    const remoteSrc = item.gridThumb || item.thumbSrc;
+    if (remoteSrc && !remoteSrc.startsWith("data:")) {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.decoding = "async";
+      img.onload = () => {
+        if (token !== histToken) return;
+        try {
+          const bins = computeHistogramFromImage(img);
+          if (bins) {
+            histCache.set(key, bins);
+            drawHistogram(bins);
+            return;
+          }
+        } catch {}
+        drawFallback();
+      };
+      img.onerror = drawFallback;
+      img.src = remoteSrc;
+    } else {
+      drawFallback();
+    }
+  }
+
+  function renderInspector(item) {
+    if (!inspector || !ledger || !item) return;
+    const rows = [];
+    const addRow = (label, valueNode) => {
+      if (!valueNode) return;
+      const wrap = document.createElement("div");
+      wrap.className = "gallery-viewer-ledger__row";
+      const dt = document.createElement("dt");
+      dt.textContent = label;
+      const dd = document.createElement("dd");
+      if (typeof valueNode === "string") dd.textContent = valueNode;
+      else dd.append(valueNode);
+      wrap.append(dt, dd);
+      rows.push(wrap);
+    };
+
+    addRow("Title", item.title);
+    const captured = formatCaptured(item);
+    if (captured) addRow("Captured", captured);
+
+    if (item.albumUrl && item.albumTitle) {
+      const a = document.createElement("a");
+      a.href = item.albumUrl;
+      a.textContent = `${item.albumTitle} ↗`;
+      addRow("Album", a);
+    }
+
+    const w = Number(item.width), h = Number(item.height);
+    const mp = w > 0 && h > 0 ? `${((w * h) / 1e6).toFixed(1)} MP` : "";
+    const dimText = [item.dimensions || (w && h ? `${w} × ${h}` : ""), mp].filter(Boolean).join(" · ");
+    if (dimText) addRow("Dimensions", dimText);
+
+    const fileText = [item.format, formatFileSize(item.size)].filter(Boolean).join(" · ");
+    if (fileText) addRow("File", fileText);
+
+    const hasCoords = item.latitude != null && item.longitude != null && item.latitude !== "" && item.longitude !== "";
+    if (item.city || hasCoords) {
+      const locWrap = document.createElement("span");
+      locWrap.className = "gallery-viewer-ledger__loc";
+      if (item.city) {
+        const cityEl = document.createElement("span");
+        cityEl.textContent = item.city;
+        locWrap.append(cityEl);
+      }
+      if (hasCoords) {
+        const coordLink = document.createElement("a");
+        coordLink.className = "gallery-viewer-ledger__coords";
+        coordLink.href = `https://maps.apple.com/?ll=${item.latitude},${item.longitude}`;
+        coordLink.target = "_blank";
+        coordLink.rel = "noopener noreferrer";
+        coordLink.textContent = `${formatCoords(item.latitude, item.longitude)} ↗`;
+        locWrap.append(coordLink);
+      }
+      addRow("Location", locWrap);
+    }
+
+    ledger.replaceChildren(...rows);
+    loadHistogram(item);
+  }
+
+  function setInspector(open) {
+    if (!inspector) return;
+    inspectorOpen = Boolean(open);
+    inspector.hidden = !inspectorOpen;
+    viewer.classList.toggle("has-inspector", inspectorOpen);
+    inspectorToggle?.setAttribute("aria-expanded", String(inspectorOpen));
+    if (inspectorOpen && items[active]) {
+      renderInspector(items[active]);
+      requestAnimationFrame(fitPhoto);
+    } else {
+      requestAnimationFrame(fitPhoto);
+    }
+  }
 
   function syncSourceVisibility(el) {
     const next = el?.classList?.contains("gallery-image-link") && el.isConnected ? el : null;
@@ -193,6 +478,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
       btn.setAttribute("role", "option");
       btn.setAttribute("aria-selected", "false");
       btn.setAttribute("aria-label", item.title || `Photograph ${index + 1}`);
+      if (item.title) btn.title = item.title;
       btn.dataset.stripIndex = String(index);
       btn.style.aspectRatio = String(clamp(item.ratio || 1.33, 0.65, 1.85));
       if (item.placeholder) btn.style.backgroundImage = `url('${item.placeholder}')`;
@@ -225,6 +511,14 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
     if (!Number.isFinite(index) || index === active) return;
     show(index, index > active ? 1 : -1);
   });
+
+  strip?.addEventListener("wheel", (event) => {
+    if (!strip || strip.hidden) return;
+    const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+    if (!delta) return;
+    event.preventDefault();
+    strip.scrollLeft += delta;
+  }, { passive: false });
 
   function resolveReturnTarget() {
     const entryEl = items[active]?.sourceEntry?.element;
@@ -305,6 +599,16 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
     if (viewer.open) syncSourceVisibility(resolveReturnTarget());
     onShow?.(item);
 
+    if (item.placeholder) {
+      sampleAmbientColor(item.placeholder).then((color) => {
+        if (items[active] !== item) return;
+        if (color) viewer.style.setProperty("--viewer-ambient", color);
+        else viewer.style.removeProperty("--viewer-ambient");
+      });
+    } else {
+      viewer.style.removeProperty("--viewer-ambient");
+    }
+
     const preview = new Image();
     preview.alt = item.title;
     photoFrame.style.backgroundImage = item.placeholder ? `url('${item.placeholder}')` : "none";
@@ -368,7 +672,19 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
     if (fields.map) {
       const hasCoords = item.latitude != null && item.longitude != null && item.latitude !== "" && item.longitude !== "";
       fields.map.hidden = !hasCoords;
-      if (hasCoords) fields.map.href = `https://maps.apple.com/?ll=${item.latitude},${item.longitude}`;
+      if (hasCoords) {
+        if (mapBase && item.id) {
+          fields.map.href = `${mapBase.replace(/\/?$/, "/")}?photo=${encodeURIComponent(item.id)}`;
+          fields.map.removeAttribute("target");
+          fields.map.removeAttribute("rel");
+          fields.map.textContent = "Map →";
+        } else {
+          fields.map.href = `https://maps.apple.com/?ll=${item.latitude},${item.longitude}`;
+          fields.map.setAttribute("target", "_blank");
+          fields.map.setAttribute("rel", "noopener noreferrer");
+          fields.map.textContent = "Map ↗";
+        }
+      }
     }
     const atStart = index === 0;
     const atEnd = index === items.length - 1;
@@ -379,6 +695,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
     updateZoomUi(1);
     fitPhoto();
     syncStrip(index, dir !== 0);
+    if (inspectorOpen) renderInspector(item);
 
     if (dir && viewer.open && !reducedMotion() && typeof photoFrame.animate === "function") {
       stepAnim = photoFrame.animate(
@@ -401,6 +718,8 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
   zoomInBtn?.addEventListener("click", () => zoom.zoomBy(1.5));
   zoomOutBtn?.addEventListener("click", () => zoom.zoomBy(1 / 1.5));
   zoomResetBtn?.addEventListener("click", () => zoom.reset(true));
+  inspectorToggle?.addEventListener("click", () => setInspector(!inspectorOpen));
+  inspectorClose?.addEventListener("click", () => setInspector(false));
   closeBtn?.addEventListener("click", requestClose);
 
   stage?.addEventListener("pointerdown", (event) => {
@@ -441,6 +760,9 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
     } else if (event.key === "0") {
       event.preventDefault();
       zoom.reset(true);
+    } else if (event.key === "i" || event.key === "I") {
+      event.preventDefault();
+      setInspector(!inspectorOpen);
     }
   });
 
@@ -449,9 +771,11 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose } = {}) {
     closing = false;
     cancelAnims();
     syncSourceVisibility(null);
+    setInspector(false);
     backdropDown = null;
     viewer.classList.remove("is-entering", "is-closing", "is-flipping", "is-dragging");
     viewer.style.removeProperty("--viewer-drag-alpha");
+    viewer.style.removeProperty("--viewer-ambient");
     zoom.reset(false);
     photoFrame.querySelector("img")?.remove();
     stripObserver?.disconnect();

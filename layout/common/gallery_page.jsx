@@ -38,6 +38,10 @@ const LABELS = {
   filmstrip: "Photographs",
   removeFilter: "Remove filter",
   noAlbums: "No matching albums",
+  sortNewest: "Newest first",
+  sortOldest: "Oldest first",
+  details: "Details",
+  toggleDetails: "Details (I)",
 };
 
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -75,6 +79,11 @@ function GalleryImage({ src, width, height, alt, first, cover = false }) {
   );
 }
 
+function photoFormat(photo) {
+  const ext = String(photo.originalUrl || "").split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i)?.[1] || "";
+  return ext ? ext.toUpperCase() : "";
+}
+
 function PhotoFigure({ photo, index }) {
   const topicTitle = photo.topic.titleEn || photo.topic.title;
   const cityLabel = photo.gps?.cityEn || "";
@@ -85,12 +94,18 @@ function PhotoFigure({ photo, index }) {
       key={photo.id}
       class="gallery-photo"
       data-gallery-photo
+      data-id={photo.id}
       data-year={photo.date.slice(0, 4)}
       data-topic={photo.topic.id}
       data-topic-title={topicTitle}
       data-city={cityLabel}
       data-place={placeId(photo)}
       data-ratio={photo.width / photo.height}
+      data-width={photo.width}
+      data-height={photo.height}
+      data-size={photo.storage?.size || ""}
+      data-format={photoFormat(photo)}
+      data-taken={photo.dateTaken || ""}
       data-title={photo.title}
       data-location={locationText}
       data-date={photo.date}
@@ -195,6 +210,21 @@ module.exports = class extends Component {
                 </a>
               ))}
             </nav>
+            {!isMap && !overview ? (
+              <button
+                type="button"
+                class="gallery-sort-btn"
+                data-gallery-sort
+                data-order="desc"
+                data-label-desc={LABELS.sortNewest}
+                data-label-asc={LABELS.sortOldest}
+                aria-label={LABELS.sortNewest}
+                title={LABELS.sortNewest}
+              >
+                <Icon name="arrow-down-wide-narrow" size={16} class="gallery-sort-btn__icon gallery-sort-btn__icon--desc" />
+                <Icon name="arrow-up-narrow-wide" size={16} class="gallery-sort-btn__icon gallery-sort-btn__icon--asc" />
+              </button>
+            ) : null}
             {!isMap ? (
               <div class="gallery-zoom-controls">
                 <button type="button" class="gallery-icon-btn" data-gallery-zoom-out aria-label={LABELS.zoomOut} title={LABELS.zoomOut}>
@@ -365,6 +395,7 @@ module.exports = class extends Component {
           </div>
         ) : (
           <div class="gallery-surface" data-gallery-surface>
+            <div class="gallery-date-pill" data-gallery-date-pill aria-hidden="true"></div>
             <div class="gallery-grid" data-gallery-grid data-gallery-masonry>
               {ssrPhotos.map((photo, index) => (
                 <PhotoFigure photo={photo} index={index} />
@@ -384,58 +415,87 @@ module.exports = class extends Component {
 
         {!overview ? (
           <dialog class="gallery-viewer" data-gallery-viewer aria-labelledby="gallery-viewer-title">
-            <div class="gallery-viewer-toolbar">
-              <span class="gallery-viewer-counter" data-viewer-counter aria-live="polite"></span>
-              <div class="gallery-viewer-controls">
-                <button type="button" data-viewer-zoom-out aria-label={LABELS.zoomOut} title={LABELS.zoomOut}>
-                  <Icon name="minus" size={18} />
-                </button>
-                <button type="button" class="gallery-viewer-zoom-reset" data-viewer-zoom-reset aria-label={LABELS.resetZoom} title={LABELS.resetZoom} hidden>
-                  100%
-                </button>
-                <button type="button" data-viewer-zoom-in aria-label={LABELS.zoomIn} title={LABELS.zoomIn}>
-                  <Icon name="plus" size={18} />
-                </button>
-                <span class="gallery-viewer-sep gallery-viewer-sep--nav" aria-hidden="true"></span>
-                <button type="button" class="gallery-viewer-nav" data-viewer-previous aria-label={LABELS.previous} title={LABELS.previous}>
-                  <Icon name="arrow-left" size={20} />
-                </button>
-                <button type="button" class="gallery-viewer-nav" data-viewer-next aria-label={LABELS.next} title={LABELS.next}>
-                  <Icon name="arrow-right" size={20} />
-                </button>
-                <span class="gallery-viewer-sep" aria-hidden="true"></span>
-                <button type="button" data-viewer-close aria-label={LABELS.close} title={LABELS.close} autofocus>
-                  <Icon name="x" size={20} />
-                </button>
+            <div class="gallery-viewer-body">
+              <div class="gallery-viewer-main">
+                <div class="gallery-viewer-toolbar">
+                  <span class="gallery-viewer-counter" data-viewer-counter aria-live="polite"></span>
+                  <div class="gallery-viewer-controls">
+                    <button type="button" data-viewer-zoom-out aria-label={LABELS.zoomOut} title={LABELS.zoomOut}>
+                      <Icon name="minus" size={18} />
+                    </button>
+                    <button type="button" class="gallery-viewer-zoom-reset" data-viewer-zoom-reset aria-label={LABELS.resetZoom} title={LABELS.resetZoom} hidden>
+                      100%
+                    </button>
+                    <button type="button" data-viewer-zoom-in aria-label={LABELS.zoomIn} title={LABELS.zoomIn}>
+                      <Icon name="plus" size={18} />
+                    </button>
+                    <span class="gallery-viewer-sep gallery-viewer-sep--nav" aria-hidden="true"></span>
+                    <button type="button" class="gallery-viewer-nav" data-viewer-previous aria-label={LABELS.previous} title={LABELS.previous}>
+                      <Icon name="arrow-left" size={20} />
+                    </button>
+                    <button type="button" class="gallery-viewer-nav" data-viewer-next aria-label={LABELS.next} title={LABELS.next}>
+                      <Icon name="arrow-right" size={20} />
+                    </button>
+                    <span class="gallery-viewer-sep" aria-hidden="true"></span>
+                    <button
+                      type="button"
+                      data-viewer-inspector-toggle
+                      aria-label={LABELS.toggleDetails}
+                      title={LABELS.toggleDetails}
+                      aria-expanded="false"
+                      aria-controls="gallery-viewer-inspector"
+                    >
+                      <Icon name="panel-right" size={18} />
+                    </button>
+                    <button type="button" data-viewer-close aria-label={LABELS.close} title={LABELS.close} autofocus>
+                      <Icon name="x" size={20} />
+                    </button>
+                  </div>
+                </div>
+                <div class="gallery-viewer-stage" data-viewer-stage>
+                  <button type="button" class="gallery-viewer-edge gallery-viewer-edge--prev" data-viewer-previous-edge aria-label={LABELS.previous}>
+                    <Icon name="chevron-left" size={20} />
+                  </button>
+                  <figure class="gallery-viewer-photo" data-viewer-photo></figure>
+                  <div class="gallery-viewer-progress" data-viewer-loading hidden aria-hidden="true"></div>
+                  <button type="button" class="gallery-viewer-edge gallery-viewer-edge--next" data-viewer-next-edge aria-label={LABELS.next}>
+                    <Icon name="chevron-right" size={20} />
+                  </button>
+                </div>
+                <div class="gallery-viewer-strip" data-viewer-strip role="listbox" aria-label={LABELS.filmstrip} hidden></div>
+                <footer class="gallery-viewer-footer">
+                  <div class="gallery-viewer-identity">
+                    <h2 id="gallery-viewer-title" data-viewer-title>{LABELS.view}</h2>
+                    <span class="gallery-viewer-meta" data-viewer-meta></span>
+                    <a class="gallery-viewer-album" data-viewer-album hidden></a>
+                  </div>
+                  <div class="gallery-viewer-facts">
+                    <span class="gallery-viewer-dimensions" data-viewer-dimensions hidden></span>
+                    <a data-viewer-map hidden>
+                      {LABELS.map}
+                    </a>
+                    <a data-viewer-original target="_blank" rel="noopener noreferrer">
+                      {LABELS.original}
+                    </a>
+                  </div>
+                </footer>
               </div>
+
+              <aside id="gallery-viewer-inspector" class="gallery-viewer-inspector" data-viewer-inspector aria-label={LABELS.details} hidden>
+                <header class="gallery-viewer-inspector__head">
+                  <h3 class="gallery-viewer-inspector__title">{LABELS.details}</h3>
+                  <button type="button" class="gallery-viewer-inspector__close" data-viewer-inspector-close aria-label={LABELS.close}>
+                    <Icon name="x" size={16} />
+                  </button>
+                </header>
+                <div class="gallery-viewer-inspector__body">
+                  <div class="gallery-viewer-histogram-wrap">
+                    <canvas class="gallery-viewer-histogram" data-viewer-histogram width="256" height="84" aria-hidden="true"></canvas>
+                  </div>
+                  <dl class="gallery-viewer-ledger" data-viewer-ledger></dl>
+                </div>
+              </aside>
             </div>
-            <div class="gallery-viewer-stage" data-viewer-stage>
-              <button type="button" class="gallery-viewer-edge gallery-viewer-edge--prev" data-viewer-previous-edge aria-label={LABELS.previous}>
-                <Icon name="chevron-left" size={20} />
-              </button>
-              <figure class="gallery-viewer-photo" data-viewer-photo></figure>
-              <div class="gallery-viewer-progress" data-viewer-loading hidden aria-hidden="true"></div>
-              <button type="button" class="gallery-viewer-edge gallery-viewer-edge--next" data-viewer-next-edge aria-label={LABELS.next}>
-                <Icon name="chevron-right" size={20} />
-              </button>
-            </div>
-            <div class="gallery-viewer-strip" data-viewer-strip role="listbox" aria-label={LABELS.filmstrip} hidden></div>
-            <footer class="gallery-viewer-footer">
-              <div class="gallery-viewer-identity">
-                <h2 id="gallery-viewer-title" data-viewer-title>{LABELS.view}</h2>
-                <span class="gallery-viewer-meta" data-viewer-meta></span>
-                <a class="gallery-viewer-album" data-viewer-album hidden></a>
-              </div>
-              <div class="gallery-viewer-facts">
-                <span class="gallery-viewer-dimensions" data-viewer-dimensions hidden></span>
-                <a data-viewer-map target="_blank" rel="noopener noreferrer" hidden>
-                  {LABELS.map}
-                </a>
-                <a data-viewer-original target="_blank" rel="noopener noreferrer">
-                  {LABELS.original}
-                </a>
-              </div>
-            </footer>
           </dialog>
         ) : null}
       </main>

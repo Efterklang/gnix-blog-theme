@@ -78,7 +78,26 @@ function initGalleryMap() {
     concurrency: 6,
   });
 
-  let map = null, allPhotos = [], filteredPhotos = [], markers = [], markerMeta = [], lastRenderedZoom = null, selectedId = null, currentDark = isDarkTheme();
+  let map = null, allPhotos = [], filteredPhotos = [], markers = [], markerMeta = [], lastRenderedZoom = null, selectedId = null, currentDark = isDarkTheme(), pingMarker = null, pingEl = null;
+
+  function showPing(photo) {
+    if (!map || !photo) return;
+    if (!pingEl) {
+      pingEl = document.createElement("span");
+      pingEl.className = "gallery-map__ping";
+      pingEl.setAttribute("aria-hidden", "true");
+    }
+    if (!pingMarker) {
+      pingMarker = new window.maplibregl.Marker({ element: pingEl, anchor: "center" }).setLngLat([photo.lng, photo.lat]).addTo(map);
+    } else {
+      pingMarker.setLngLat([photo.lng, photo.lat]);
+    }
+    pingEl.classList.add("is-active");
+  }
+
+  function hidePing() {
+    pingEl?.classList.remove("is-active");
+  }
 
   const topicName = (p) => p.topicTitleEn || p.topicTitle || "";
   const locText = (p) => [p.cityEn || p.city, topicName(p)].filter(Boolean).join(" · ");
@@ -86,6 +105,7 @@ function initGalleryMap() {
     const original = p.original || p.src;
     const albumTitle = topicName(p);
     return {
+      id: p.id,
       title: p.title,
       src: original,
       original,
@@ -93,7 +113,12 @@ function initGalleryMap() {
       gridThumb: p.src,
       placeholder: p.placeholder,
       ratio: p.ratio || p.width / p.height,
+      width: p.width || 0,
+      height: p.height || 0,
+      size: p.size || 0,
+      format: p.format || "",
       date: p.date,
+      dateTaken: p.taken || "",
       city: p.cityEn || p.city || "",
       location: locText(p),
       dimensions: p.width && p.height ? `${p.width} × ${p.height}` : "",
@@ -109,6 +134,7 @@ function initGalleryMap() {
 
   function closePanel() {
     selectedId = null;
+    hidePing();
     if (panel) panel.hidden = true;
     markers.forEach((m) => m.getElement().classList.remove("is-selected"));
     breadcrumb?.setLabel(null);
@@ -145,9 +171,12 @@ function initGalleryMap() {
     btn.addEventListener("click", () => openViewer(filteredPhotos, Math.max(filteredPhotos.findIndex((x) => x.id === photo.id), 0), btn));
     const footer = document.createElement("div");
     footer.className = "gallery-map__single-footer";
-    const coords = document.createElement("span");
+    const coords = document.createElement("a");
     coords.className = "gallery-map__coords";
-    coords.textContent = formatCoords(photo.lat, photo.lng);
+    coords.href = `https://maps.apple.com/?ll=${photo.lat},${photo.lng}`;
+    coords.target = "_blank";
+    coords.rel = "noopener noreferrer";
+    coords.textContent = `${formatCoords(photo.lat, photo.lng)} ↗`;
     const link = document.createElement("a");
     link.className = "gallery-map__album-link";
     link.href = `${albumBase.replace(/\/?$/, "/")}${photo.topic}/`;
@@ -181,9 +210,14 @@ function initGalleryMap() {
       if (photo.placeholder) btn.style.backgroundImage = `url('${photo.placeholder}')`;
       btn.append(createThumbImg(photo, i < 4));
       btn.addEventListener("click", () => openViewer(group, i, btn));
+      btn.addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch") showPing(photo); }, { passive: true });
+      btn.addEventListener("pointerleave", hidePing, { passive: true });
+      btn.addEventListener("focus", () => showPing(photo));
+      btn.addEventListener("blur", hidePing);
       grid.append(btn);
     });
     panelBody.replaceChildren(grid);
+    hidePing();
     breadcrumb?.setLabel(place || null);
     panel.hidden = false;
   }
@@ -291,7 +325,17 @@ function initGalleryMap() {
       map.on("zoomend", scheduleZoom);
       map.on("moveend", hydrateVisibleMarkers);
       const initState = readState();
-      map.on("load", () => applyFilterState(initState, true));
+      const targetPhotoId = new URLSearchParams(location.search).get("photo");
+      map.on("load", () => {
+        const focused = targetPhotoId ? allPhotos.find((p) => p.id === targetPhotoId) : null;
+        applyFilterState(initState, !focused);
+        if (focused && filteredPhotos.includes(focused)) {
+          showSinglePhoto(focused);
+          const panelInset = panel && !panel.hidden && canvas.clientWidth > 640 ? panel.offsetWidth + 16 : 0;
+          map.easeTo({ center: [focused.lng, focused.lat], zoom: 14.5, padding: { left: panelInset, top: 0, right: 0, bottom: 0 }, duration: 700 });
+          map.once("moveend", () => renderMarkers(true));
+        }
+      });
     } catch {
       setStatus(container.dataset.errorLabel);
     }
