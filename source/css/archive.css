@@ -822,27 +822,41 @@ a.archive-title:is(:hover, :focus-visible) > .archive-title__date, .archive-item
   border-radius: 3px;
   overflow: hidden;
   background-color: var(--hover-fill);
-  background-position: center;
-  background-size: cover;
   box-shadow: var(--archive-photo-shadow);
   &::after {
     content: "";
     position: absolute;
     inset: 0;
+    z-index: 3;
     border-radius: inherit;
     box-shadow: inset 0 0 0 0.5px var(--archive-photo-outline);
     pointer-events: none;
   }
 }
+.archive-preview__lqip {
+  position: absolute;
+  inset: -12px;
+  z-index: 1;
+  display: block;
+  width: calc(100% + 24px);
+  height: calc(100% + 24px);
+  object-fit: cover;
+  filter: blur(10px);
+  pointer-events: none;
+  &[hidden] { display: none; }
+}
 .archive-preview__img {
   position: absolute;
   inset: 0;
+  z-index: 2;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: opacity 220ms var(--ease-out), transform 360ms var(--ease-out);
-  .archive-preview__cover.is-loading & { opacity: 0; transform: scale(1.015); transition: none; }
+  opacity: 1;
+  transition: opacity 240ms var(--ease-out);
+  .archive-preview__cover.is-loading & { opacity: 0; transition: none; }
+  .archive-preview__cover.is-instant & { transition: none; }
 }
 .archive-preview__copy {
   display: grid;
@@ -1042,7 +1056,6 @@ a.archive-title:is(:hover, :focus-visible) > .archive-title__date, .archive-item
   .archive-preview__read-btn:hover { background: var(--title-text-color); border-color: var(--title-text-color); color: var(--base); }
   .archive-preview__read-btn:hover svg { transform: translate(1.5px, -1.5px); }
   .archive-preview__close:hover { color: var(--title-text-color); background: var(--hover-fill); }
-  .archive-preview__cover-link:is(:hover, :focus-visible) .archive-preview__img { transform: scale(1.018); }
   .archive-preview__title-link:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.16em; text-decoration-color: color-mix(in oklab, var(--title-text-color) 36%, transparent); }
   .archive-preview__meta a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.22em; text-decoration-color: color-mix(in oklab, var(--title-text-color) 42%, transparent); }
   .archive-preview__album:hover .archive-preview__album-arrow { color: var(--title-text-color); opacity: 1; transform: translate(1.5px, -1.5px); }
@@ -1081,5 +1094,5 @@ a.archive-title:is(:hover, :focus-visible) > .archive-title__date, .archive-item
   .archive-watermark__word, .archive-garden-action, .archive-garden-action svg, .archive-garden__gate, .archive-garden__gate .gate__field, .archive-garden__gate .gate__submit, .archive-groups, .archive-group__header, .archive-folio, .archive-folio__count, a.archive-title, .archive-title__text, .archive-title__date, .archive-topic-picker__all, .archive-topic-picker__close, .archive-topic-picker__clear, .archive-topic__item, .archive-topic__name, .archive-year-picker__item, .archive-year-picker__label::before, .archive-preview__bleed-layer, .archive-preview__read-btn, .archive-preview__read-btn svg, .archive-preview__close, .archive-preview__img, .archive-preview__album-arrow, .archive-preview__step, .archive-preview__step svg { transition: none; }
   .archive-page[data-view="garden"] .archive-watermark__mark, .archive-page[data-view="garden"] .archive-garden, .archive-body.is-entering, .archive-garden__gate.is-shaking, .archive-garden__item { animation: none; }
   .archive-garden__items:has(.archive-garden__item:hover) .archive-garden__item:not(:hover) > .archive-title { opacity: 1; }
-  .archive-watermark__word.is-swapping, .archive-garden-action:active, .archive-garden-action--back:hover svg, .archive-garden__gate .gate__submit:active, .archive-garden__item > .archive-title:hover > .archive-title__text, a.archive-title:hover > .archive-title__text, .archive-item[data-preview-active] > .archive-title > .archive-title__text, .archive-topic-picker__all:active, .archive-topic-picker__close:active, .archive-topic-picker__clear:active, .archive-topic__item:active, .archive-topic__item:hover .archive-topic__name, .archive-year-picker__item:active, .archive-preview__content, .archive-preview__read-btn:active, .archive-preview__read-btn:hover svg, .archive-preview__close:active, .archive-preview__cover-link:is(:hover, :focus-visible) .archive-preview__img, .archive-preview__album:hover .archive-preview__album-arrow, .archive-preview__step:active, .archive-preview__step:hover svg { transform: none; filter: none; }
+  .archive-watermark__word.is-swapping, .archive-garden-action:active, .archive-garden-action--back:hover svg, .archive-garden__gate .gate__submit:active, .archive-garden__item > .archive-title:hover > .archive-title__text, a.archive-title:hover > .archive-title__text, .archive-item[data-preview-active] > .archive-title > .archive-title__text, .archive-topic-picker__all:active, .archive-topic-picker__close:active, .archive-topic-picker__clear:active, .archive-topic__item:active, .archive-topic__item:hover .archive-topic__name, .archive-year-picker__item:active, .archive-preview__content, .archive-preview__read-btn:active, .archive-preview__read-btn:hover svg, .archive-preview__close:active, .archive-preview__album:hover .archive-preview__album-arrow, .archive-preview__step:active, .archive-preview__step:hover svg { transform: none; filter: none; }
 }

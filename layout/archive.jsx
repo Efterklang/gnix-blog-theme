@@ -572,6 +572,7 @@ module.exports = class extends Component {
             <article class="archive-preview__content" data-preview-content>
               <a class="archive-preview__cover-link" data-cover-wrap hidden>
                 <figure class="archive-preview__cover">
+                  <img class="archive-preview__lqip" alt="" aria-hidden="true" decoding="async" />
                   <img class="archive-preview__img" alt="" decoding="async" />
                 </figure>
               </a>

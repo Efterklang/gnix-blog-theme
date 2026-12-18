@@ -305,6 +305,7 @@ function initArchivePreview() {
   const pContent = preview.querySelector("[data-preview-content]");
   const pCoverLink = preview.querySelector("[data-cover-wrap]");
   const pFigure = preview.querySelector(".archive-preview__cover");
+  const pLqip = preview.querySelector(".archive-preview__lqip");
   const pImg = preview.querySelector(".archive-preview__img");
   const pDate = preview.querySelector(".archive-preview__date");
   const pReadSep = preview.querySelector("[data-read-sep]");
@@ -460,14 +461,27 @@ function initArchivePreview() {
       pCoverLink.href = href;
       pCoverLink.setAttribute("aria-label", text);
       pImg.alt = text;
-      // Instant inline thumbhash LQIP on the cover frame & full-viewport ambient bleed (0ms, 0 blur filter)
-      pFigure.style.backgroundImage = bleed ? cssUrl(bleed) : "";
+      const lqipSrc = bleed && bleed !== cover ? bleed : "";
+      if (pLqip) {
+        if (lqipSrc) {
+          if (pLqip.getAttribute("src") !== lqipSrc) pLqip.src = lqipSrc;
+          pLqip.hidden = false;
+        } else {
+          pLqip.hidden = true;
+          pLqip.removeAttribute("src");
+        }
+      }
       setBleed(bleed, { soft: bleedSoft, immediate });
 
       if (pImg.getAttribute("src") !== cover) {
+        pFigure.classList.remove("is-instant");
+        pFigure.classList.add("is-loading");
         const reveal = () => {
           if (token !== coverToken) return;
-          pFigure.classList.remove("is-loading");
+          requestAnimationFrame(() => {
+            if (token !== coverToken) return;
+            pFigure.classList.remove("is-loading");
+          });
         };
         pImg.onload = () => {
           if (typeof pImg.decode === "function") pImg.decode().then(reveal, reveal);
@@ -476,21 +490,31 @@ function initArchivePreview() {
         pImg.onerror = () => {
           if (token !== coverToken) return;
           pCoverLink.hidden = true;
-          pFigure.style.backgroundImage = "";
+          if (pLqip) {
+            pLqip.hidden = true;
+            pLqip.removeAttribute("src");
+          }
           preview.dataset.hasCover = "false";
           setBleed(null, { immediate: true });
         };
-        pFigure.classList.add("is-loading");
         pImg.src = cover;
-        if (pImg.complete && pImg.naturalWidth > 0) pFigure.classList.remove("is-loading");
+        if (pImg.complete && pImg.naturalWidth > 0) {
+          pImg.onload = null;
+          pFigure.classList.add("is-instant");
+          pFigure.classList.remove("is-loading");
+        }
       } else {
+        pFigure.classList.add("is-instant");
         pFigure.classList.remove("is-loading");
       }
       pCoverLink.hidden = false;
       preview.dataset.hasCover = "true";
     } else if (pCoverLink) {
       pCoverLink.hidden = true;
-      if (pFigure) pFigure.style.backgroundImage = "";
+      if (pLqip) {
+        pLqip.hidden = true;
+        pLqip.removeAttribute("src");
+      }
       preview.dataset.hasCover = "false";
       setBleed(null, { immediate });
     }
