@@ -1,7 +1,8 @@
 /**
  * Archive list row: title flush left, date flush right. The row also carries the data the
- * inspector panel shows on hover (cover URL, excerpt, tags, read time) in a hidden block —
- * source/js/archive.js copies it into the panel. Rendered as an <li> inside <ol class="archive-list">.
+ * immersive preview overlay shows on click (cover URL, excerpt, tags, albums, read time) in a
+ * hidden block — source/js/archive.js reads it into #archive-preview-popover. Rendered as an
+ * <li> inside <ol class="archive-list">.
  */
 const { Component, formatMonthDay, isValidDate, parseISO } = require("../../include/util/common");
 
@@ -14,13 +15,19 @@ function formatDate(date, dateXml) {
 
 module.exports = class extends Component {
   render() {
-    const { url, title, date, dateXml, year, excerpt, readTime, cover, tags = [], albums = [] } = this.props;
+    const { url, title, date, dateXml, year, excerpt, readTime, cover, coverBleed, coverBleedSoft = false, tags = [], albums = [] } = this.props;
     const formattedDate = formatDate(date, dateXml);
     const tagList = Array.isArray(tags) ? tags.filter(Boolean) : [];
     const albumList = Array.isArray(albums) ? albums.filter(Boolean) : [];
 
     return (
-      <li class="archive-item" data-year={year ? String(year) : null} data-cover={cover || null}>
+      <li
+        class="archive-item"
+        data-year={year ? String(year) : null}
+        data-cover={cover || null}
+        data-bleed={coverBleed || null}
+        data-bleed-soft={coverBleedSoft ? "" : null}
+      >
         <a class="archive-title" href={url}>
           {/* 两列：标题贴左缘占前六栏，日期落在第七栏；话题与时长只在检视面板里 */}
           <span class="archive-title__text">{title}</span>

@@ -5,8 +5,17 @@ import { getNavbarBreadcrumb, loadScriptOnce, runWhenActivated } from "./main.js
 
 const LIGHT_STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 const DARK_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+const CLUSTER_PREVIEW_LIMIT = 6;
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const isDarkTheme = () => getComputedStyle(document.documentElement).colorScheme.includes("dark");
 const formatCoords = (lat, lng) => `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? "N" : "S"}, ${Math.abs(lng).toFixed(4)}°${lng >= 0 ? "E" : "W"}`;
+
+function formatPrettyDate(iso) {
+  const [y, m, d] = String(iso || "").split("-");
+  const mi = Number(m) - 1;
+  if (!y || mi < 0 || mi > 11) return iso || "";
+  return d ? `${SHORT_MONTHS[mi]} ${Number(d)}, ${y}` : `${SHORT_MONTHS[mi]} ${y}`;
+}
 
 function projectMercator(lng, lat) {
   const sin = Math.sin((Math.max(-85, Math.min(85, lat)) * Math.PI) / 180);
@@ -50,6 +59,8 @@ function initGalleryMap() {
 
   const canvas = container.querySelector("[data-gallery-map-canvas]");
   const statusEl = container.querySelector("[data-gallery-map-status]");
+  const badgeEl = container.querySelector("[data-map-badge]");
+  const badgeText = container.querySelector("[data-map-badge-text]");
   const panel = container.querySelector("[data-gallery-map-panel]");
   const panelTitle = container.querySelector("[data-map-panel-title]");
   const panelSub = container.querySelector("[data-map-panel-sub]");
@@ -126,6 +137,8 @@ function initGalleryMap() {
       albumUrl: p.topic ? `${albumBase.replace(/\/?$/, "/")}${p.topic}/` : "",
       latitude: p.lat,
       longitude: p.lng,
+      exif: p.exif || null,
+      tone: p.tone || null,
     };
   };
   const openViewer = (list, idx, el) => viewer?.open(list.map(toViewerItem), idx, el);
@@ -196,19 +209,27 @@ function initGalleryMap() {
     const cities = [...new Set(group.map((p) => p.cityEn || p.city).filter(Boolean))];
     const topics = [...new Set(group.map(topicName).filter(Boolean))];
     const place = cities.length === 1 ? cities[0] : topics.length === 1 ? topics[0] : "";
-    panelTitle.textContent = place || `${group.length} ${container.dataset.photosUnit}`;
-    const dates = group.map((p) => p.date).sort();
-    panelSub.textContent = `${group.length} ${container.dataset.photosUnit} · ${dates[0] === dates.at(-1) ? dates[0] : `${dates[0]} – ${dates.at(-1)}`}`;
+    panelTitle.textContent = `${group.length} ${container.dataset.photosUnit}`;
+    panelSub.textContent = place || "";
+
+    const hasMore = group.length > CLUSTER_PREVIEW_LIMIT;
+    const shownCount = hasMore ? CLUSTER_PREVIEW_LIMIT - 1 : group.length;
+    const previewItems = group.slice(0, shownCount);
+    const remaining = group.length - shownCount;
+
+    const wrap = document.createElement("div");
+    wrap.className = "gallery-map__cluster";
+
     const grid = document.createElement("div");
     grid.className = "gallery-map__cluster-grid";
-    group.forEach((photo, i) => {
+    previewItems.forEach((photo, i) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "gallery-map__cluster-item";
       btn.title = `${photo.title} · ${photo.date}`;
       btn.setAttribute("aria-label", `${container.dataset.viewLabel} · ${photo.title}`);
       if (photo.placeholder) btn.style.backgroundImage = `url('${photo.placeholder}')`;
-      btn.append(createThumbImg(photo, i < 4));
+      btn.append(createThumbImg(photo, true));
       btn.addEventListener("click", () => openViewer(group, i, btn));
       btn.addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch") showPing(photo); }, { passive: true });
       btn.addEventListener("pointerleave", hidePing, { passive: true });
@@ -216,20 +237,67 @@ function initGalleryMap() {
       btn.addEventListener("blur", hidePing);
       grid.append(btn);
     });
-    panelBody.replaceChildren(grid);
+
+    if (remaining > 0) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "gallery-map__cluster-more";
+      more.setAttribute("aria-label", `View ${remaining} more photographs`);
+      const num = document.createElement("span");
+      num.className = "gallery-map__cluster-more-num";
+      num.textContent = `+${remaining}`;
+      const lbl = document.createElement("span");
+      lbl.className = "gallery-map__cluster-more-label";
+      lbl.textContent = "More";
+      more.append(num, lbl);
+      more.addEventListener("click", () => {
+        const b = boundsOf(group);
+        if (Math.max(b.maxLng - b.minLng, b.maxLat - b.minLat) > 0.0008 && map.getZoom() < 15) {
+          fitPhotos(group, true);
+        } else {
+          openViewer(group, shownCount, more);
+        }
+      });
+      grid.append(more);
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "gallery-map__cluster-meta";
+    const lead = group[0];
+    if (lead) {
+      const coordRow = document.createElement("a");
+      coordRow.className = "gallery-map__cluster-meta-row gallery-map__coords";
+      coordRow.href = `https://maps.apple.com/?ll=${lead.lat},${lead.lng}`;
+      coordRow.target = "_blank";
+      coordRow.rel = "noopener noreferrer";
+      coordRow.textContent = `${formatCoords(lead.lat, lead.lng)} ↗`;
+      meta.append(coordRow);
+    }
+    const dates = group.map((p) => p.date).filter(Boolean).sort();
+    if (dates.length) {
+      const dateRow = document.createElement("span");
+      dateRow.className = "gallery-map__cluster-meta-row";
+      dateRow.textContent = dates[0] === dates.at(-1)
+        ? formatPrettyDate(dates[0])
+        : `${formatPrettyDate(dates[0])} – ${formatPrettyDate(dates.at(-1))}`;
+      meta.append(dateRow);
+    }
+
+    wrap.append(grid, meta);
+    panelBody.replaceChildren(wrap);
     hidePing();
+    highlightSelection();
     breadcrumb?.setLabel(place || null);
     panel.hidden = false;
   }
 
   function fitPhotos(photos, animate = true) {
     if (!map || !photos.length) return;
-    const panelInset = panel && !panel.hidden && canvas.clientWidth > 640 ? panel.offsetWidth + 16 : 0;
-    if (photos.length === 1) return map.easeTo({ center: [photos[0].lng, photos[0].lat], zoom: 13, padding: { left: panelInset, top: 0, right: 0, bottom: 0 }, duration: animate ? 600 : 0 });
+    if (photos.length === 1) return map.easeTo({ center: [photos[0].lng, photos[0].lat], zoom: 13, duration: animate ? 600 : 0 });
     const { minLng, maxLng, minLat, maxLat } = boundsOf(photos);
-    if (maxLng - minLng < 0.0005 && maxLat - minLat < 0.0005) return map.easeTo({ center: [minLng, minLat], zoom: 15, padding: { left: panelInset, top: 0, right: 0, bottom: 0 }, duration: animate ? 600 : 0 });
+    if (maxLng - minLng < 0.0005 && maxLat - minLat < 0.0005) return map.easeTo({ center: [minLng, minLat], zoom: 15, duration: animate ? 600 : 0 });
     const pad = Math.max(36, Math.min(80, Math.round(Math.min(canvas.clientWidth, canvas.clientHeight) * 0.14)));
-    map.fitBounds([[minLng, minLat], [maxLng, maxLat]], { padding: { top: pad, right: pad, bottom: pad, left: pad + panelInset }, maxZoom: 15, duration: animate ? 650 : 0 });
+    map.fitBounds([[minLng, minLat], [maxLng, maxLat]], { padding: pad, maxZoom: 15, duration: animate ? 650 : 0 });
   }
 
   function hydrateVisibleMarkers() {
@@ -277,11 +345,8 @@ function initGalleryMap() {
       }
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (isCluster) {
-          showClusterPhotos(cluster.photos);
-          const b = boundsOf(cluster.photos);
-          if (Math.max(b.maxLng - b.minLng, b.maxLat - b.minLat) > 0.0008 && map.getZoom() < 15) fitPhotos(cluster.photos, true);
-        } else showSinglePhoto(cluster.cover, btn);
+        if (isCluster) showClusterPhotos(cluster.photos);
+        else showSinglePhoto(cluster.cover, btn);
       });
       const marker = new window.maplibregl.Marker({ element: btn, anchor: "bottom" }).setLngLat([cluster.lng, cluster.lat]).addTo(map);
       markers.push(marker);
@@ -293,6 +358,12 @@ function initGalleryMap() {
   function applyFilterState(state, shouldFit = true) {
     filteredPhotos = allPhotos.filter((p) => matchesGalleryFilters([[p.year, p.topic, p.place]], state));
     if (countEl) countEl.textContent = filteredPhotos.length < allPhotos.length ? `${filteredPhotos.length} / ${allPhotos.length}` : String(allPhotos.length);
+    if (badgeEl && badgeText) {
+      badgeText.textContent = filteredPhotos.length < allPhotos.length
+        ? `${filteredPhotos.length} / ${allPhotos.length} ${container.dataset.photosUnit}`
+        : `${allPhotos.length} ${container.dataset.photosUnit}`;
+      badgeEl.hidden = allPhotos.length === 0;
+    }
     window.dispatchEvent(new CustomEvent("gnix:gallery-map-count", { detail: { matched: filteredPhotos.length, total: allPhotos.length } }));
     if (selectedId && !filteredPhotos.some((p) => p.id === selectedId)) closePanel();
     renderMarkers(true);
@@ -331,8 +402,7 @@ function initGalleryMap() {
         applyFilterState(initState, !focused);
         if (focused && filteredPhotos.includes(focused)) {
           showSinglePhoto(focused);
-          const panelInset = panel && !panel.hidden && canvas.clientWidth > 640 ? panel.offsetWidth + 16 : 0;
-          map.easeTo({ center: [focused.lng, focused.lat], zoom: 14.5, padding: { left: panelInset, top: 0, right: 0, bottom: 0 }, duration: 700 });
+          map.easeTo({ center: [focused.lng, focused.lat], zoom: 14.5, duration: 700 });
           map.once("moveend", () => renderMarkers(true));
         }
       });

@@ -93,6 +93,8 @@ function buildMapData(photos) {
       placeholder: photo.placeholder || "",
       lat: Number(photo.gps.latitude.toFixed(6)),
       lng: Number(photo.gps.longitude.toFixed(6)),
+      ...(photo.exif ? { exif: photo.exif } : {}),
+      ...(photo.toneAnalysis ? { tone: photo.toneAnalysis } : {}),
     }));
 }
 
@@ -120,6 +122,8 @@ function buildPhotosManifest(photos) {
       ph: photo.placeholder || "",
       lat: photo.gps?.latitude,
       lng: photo.gps?.longitude,
+      ...(photo.exif ? { ex: photo.exif } : {}),
+      ...(photo.toneAnalysis ? { tn: photo.toneAnalysis } : {}),
     };
   });
 }

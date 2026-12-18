@@ -1,6 +1,10 @@
+import { createExifIcon } from "./gallery-icons.js";
 import { attachViewerZoom } from "./gallery-zoom.js";
+import { loadScriptOnce, loadStyleOnce } from "./main.js";
 
 const EMPTY_GIF = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+const DARK_MAP_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+const INSPECTOR_PREF_KEY = "gnix:viewer-inspector";
 const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 const EASE_FLIP_OPEN = "cubic-bezier(0.2, 0.9, 0.25, 1)";
 const EASE_FLIP_CLOSE = "cubic-bezier(0.22, 1, 0.36, 1)";
@@ -63,6 +67,7 @@ function visibleRectOf(el) {
 export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase } = {}) {
   if (!viewer || typeof viewer.showModal !== "function") return null;
 
+  const backdropEl = viewer.querySelector("[data-viewer-backdrop]");
   const stage = viewer.querySelector("[data-viewer-stage]");
   const photoFrame = viewer.querySelector("[data-viewer-photo]");
   const loadingEl = viewer.querySelector("[data-viewer-loading]");
@@ -70,10 +75,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   const inspector = viewer.querySelector("[data-viewer-inspector]");
   const inspectorToggle = viewer.querySelector("[data-viewer-inspector-toggle]");
   const inspectorClose = viewer.querySelector("[data-viewer-inspector-close]");
-  const histogramCanvas = viewer.querySelector("[data-viewer-histogram]");
-  const ledger = viewer.querySelector("[data-viewer-ledger]");
-  const previous = viewer.querySelector("[data-viewer-previous]");
-  const next = viewer.querySelector("[data-viewer-next]");
+  const inspectorBody = viewer.querySelector("[data-viewer-inspector-body]");
   const previousEdge = viewer.querySelector("[data-viewer-previous-edge]");
   const nextEdge = viewer.querySelector("[data-viewer-next-edge]");
   const zoomInBtn = viewer.querySelector("[data-viewer-zoom-in]");
@@ -100,10 +102,48 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   let stripObserver = null;
   let inspectorOpen = false;
   let histToken = 0;
+  let miniMapToken = 0;
+  let miniMapInstance = null;
   const histCache = new Map();
   let histCtx = null;
   const preloaded = new Set();
   const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  function destroyMiniMap() {
+    miniMapToken += 1;
+    if (miniMapInstance) {
+      try { miniMapInstance.remove(); } catch {}
+      miniMapInstance = null;
+    }
+  }
+
+  async function mountMiniMap(mountEl, lat, lng) {
+    destroyMiniMap();
+    const token = miniMapToken;
+    const jsSrc = viewer.dataset.maplibreSrc;
+    const cssSrc = viewer.dataset.maplibreCss;
+    if (!mountEl || !jsSrc) return;
+    try {
+      await Promise.all([
+        cssSrc ? loadStyleOnce(cssSrc) : Promise.resolve(),
+        window.maplibregl ? Promise.resolve() : loadScriptOnce(jsSrc),
+      ]);
+      if (token !== miniMapToken || !mountEl.isConnected || !window.maplibregl) return;
+      const m = new window.maplibregl.Map({
+        container: mountEl,
+        style: DARK_MAP_STYLE,
+        center: [lng, lat],
+        zoom: 13.5,
+        interactive: false,
+        attributionControl: false,
+      });
+      const dot = document.createElement("span");
+      dot.className = "gallery-viewer-minimap__dot";
+      dot.setAttribute("aria-hidden", "true");
+      new window.maplibregl.Marker({ element: dot, anchor: "center" }).setLngLat([lng, lat]).addTo(m);
+      miniMapInstance = m;
+    } catch {}
+  }
 
   function formatCaptured(item) {
     if (item.dateTaken) {
@@ -111,7 +151,8 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       if (!Number.isNaN(dt.getTime())) {
         const hh = String(dt.getHours()).padStart(2, "0");
         const mm = String(dt.getMinutes()).padStart(2, "0");
-        return item.date ? `${item.date} · ${hh}:${mm}` : `${dt.toISOString().slice(0, 10)} · ${hh}:${mm}`;
+        const ss = String(dt.getSeconds()).padStart(2, "0");
+        return item.date ? `${item.date} ${hh}:${mm}:${ss}` : `${dt.toISOString().slice(0, 10)} ${hh}:${mm}:${ss}`;
       }
     }
     return item.date || "";
@@ -124,58 +165,79 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     return `${Math.round(n / 1024)} KB`;
   }
 
-  function formatCoords(lat, lng) {
-    const la = Number(lat), lo = Number(lng);
-    if (!Number.isFinite(la) || !Number.isFinite(lo)) return "";
-    return `${Math.abs(la).toFixed(4)}°${la >= 0 ? "N" : "S"}, ${Math.abs(lo).toFixed(4)}°${lo >= 0 ? "E" : "W"}`;
+  function formatLat(lat) {
+    const n = Number(lat);
+    return Number.isFinite(n) ? `${Math.abs(n).toFixed(5)}° ${n >= 0 ? "N" : "S"}` : "";
+  }
+
+  function formatLng(lng) {
+    const n = Number(lng);
+    return Number.isFinite(n) ? `${Math.abs(n).toFixed(5)}° ${n >= 0 ? "E" : "W"}` : "";
+  }
+
+  function formatToneType(type) {
+    const map = { normal: "Normal", "low-key": "Low-Key", "high-key": "High-Key", "high-contrast": "High Contrast" };
+    return map[String(type || "").toLowerCase()] || (type ? String(type) : "");
   }
 
   function computeHistogramFromImage(img) {
     if (!histCtx) {
       const c = document.createElement("canvas");
-      c.width = 96;
-      c.height = 96;
+      c.width = 128;
+      c.height = 128;
       histCtx = c.getContext("2d", { willReadFrequently: true });
     }
     if (!histCtx) return null;
-    histCtx.clearRect(0, 0, 96, 96);
-    histCtx.drawImage(img, 0, 0, 96, 96);
-    const { data } = histCtx.getImageData(0, 0, 96, 96);
-    const BINS = 64;
+    histCtx.clearRect(0, 0, 128, 128);
+    histCtx.drawImage(img, 0, 0, 128, 128);
+    const { data } = histCtx.getImageData(0, 0, 128, 128);
+    const BINS = 128;
     const r = new Uint32Array(BINS);
     const g = new Uint32Array(BINS);
     const b = new Uint32Array(BINS);
     const l = new Uint32Array(BINS);
+    let lumSum = 0, lumSq = 0, shadows = 0, highlights = 0, pixels = 0;
     for (let i = 0; i < data.length; i += 4) {
       if (data[i + 3] < 128) continue;
       const pr = data[i], pg = data[i + 1], pb = data[i + 2];
-      r[pr >> 2] += 1;
-      g[pg >> 2] += 1;
-      b[pb >> 2] += 1;
+      r[pr >> 1] += 1;
+      g[pg >> 1] += 1;
+      b[pb >> 1] += 1;
       const lum = Math.min(255, Math.round(0.2126 * pr + 0.7152 * pg + 0.0722 * pb));
-      l[lum >> 2] += 1;
+      l[lum >> 1] += 1;
+      lumSum += lum;
+      lumSq += lum * lum;
+      if (lum < 64) shadows += 1;
+      else if (lum > 191) highlights += 1;
+      pixels += 1;
     }
-    return { r, g, b, l, bins: BINS };
+    const mean = pixels ? lumSum / pixels : 128;
+    const std = pixels ? Math.sqrt(Math.max(0, lumSq / pixels - mean * mean)) : 40;
+    const brightness = Math.round((mean / 255) * 100);
+    const contrast = Math.min(100, Math.round((std / 128) * 100));
+    const shadowRatio = pixels ? shadows / pixels : 0;
+    const highlightRatio = pixels ? highlights / pixels : 0;
+    const toneType = brightness < 35 ? "low-key" : brightness > 68 ? "high-key" : contrast > 58 ? "high-contrast" : "normal";
+    return { r, g, b, l, bins: BINS, tone: { toneType, brightness, contrast, shadowRatio, highlightRatio } };
   }
 
-  function drawHistogram(bins) {
-    if (!histogramCanvas || !bins) return;
-    const ctx = histogramCanvas.getContext("2d");
+  function drawHistogram(canvas, bins) {
+    if (!canvas || !bins) return;
+    const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const cssW = histogramCanvas.clientWidth || 256;
-    const cssH = histogramCanvas.clientHeight || 84;
+    const cssW = canvas.clientWidth || 260;
+    const cssH = canvas.clientHeight || 84;
     const w = Math.round(cssW * dpr);
     const h = Math.round(cssH * dpr);
-    if (histogramCanvas.width !== w || histogramCanvas.height !== h) {
-      histogramCanvas.width = w;
-      histogramCanvas.height = h;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
 
-    const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark");
-    ctx.strokeStyle = dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)";
+    ctx.strokeStyle = "rgba(255,255,255,0.06)";
     ctx.lineWidth = 0.5;
     for (let i = 1; i <= 3; i += 1) {
       const y = Math.round((cssH / 4) * i) + 0.5;
@@ -193,35 +255,33 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       if (bins.b[i] > maxVal) maxVal = bins.b[i];
     }
 
-    const drawChannel = (arr, color) => {
-      ctx.beginPath();
-      ctx.moveTo(0, cssH);
-      const step = cssW / (bins.bins - 1);
-      for (let i = 0; i < bins.bins; i += 1) {
-        const y = cssH - (arr[i] / maxVal) * (cssH - 6);
-        ctx.lineTo(i * step, y);
-      }
-      ctx.lineTo(cssW, cssH);
-      ctx.closePath();
+    const barW = cssW / bins.bins;
+    const drawBars = (arr, color) => {
       ctx.fillStyle = color;
-      ctx.fill();
+      for (let i = 0; i < bins.bins; i += 1) {
+        const bh = (arr[i] / maxVal) * (cssH - 4);
+        if (bh <= 0.4) continue;
+        ctx.fillRect(i * barW, cssH - bh, Math.max(0.9, barW * 0.82), bh);
+      }
     };
 
-    drawChannel(bins.l, dark ? "rgba(255,255,255,0.16)" : "rgba(0,0,0,0.12)");
-    ctx.globalCompositeOperation = dark ? "screen" : "multiply";
-    drawChannel(bins.r, dark ? "rgba(243,139,168,0.48)" : "rgba(210,70,70,0.34)");
-    drawChannel(bins.g, dark ? "rgba(166,227,161,0.46)" : "rgba(64,160,84,0.34)");
-    drawChannel(bins.b, dark ? "rgba(137,180,250,0.50)" : "rgba(56,120,218,0.34)");
+    drawBars(bins.l, "rgba(255,255,255,0.22)");
+    ctx.globalCompositeOperation = "screen";
+    drawBars(bins.r, "rgba(255,105,97,0.68)");
+    drawBars(bins.g, "rgba(52,199,89,0.65)");
+    drawBars(bins.b, "rgba(64,156,255,0.70)");
     ctx.globalCompositeOperation = "source-over";
   }
 
-  function loadHistogram(item) {
-    if (!histogramCanvas || !item) return;
+  function loadHistogram(canvas, item, onToneComputed) {
+    if (!canvas || !item) return;
     const token = ++histToken;
     const key = item.gridThumb || item.thumbSrc || item.placeholder || "";
     if (!key) return;
     if (histCache.has(key)) {
-      drawHistogram(histCache.get(key));
+      const cached = histCache.get(key);
+      drawHistogram(canvas, cached);
+      if (cached.tone && !item.tone) onToneComputed?.(cached.tone);
       return;
     }
     const drawFallback = () => {
@@ -232,7 +292,8 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
         const bins = computeHistogramFromImage(phImg);
         if (bins) {
           histCache.set(item.placeholder, bins);
-          drawHistogram(bins);
+          drawHistogram(canvas, bins);
+          if (bins.tone && !item.tone) onToneComputed?.(bins.tone);
         }
       };
       phImg.src = item.placeholder;
@@ -248,7 +309,8 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
           const bins = computeHistogramFromImage(img);
           if (bins) {
             histCache.set(key, bins);
-            drawHistogram(bins);
+            drawHistogram(canvas, bins);
+            if (bins.tone && !item.tone) onToneComputed?.(bins.tone);
             return;
           }
         } catch {}
@@ -261,69 +323,271 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     }
   }
 
-  function renderInspector(item) {
-    if (!inspector || !ledger || !item) return;
-    const rows = [];
-    const addRow = (label, valueNode) => {
-      if (!valueNode) return;
-      const wrap = document.createElement("div");
-      wrap.className = "gallery-viewer-ledger__row";
-      const dt = document.createElement("dt");
-      dt.textContent = label;
-      const dd = document.createElement("dd");
-      if (typeof valueNode === "string") dd.textContent = valueNode;
-      else dd.append(valueNode);
-      wrap.append(dt, dd);
-      rows.push(wrap);
-    };
-
-    addRow("Title", item.title);
-    const captured = formatCaptured(item);
-    if (captured) addRow("Captured", captured);
-
-    if (item.albumUrl && item.albumTitle) {
-      const a = document.createElement("a");
-      a.href = item.albumUrl;
-      a.textContent = `${item.albumTitle} ↗`;
-      addRow("Album", a);
-    }
-
-    const w = Number(item.width), h = Number(item.height);
-    const mp = w > 0 && h > 0 ? `${((w * h) / 1e6).toFixed(1)} MP` : "";
-    const dimText = [item.dimensions || (w && h ? `${w} × ${h}` : ""), mp].filter(Boolean).join(" · ");
-    if (dimText) addRow("Dimensions", dimText);
-
-    const fileText = [item.format, formatFileSize(item.size)].filter(Boolean).join(" · ");
-    if (fileText) addRow("File", fileText);
-
-    const hasCoords = item.latitude != null && item.longitude != null && item.latitude !== "" && item.longitude !== "";
-    if (item.city || hasCoords) {
-      const locWrap = document.createElement("span");
-      locWrap.className = "gallery-viewer-ledger__loc";
-      if (item.city) {
-        const cityEl = document.createElement("span");
-        cityEl.textContent = item.city;
-        locWrap.append(cityEl);
-      }
-      if (hasCoords) {
-        const coordLink = document.createElement("a");
-        coordLink.className = "gallery-viewer-ledger__coords";
-        coordLink.href = `https://maps.apple.com/?ll=${item.latitude},${item.longitude}`;
-        coordLink.target = "_blank";
-        coordLink.rel = "noopener noreferrer";
-        coordLink.textContent = `${formatCoords(item.latitude, item.longitude)} ↗`;
-        locWrap.append(coordLink);
-      }
-      addRow("Location", locWrap);
-    }
-
-    ledger.replaceChildren(...rows);
-    loadHistogram(item);
+  function createRow(label, value) {
+    const row = document.createElement("div");
+    row.className = "gallery-viewer-ledger__row";
+    const dt = document.createElement("dt");
+    dt.textContent = label;
+    const dd = document.createElement("dd");
+    if (typeof value === "string" || typeof value === "number") dd.textContent = String(value);
+    else dd.append(value);
+    row.append(dt, dd);
+    return row;
   }
 
-  function setInspector(open) {
+  function createSection(titleText) {
+    const sec = document.createElement("section");
+    sec.className = "gallery-viewer-inspector__section";
+    if (titleText) {
+      const h = document.createElement("h4");
+      h.className = "gallery-viewer-inspector__heading";
+      h.textContent = titleText;
+      sec.append(h);
+    }
+    return sec;
+  }
+
+  function renderInspector(item) {
+    if (!inspector || !inspectorBody || !item) return;
+    destroyMiniMap();
+    const ex = item.exif || {};
+    const frag = document.createDocumentFragment();
+
+    // 1. Basic Information
+    const basicSec = createSection("Basic Information");
+    const basicList = document.createElement("dl");
+    basicList.className = "gallery-viewer-ledger";
+    const w = Number(item.width), h = Number(item.height);
+    const mp = w > 0 && h > 0 ? `${Math.round((w * h) / 1e6) || ((w * h) / 1e6).toFixed(1)} MP` : "";
+    const basicRows = [
+      ["Filename", item.title],
+      ["Format", item.format],
+      ["Dimensions", item.dimensions || (w && h ? `${w} × ${h}` : "")],
+      ["File Size", formatFileSize(item.size)],
+      ["Pixels", mp],
+      ["Color Space", ex.colorSpace],
+      ["Rating", ex.rating > 0 ? "★".repeat(Math.min(5, ex.rating)) : ""],
+      ["Capture Time", formatCaptured(item)],
+      ["Time Zone", ex.tz],
+      ["Artist", ex.artist],
+      ["Copyright", ex.copyright],
+      ["Software", ex.software],
+    ].filter(([, v]) => v != null && v !== "");
+    for (const [k, v] of basicRows) basicList.append(createRow(k, v));
+    if (basicRows.length) {
+      basicSec.append(basicList);
+      frag.append(basicSec);
+    }
+
+    // 2. Capture Parameters (2x2 compact pills with ported camera icons)
+    const paramItems = [
+      ["lens", ex.focalLength35 || ex.focalLength],
+      ["aperture", ex.aperture],
+      ["shutter", ex.shutter],
+      ["iso", ex.iso != null ? `ISO ${ex.iso}` : ""],
+      ["ev", ex.ev],
+    ].filter(([, v]) => Boolean(v));
+    if (paramItems.length) {
+      const pSec = createSection("Capture Parameters");
+      const pGrid = document.createElement("div");
+      pGrid.className = "gallery-viewer-params";
+      for (const [kind, val] of paramItems) {
+        const pill = document.createElement("div");
+        pill.className = "gallery-viewer-param";
+        const iconWrap = document.createElement("span");
+        iconWrap.className = "gallery-viewer-param__icon";
+        const svg = createExifIcon(kind);
+        if (svg) iconWrap.append(svg);
+        const v = document.createElement("span");
+        v.className = "gallery-viewer-param__value";
+        v.textContent = String(val);
+        pill.append(iconWrap, v);
+        pGrid.append(pill);
+      }
+      pSec.append(pGrid);
+      frag.append(pSec);
+    }
+
+    // 3. Album / Tags
+    if (item.albumUrl && item.albumTitle) {
+      const aSec = createSection("Album");
+      const chip = document.createElement("a");
+      chip.className = "gallery-viewer-inspector__tag";
+      chip.href = item.albumUrl;
+      chip.textContent = `${item.albumTitle} ↗`;
+      aSec.append(chip);
+      frag.append(aSec);
+    }
+
+    // 4. Tone Analysis & RGB/Luminance Histogram
+    const toneSec = createSection("Tone Analysis");
+    const toneStatsEl = document.createElement("div");
+    toneStatsEl.className = "gallery-viewer-tone";
+    const fillToneStats = (tone) => {
+      if (!tone) return;
+      const top = document.createElement("dl");
+      top.className = "gallery-viewer-ledger";
+      top.append(createRow("Tone Type", formatToneType(tone.toneType)));
+      const grid2 = document.createElement("div");
+      grid2.className = "gallery-viewer-tone__grid";
+      for (const [lbl, val] of [
+        ["Brightness", `${tone.brightness}%`],
+        ["Contrast", `${tone.contrast}%`],
+        ["Shadow Ratio", `${Math.round((tone.shadowRatio || 0) * 100)}%`],
+        ["Highlight Ratio", `${Math.round((tone.highlightRatio || 0) * 100)}%`],
+      ]) {
+        const cell = document.createElement("div");
+        cell.className = "gallery-viewer-tone__cell";
+        const k = document.createElement("span");
+        k.textContent = lbl;
+        const v = document.createElement("strong");
+        v.textContent = val;
+        cell.append(k, v);
+        grid2.append(cell);
+      }
+      toneStatsEl.replaceChildren(top, grid2);
+    };
+    if (item.tone) fillToneStats(item.tone);
+    const histWrap = document.createElement("div");
+    histWrap.className = "gallery-viewer-histogram-wrap";
+    const histCanvas = document.createElement("canvas");
+    histCanvas.className = "gallery-viewer-histogram";
+    histCanvas.width = 260;
+    histCanvas.height = 84;
+    histCanvas.setAttribute("aria-hidden", "true");
+    histWrap.append(histCanvas);
+    toneSec.append(toneStatsEl, histWrap);
+    frag.append(toneSec);
+
+    // 5. Device Information
+    const devRows = [
+      ["Camera", ex.camera],
+      ["Lens", ex.lens],
+      ["Lens Make", ex.lensMake],
+      ["Focal Length", ex.focalLength],
+      ["35mm Equivalent", ex.focalLength35],
+      ["Max Aperture", ex.maxAperture],
+    ].filter(([, v]) => Boolean(v));
+    if (devRows.length) {
+      const dSec = createSection("Device Information");
+      const dl = document.createElement("dl");
+      dl.className = "gallery-viewer-ledger";
+      for (const [k, v] of devRows) dl.append(createRow(k, v));
+      dSec.append(dl);
+      frag.append(dSec);
+    }
+
+    // 6. Capture Mode
+    const modeRows = [
+      ["Exposure Program", ex.exposureProgram],
+      ["Exposure Mode", ex.exposureMode],
+      ["Metering Mode", ex.meteringMode],
+      ["White Balance", ex.whiteBalance],
+      ["WB Bias", ex.whiteBalanceBias],
+      ["WB Shift (A/B)", ex.wbShiftAB],
+      ["WB Shift (G/M)", ex.wbShiftGM],
+      ["Flash", ex.flash],
+      ["Flash Metering", ex.flashMeteringMode],
+      ["Light Source", ex.lightSource],
+      ["Scene Capture Type", ex.sceneCaptureType],
+    ].filter(([, v]) => Boolean(v));
+    if (modeRows.length) {
+      const mSec = createSection("Capture Mode");
+      const dl = document.createElement("dl");
+      dl.className = "gallery-viewer-ledger";
+      for (const [k, v] of modeRows) dl.append(createRow(k, v));
+      mSec.append(dl);
+      frag.append(mSec);
+    }
+
+    // 7. Location Information + MiniMap
+    const hasCoords = item.latitude != null && item.longitude != null && item.latitude !== "" && item.longitude !== "";
+    let miniMapMount = null;
+    if (item.city || hasCoords || ex.altitude) {
+      const lSec = createSection("Location Information");
+      const dl = document.createElement("dl");
+      dl.className = "gallery-viewer-ledger";
+      if (hasCoords) {
+        dl.append(createRow("Latitude", formatLat(item.latitude)));
+        dl.append(createRow("Longitude", formatLng(item.longitude)));
+      }
+      if (ex.altitude) dl.append(createRow("Altitude", ex.altitude));
+      if (item.city) dl.append(createRow("City", item.city));
+      lSec.append(dl);
+      if (hasCoords) {
+        const mapLink = document.createElement("a");
+        mapLink.className = "gallery-viewer-minimap-link";
+        if (mapBase && item.id) {
+          mapLink.href = `${mapBase.replace(/\/?$/, "/")}?photo=${encodeURIComponent(item.id)}`;
+        } else {
+          mapLink.href = `https://maps.apple.com/?ll=${item.latitude},${item.longitude}`;
+          mapLink.target = "_blank";
+          mapLink.rel = "noopener noreferrer";
+        }
+        mapLink.setAttribute("aria-label", "Open location on map");
+        miniMapMount = document.createElement("div");
+        miniMapMount.className = "gallery-viewer-minimap";
+        mapLink.append(miniMapMount);
+        lSec.append(mapLink);
+
+        const actions = document.createElement("div");
+        actions.className = "gallery-viewer-inspector__links";
+        if (mapBase && item.id) {
+          const siteMap = document.createElement("a");
+          siteMap.href = `${mapBase.replace(/\/?$/, "/")}?photo=${encodeURIComponent(item.id)}`;
+          siteMap.textContent = "View on Map →";
+          actions.append(siteMap);
+        }
+        const appleMap = document.createElement("a");
+        appleMap.href = `https://maps.apple.com/?ll=${item.latitude},${item.longitude}`;
+        appleMap.target = "_blank";
+        appleMap.rel = "noopener noreferrer";
+        appleMap.textContent = "Apple Maps ↗";
+        actions.append(appleMap);
+        lSec.append(actions);
+      }
+      frag.append(lSec);
+    }
+
+    // 8. Technical Parameters
+    const techRows = [
+      ["Brightness Value", ex.brightnessValue],
+      ["Shutter Speed Value", ex.shutterSpeedValue],
+      ["Aperture Value", ex.apertureValue],
+      ["Sensing Method", ex.sensingMethod],
+      ["Focal Plane Resolution", ex.focalPlaneResolution],
+    ].filter(([, v]) => v != null && v !== "");
+    if (techRows.length) {
+      const tSec = createSection("Technical Parameters");
+      const dl = document.createElement("dl");
+      dl.className = "gallery-viewer-ledger";
+      for (const [k, v] of techRows) dl.append(createRow(k, v));
+      tSec.append(dl);
+      frag.append(tSec);
+    }
+
+    inspectorBody.replaceChildren(frag);
+    requestAnimationFrame(() => {
+      loadHistogram(histCanvas, item, fillToneStats);
+      if (miniMapMount && hasCoords) mountMiniMap(miniMapMount, Number(item.latitude), Number(item.longitude));
+    });
+  }
+
+  function readInspectorPref() {
+    try {
+      const saved = sessionStorage.getItem(INSPECTOR_PREF_KEY);
+      if (saved === "1") return true;
+      if (saved === "0") return false;
+    } catch {}
+    return window.innerWidth >= 1024;
+  }
+
+  function setInspector(open, { persist = false } = {}) {
     if (!inspector) return;
     inspectorOpen = Boolean(open);
+    if (persist) {
+      try { sessionStorage.setItem(INSPECTOR_PREF_KEY, inspectorOpen ? "1" : "0"); } catch {}
+    }
     inspector.hidden = !inspectorOpen;
     viewer.classList.toggle("has-inspector", inspectorOpen);
     inspectorToggle?.setAttribute("aria-expanded", String(inspectorOpen));
@@ -331,6 +595,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       renderInspector(items[active]);
       requestAnimationFrame(fitPhoto);
     } else {
+      destroyMiniMap();
       requestAnimationFrame(fitPhoto);
     }
   }
@@ -599,6 +864,9 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     if (viewer.open) syncSourceVisibility(resolveReturnTarget());
     onShow?.(item);
 
+    if (backdropEl) {
+      backdropEl.style.backgroundImage = item.placeholder ? `url('${item.placeholder}')` : "none";
+    }
     if (item.placeholder) {
       sampleAmbientColor(item.placeholder).then((color) => {
         if (items[active] !== item) return;
@@ -688,8 +956,6 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     }
     const atStart = index === 0;
     const atEnd = index === items.length - 1;
-    if (previous) previous.disabled = atStart;
-    if (next) next.disabled = atEnd;
     if (previousEdge) previousEdge.disabled = atStart;
     if (nextEdge) nextEdge.disabled = atEnd;
     updateZoomUi(1);
@@ -711,15 +977,13 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     preloadIndex(index - 1);
   }
 
-  previous?.addEventListener("click", () => show(active - 1, -1));
-  next?.addEventListener("click", () => show(active + 1, 1));
   previousEdge?.addEventListener("click", () => show(active - 1, -1));
   nextEdge?.addEventListener("click", () => show(active + 1, 1));
   zoomInBtn?.addEventListener("click", () => zoom.zoomBy(1.5));
   zoomOutBtn?.addEventListener("click", () => zoom.zoomBy(1 / 1.5));
   zoomResetBtn?.addEventListener("click", () => zoom.reset(true));
-  inspectorToggle?.addEventListener("click", () => setInspector(!inspectorOpen));
-  inspectorClose?.addEventListener("click", () => setInspector(false));
+  inspectorToggle?.addEventListener("click", () => setInspector(!inspectorOpen, { persist: true }));
+  inspectorClose?.addEventListener("click", () => setInspector(false, { persist: true }));
   closeBtn?.addEventListener("click", requestClose);
 
   stage?.addEventListener("pointerdown", (event) => {
@@ -762,7 +1026,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       zoom.reset(true);
     } else if (event.key === "i" || event.key === "I") {
       event.preventDefault();
-      setInspector(!inspectorOpen);
+      setInspector(!inspectorOpen, { persist: true });
     }
   });
 
@@ -772,6 +1036,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     cancelAnims();
     syncSourceVisibility(null);
     setInspector(false);
+    if (backdropEl) backdropEl.style.backgroundImage = "none";
     backdropDown = null;
     viewer.classList.remove("is-entering", "is-closing", "is-flipping", "is-dragging");
     viewer.style.removeProperty("--viewer-drag-alpha");
@@ -804,6 +1069,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       const canFlip = Boolean(fromRect && animateOpen && typeof photoFrame.animate === "function");
       if (animateOpen) viewer.classList.add("is-entering");
       if (canFlip) viewer.classList.add("is-flipping");
+      setInspector(readInspectorPref());
       if (!viewer.open) viewer.showModal();
       fitPhoto();
       syncStrip(startIndex, false);

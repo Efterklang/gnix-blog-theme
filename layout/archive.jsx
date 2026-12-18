@@ -5,7 +5,6 @@ const { filterByLanguage, getDefaultLanguageKey } = require("../include/util/i18
 const { isEncrypted } = require("../include/hexo/encrypt");
 const { withImageParams } = require("../include/util/image");
 const { getPostAlbums } = require("../include/util/gallery");
-const SegmentedControl = require("./common/segmented_control");
 
 const COMMON_TOPIC_LIMIT = 12;
 // 城市标签：中文名与拼音都认，大小写不敏感；新城市直接往这里加
@@ -131,7 +130,7 @@ function getPostTags(post, tagUrl) {
 }
 
 // 季节组：迁移为带微小序列计数的标题风格（如 Autumn / 02）
-function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, formatReadTime, coverSrc, tagUrl, albumsFor, url_for, date_xml, date }) {
+function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, formatReadTime, coverInfo, tagUrl, albumsFor, url_for, date_xml, date }) {
   const countStr = String(posts.length).padStart(2, "0");
   return (
     <section id={sectionId} class={`archive-group ${marker}`} data-years={years} aria-labelledby={`${sectionId}-title`}>
@@ -148,6 +147,7 @@ function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, 
           const postDate = getPostDateParts(post.date, date_xml, date);
           const excerpt = post.excerpt ? post.excerpt.trim() : null;
           const readMinutes = excerpt ? estimateReadMinutes(post._content) : 0;
+          const media = coverInfo(post.cover);
           return (
             <ArticleMedia
               key={post.path}
@@ -157,7 +157,9 @@ function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, 
               dateXml={postDate.xml}
               year={post.date.year()}
               excerpt={excerpt}
-              cover={coverSrc(post.cover)}
+              cover={media.src}
+              coverBleed={media.bleed}
+              coverBleedSoft={media.soft}
               tags={getPostTags(post, tagUrl)}
               albums={albumsFor(post)}
               readTime={readMinutes ? formatReadTime(readMinutes) : null}
@@ -365,10 +367,15 @@ module.exports = class extends Component {
     const gardenCountLabel = `${gardenPosts.length} ${gardenPosts.length === 1 ? "writing" : "writings"}`;
     const formatReadTime = (minutes) => `${minutes} min`;
 
-    const coverSrc = (cover) => {
-      if (!cover) return null;
-      const src = url_for(cover);
-      return helper.image_resize_supported(src) ? withImageParams(src, { w: 900 }) : src;
+    const coverInfo = (cover) => {
+      if (!cover) return { src: null, bleed: null, soft: false };
+      const raw = url_for(cover);
+      const canResize = helper.image_resize_supported(raw);
+      const src = canResize ? withImageParams(raw, { w: 1200 }) : raw;
+      const meta = typeof helper.image_metadata === "function" ? helper.image_metadata(raw) : null;
+      if (meta?.dataURL) return { src, bleed: meta.dataURL, soft: false };
+      if (canResize) return { src, bleed: withImageParams(raw, { w: 48, q: 35 }), soft: true };
+      return { src, bleed: src, soft: true };
     };
 
     const gardenBlob = gardenPosts.length
@@ -391,7 +398,7 @@ module.exports = class extends Component {
         marker: group.season.toLowerCase(),
         sectionId: getSectionId(group),
         formatReadTime,
-        coverSrc,
+        coverInfo,
         tagUrl: (tag) => helper.localized_tag_url(tag, helper.language_key(page)),
         albumsFor: (post) => getPostAlbums(post, site?.data?.gallery, helper, page),
         url_for,
@@ -401,7 +408,7 @@ module.exports = class extends Component {
     );
 
     return (
-      <main class="archive-page" data-view="archive" data-garden-unlocked="false" data-year={hasYearSwitcher ? defaultYear : "all"} data-inspector-mode="hover">
+      <main class="archive-page" data-view="archive" data-garden-unlocked="false" data-year={hasYearSwitcher ? defaultYear : "all"}>
         <div class="archive-hero">
           <div class="archive-hero__title">
             <h1 id="archive-title" class="archive-watermark" data-garden-title="Secret Archive">
@@ -437,55 +444,31 @@ module.exports = class extends Component {
                 </span>
               </p>
               {gardenBlob ? <p class="archive-masthead__col archive-masthead__stat archive-masthead__stat--garden">{gardenCountLabel}</p> : null}
-              <div class="archive-masthead__controls">
-                <SegmentedControl
-                  legend="Inspector layout"
-                  className="archive-mode-switch"
-                  items={[
-                    {
-                      key: "hover",
-                      label: "Hover preview",
-                      title: "Hover preview",
-                      active: true,
-                      data: { "archive-mode": "hover" },
-                      content: <Icon name="list" size={14} />,
-                    },
-                    {
-                      key: "pinned",
-                      label: "Pinned inspector",
-                      title: "Pinned inspector",
-                      active: false,
-                      data: { "archive-mode": "pinned" },
-                      content: <Icon name="columns-2" size={14} />,
-                    },
-                  ]}
-                />
-                {gardenBlob ? (
-                  <>
-                    <button
-                      type="button"
-                      class="archive-garden-action archive-garden-action--lock"
-                      data-garden-lock
-                      title={helper.__("encrypt.garden_lock")}
-                      aria-label={helper.__("encrypt.garden_lock")}
-                      hidden
-                    >
-                      <Icon name="lock" size={13} />
-                      <span>{helper.__("encrypt.garden_lock")}</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="archive-garden-action archive-garden-action--back"
-                      data-garden-exit
-                      title={ARCHIVE_TITLE}
-                      aria-label={ARCHIVE_TITLE}
-                    >
-                      <Icon name="arrow-left" size={14} />
-                      <span>{ARCHIVE_TITLE}</span>
-                    </button>
-                  </>
-                ) : null}
-              </div>
+              {gardenBlob ? (
+                <div class="archive-masthead__controls">
+                  <button
+                    type="button"
+                    class="archive-garden-action archive-garden-action--lock"
+                    data-garden-lock
+                    title={helper.__("encrypt.garden_lock")}
+                    aria-label={helper.__("encrypt.garden_lock")}
+                    hidden
+                  >
+                    <Icon name="lock" size={13} />
+                    <span>{helper.__("encrypt.garden_lock")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="archive-garden-action archive-garden-action--back"
+                    data-garden-exit
+                    title={ARCHIVE_TITLE}
+                    aria-label={ARCHIVE_TITLE}
+                  >
+                    <Icon name="arrow-left" size={14} />
+                    <span>{ARCHIVE_TITLE}</span>
+                  </button>
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
@@ -545,84 +528,88 @@ module.exports = class extends Component {
             })
           : null}
 
-        {/* 核心展示区：左侧按季度编排，右侧 Inspector 带纵向左边框 */}
+        {/* 核心展示区：按季度编排，点击任意篇目展开全屏沉浸式预览 */}
         <div class="archive-body">
           <div class="archive-groups">{articleList}</div>
-          <div class="archive-inspector-col">
-            <aside class="archive-inspector" aria-live="polite" data-empty>
-              <p class="archive-inspector__placeholder">Point at a writing to preview it</p>
-              <a class="archive-inspector__cover-link" hidden>
-                <figure class="archive-inspector__cover">
-                  <img class="archive-inspector__img" alt="" decoding="async" />
-                </figure>
-              </a>
-              <div class="archive-inspector__excerpt"></div>
-              <dl class="archive-inspector__meta"></dl>
-            </aside>
-          </div>
         </div>
 
-        {/* 移动端长按预览 / 桌面端单栏悬浮预览卡片（克制纸面 + 摘要/标签相册切换） */}
-        <div id="archive-preview-popover" class="archive-preview" popover="auto" role="dialog" aria-label="Article preview" data-has-cover="false" data-panel="excerpt">
-          <div class="archive-preview__card">
-            <button type="button" class="archive-preview__close" data-archive-preview-close aria-label="Close">
-              <Icon name="x" size={14} />
-            </button>
-            <div class="archive-preview__scroll">
-              <div class="archive-preview__cover-wrap" data-cover-wrap hidden>
-                <a class="archive-preview__cover-link">
-                  <figure class="archive-preview__cover">
-                    <img class="archive-preview__img" alt="" decoding="async" />
-                  </figure>
-                </a>
-              </div>
-              <div class="archive-preview__body">
-                <div class="archive-preview__bar">
-                  <div class="archive-preview__stamp-meta">
+        {/* 全屏沉浸式文章预览（氛围漫染无卡片画布 + 封面图版 + 摘要与元数据账本 + 连续翻阅） */}
+        <div
+          id="archive-preview-popover"
+          class="archive-preview"
+          popover="auto"
+          role="dialog"
+          tabindex="-1"
+          aria-label="Article preview"
+          data-has-cover="false"
+          data-has-meta="false"
+        >
+          <div class="archive-preview__bleed" aria-hidden="true">
+            <div class="archive-preview__bleed-layer" data-bleed-slot="0"></div>
+            <div class="archive-preview__bleed-layer" data-bleed-slot="1"></div>
+          </div>
+
+          <header class="archive-preview__bar">
+            <span class="archive-preview__counter" data-preview-counter></span>
+            <div class="archive-preview__actions">
+              <a class="archive-preview__read-btn archive-preview__read-btn--top" data-preview-read>
+                <span>Read</span>
+                <Icon name="arrow-up-right" size={14} />
+              </a>
+              <button
+                type="button"
+                class="archive-preview__close"
+                popovertarget="archive-preview-popover"
+                popovertargetaction="hide"
+                aria-label="Close"
+              >
+                <Icon name="x" size={18} />
+              </button>
+            </div>
+          </header>
+
+          <div class="archive-preview__stage" data-preview-stage>
+            <article class="archive-preview__content" data-preview-content>
+              <a class="archive-preview__cover-link" data-cover-wrap hidden>
+                <figure class="archive-preview__cover">
+                  <img class="archive-preview__img" alt="" decoding="async" />
+                </figure>
+              </a>
+              <div class="archive-preview__copy">
+                <div class="archive-preview__copy-main">
+                  <div class="archive-preview__dateline">
                     <time class="archive-preview__date"></time>
                     <span class="archive-preview__sep" data-read-sep aria-hidden="true" hidden>
                       ·
                     </span>
                     <span class="archive-preview__read" hidden></span>
                   </div>
-                  <button
-                    type="button"
-                    class="archive-preview__switch"
-                    data-archive-preview-switch
-                    aria-pressed="false"
-                    aria-label="Show tags and albums"
-                    title="Tags & Albums"
-                    hidden
-                  >
-                    <span class="archive-preview__switch-icon archive-preview__switch-icon--meta" aria-hidden="true">
-                      <Icon name="tags" size={13} />
-                    </span>
-                    <span class="archive-preview__switch-icon archive-preview__switch-icon--excerpt" aria-hidden="true">
-                      <Icon name="align-left" size={13} />
-                    </span>
-                  </button>
-                </div>
-                <h3 class="archive-preview__title"></h3>
-                <div class="archive-preview__stage" data-preview-stage>
+                  <h2 class="archive-preview__title">
+                    <a class="archive-preview__title-link"></a>
+                  </h2>
                   <div class="archive-preview__excerpt"></div>
-                  <div class="archive-preview__meta" hidden>
-                    <div class="archive-preview__meta-row" data-meta-tags hidden>
-                      <span class="archive-preview__meta-label">Tags</span>
-                      <div class="archive-preview__tags"></div>
-                    </div>
-                    <div class="archive-preview__meta-row" data-meta-albums hidden>
-                      <span class="archive-preview__meta-label" data-meta-albums-label>Albums</span>
-                      <div class="archive-preview__albums"></div>
-                    </div>
-                  </div>
                 </div>
+                <dl class="archive-preview__meta" hidden></dl>
               </div>
+            </article>
+          </div>
+
+          <footer class="archive-preview__foot">
+            <div class="archive-preview__nav">
+              <button type="button" class="archive-preview__step archive-preview__step--prev" data-preview-prev aria-label="Previous writing">
+                <Icon name="arrow-left" size={15} />
+                <span class="archive-preview__step-label" data-preview-prev-label></span>
+              </button>
+              <button type="button" class="archive-preview__step archive-preview__step--next" data-preview-next aria-label="Next writing">
+                <span class="archive-preview__step-label" data-preview-next-label></span>
+                <Icon name="arrow-right" size={15} />
+              </button>
             </div>
-            <a class="archive-preview__cta">
+            <a class="archive-preview__read-btn archive-preview__read-btn--foot" data-preview-read>
               <span>Read</span>
               <Icon name="arrow-up-right" size={14} />
             </a>
-          </div>
+          </footer>
         </div>
       </main>
     );

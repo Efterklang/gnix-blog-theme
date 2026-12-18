@@ -2,7 +2,6 @@ import { decryptJson, forgetPasswords, GARDEN_PASSWORD_KEY, readStoredPassword, 
 import { getNavbarBreadcrumb, runWhenActivated } from "./main.js";
 
 const GARDEN_CLICKS = 3;
-const INSPECTOR_MODE_KEY = "gnix-archive-inspector-mode";
 
 function initArchiveYears() {
   const page = document.querySelector(".archive-page");
@@ -294,99 +293,53 @@ function initArchiveGarden() {
   if (saved) unlock(saved).catch(() => storePassword(GARDEN_PASSWORD_KEY, null));
 }
 
-function initArchiveInspector() {
+function initArchivePreview() {
   const page = document.querySelector(".archive-page");
-  const panel = page?.querySelector(".archive-inspector");
-  if (!page || !panel) return;
-  const coverLink = panel.querySelector(".archive-inspector__cover-link");
-  const figure = panel.querySelector(".archive-inspector__cover");
-  const img = panel.querySelector(".archive-inspector__img");
-  const excerpt = panel.querySelector(".archive-inspector__excerpt");
-  const meta = panel.querySelector(".archive-inspector__meta");
-  const groups = page.querySelector(".archive-groups");
-  const column = panel.parentElement;
-  const modeSwitch = page.querySelector(".archive-mode-switch");
-  const modeButtons = modeSwitch ? [...modeSwitch.querySelectorAll("[data-archive-mode]")] : [];
-  const modeThumb = modeSwitch?.querySelector(":scope > .segmented__thumb");
+  const groups = page?.querySelector(".archive-groups");
   const preview = document.getElementById("archive-preview-popover");
-  const pScroll = preview?.querySelector(".archive-preview__scroll");
-  const pCoverWrap = preview?.querySelector("[data-cover-wrap]");
-  const pCoverLink = preview?.querySelector(".archive-preview__cover-link");
-  const pFigure = preview?.querySelector(".archive-preview__cover");
-  const pImg = preview?.querySelector(".archive-preview__img");
-  const pTitle = preview?.querySelector(".archive-preview__title");
-  const pStage = preview?.querySelector("[data-preview-stage]");
-  const pExcerpt = preview?.querySelector(".archive-preview__excerpt");
-  const pDate = preview?.querySelector(".archive-preview__date");
-  const pReadSep = preview?.querySelector("[data-read-sep]");
-  const pRead = preview?.querySelector(".archive-preview__read");
-  const pMeta = preview?.querySelector(".archive-preview__meta");
-  const pTagsGroup = preview?.querySelector("[data-meta-tags]");
-  const pTags = preview?.querySelector(".archive-preview__tags");
-  const pAlbumsGroup = preview?.querySelector("[data-meta-albums]");
-  const pAlbumsLabel = preview?.querySelector("[data-meta-albums-label]");
-  const pAlbums = preview?.querySelector(".archive-preview__albums");
-  const pSwitch = preview?.querySelector("[data-archive-preview-switch]");
-  const pCard = preview?.querySelector(".archive-preview__card");
-  const pCta = preview?.querySelector(".archive-preview__cta");
-  const desktopQuery = matchMedia("(min-width: 1024px)");
+  if (!page || !groups || !preview || typeof preview.showPopover !== "function") return;
+
+  const bleedSlots = [...preview.querySelectorAll("[data-bleed-slot]")];
+  const pCounter = preview.querySelector("[data-preview-counter]");
+  const pStage = preview.querySelector("[data-preview-stage]");
+  const pContent = preview.querySelector("[data-preview-content]");
+  const pCoverLink = preview.querySelector("[data-cover-wrap]");
+  const pFigure = preview.querySelector(".archive-preview__cover");
+  const pImg = preview.querySelector(".archive-preview__img");
+  const pDate = preview.querySelector(".archive-preview__date");
+  const pReadSep = preview.querySelector("[data-read-sep]");
+  const pRead = preview.querySelector(".archive-preview__read");
+  const pTitleLink = preview.querySelector(".archive-preview__title-link");
+  const pExcerpt = preview.querySelector(".archive-preview__excerpt");
+  const pMeta = preview.querySelector(".archive-preview__meta");
+  const pReadBtns = [...preview.querySelectorAll("[data-preview-read]")];
+  const pNav = preview.querySelector(".archive-preview__nav");
+  const pPrev = preview.querySelector("[data-preview-prev]");
+  const pPrevLabel = preview.querySelector("[data-preview-prev-label]");
+  const pNext = preview.querySelector("[data-preview-next]");
+  const pNextLabel = preview.querySelector("[data-preview-next-label]");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  let current = null, pending = null, restTimer = 0, panelAnims = [], previewAnim = null, previewPanelAnim = null, previewStageAnim = null;
-  let hoverItem = null, previewItem = null, hoverOpenTimer = 0, hoverCloseTimer = 0, coverToken = 0, previewOpenScrollY = 0;
-  let lastPointer = null;
-  const trail = [];
+  const inertBg = new Set();
+  const warmedCovers = new Set();
 
-  const isPinnedMode = () => page.dataset.inspectorMode === "pinned";
+  let activeItem = null;
+  let coverToken = 0;
+  let bleedSlotIndex = 0;
+  let currentBleedSrc = "";
+  let swapAnim = null;
+  let shouldRestoreFocus = false;
 
-  function syncModeThumb({ animate = false } = {}) {
-    if (!modeThumb || !modeSwitch) return;
-    const activeBtn = modeSwitch.querySelector(':scope > .segmented__cell[aria-pressed="true"]');
-    if (!activeBtn || !activeBtn.offsetWidth || !activeBtn.offsetHeight) {
-      modeThumb.classList.remove("is-visible");
-      return;
-    }
-    const alreadyVisible = modeThumb.classList.contains("is-visible");
-    modeThumb.classList.toggle("is-animated", animate && alreadyVisible);
-    modeThumb.style.transform = `translate3d(${activeBtn.offsetLeft}px, ${activeBtn.offsetTop}px, 0)`;
-    modeThumb.style.width = `${activeBtn.offsetWidth}px`;
-    modeThumb.style.height = `${activeBtn.offsetHeight}px`;
-    modeThumb.classList.add("is-visible");
-  }
+  const getVisibleItems = () => [...groups.querySelectorAll(".archive-group:not(.is-sliced-out) .archive-item:not(.is-sliced-out)")];
+  const getItemTitle = (item) => item?.querySelector(".archive-title__text")?.textContent?.trim() || "";
+  const cssUrl = (src) => (src ? `url("${String(src).replace(/["\\]/g, "\\$&")}")` : "none");
 
-  function applyInspectorMode(mode, { persist = false, animate = false } = {}) {
-    const next = mode === "pinned" ? "pinned" : "hover";
-    page.dataset.inspectorMode = next;
-    modeButtons.forEach((btn) => {
-      const on = btn.dataset.archiveMode === next;
-      btn.classList.toggle("is-active", on);
-      btn.setAttribute("aria-pressed", String(on));
-    });
-    syncModeThumb({ animate });
-    if (persist) {
-      try { localStorage.setItem(INSPECTOR_MODE_KEY, next); } catch {}
-    }
-    closePreview();
-    if (next === "pinned") {
-      if (!current || !current.isConnected || current.classList.contains("is-sliced-out") || current.closest(".is-sliced-out")) {
-        current = null;
-        inspectFirst();
-      } else {
-        requestAnimationFrame(placeDot);
-      }
-    } else {
-      dot.classList.remove("is-placed");
-      for (const o of page.querySelectorAll(".archive-item[data-inspected]")) delete o.dataset.inspected;
-      current = null;
-    }
-  }
-
-  function formatItemDate(item) {
-    const time = item.querySelector(".archive-title__date");
-    const parsed = time?.getAttribute("datetime") ? new Date(time.getAttribute("datetime")) : null;
-    if (parsed && !Number.isNaN(parsed.getTime())) {
-      return `${parsed.toLocaleDateString("en", { month: "short" })} ${String(parsed.getDate()).padStart(2, "0")}, ${parsed.getFullYear()}`;
-    }
-    return time?.textContent || "";
+  function warmCover(item) {
+    const src = item?.dataset?.cover;
+    if (!src || warmedCovers.has(src) || navigator.connection?.saveData) return;
+    warmedCovers.add(src);
+    const img = new Image();
+    img.decoding = "async";
+    img.src = src;
   }
 
   function getItemDateParts(item) {
@@ -403,55 +356,114 @@ function initArchiveInspector() {
     return { fullDate: year ? `${raw}, ${year}` : raw, datetime: dt };
   }
 
-  function setPreviewPanel(panelName, { animate = false } = {}) {
-    if (!preview) return;
-    const isMeta = panelName === "meta";
-    const next = isMeta ? "meta" : "excerpt";
-    const shouldAnimate = animate && !reducedMotion.matches && preview.matches(":popover-open");
-    const beforeH = shouldAnimate && pStage ? pStage.getBoundingClientRect().height : 0;
-    previewStageAnim?.cancel();
-    preview.dataset.panel = next;
-    if (pSwitch) {
-      pSwitch.setAttribute("aria-pressed", String(isMeta));
-      pSwitch.setAttribute("aria-label", isMeta ? "Show excerpt" : "Show tags and albums");
-      pSwitch.title = isMeta ? "Excerpt" : "Tags & Albums";
+  function setBleed(src, { soft = false, immediate = false } = {}) {
+    if (!bleedSlots.length) return;
+    const nextSrc = src || "";
+    if (!nextSrc) {
+      currentBleedSrc = "";
+      for (const slot of bleedSlots) slot.classList.remove("is-active");
+      return;
     }
-    if (shouldAnimate) {
-      if (pStage && typeof pStage.animate === "function") {
-        const afterH = pStage.getBoundingClientRect().height;
-        if (beforeH > 0 && afterH > 0 && Math.abs(afterH - beforeH) >= 1) {
-          previewStageAnim = pStage.animate(
-            [{ height: `${beforeH}px` }, { height: `${afterH}px` }],
-            { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-          );
+    const cur = bleedSlots[bleedSlotIndex];
+    if (nextSrc === currentBleedSrc && cur?.classList.contains("is-active")) return;
+    currentBleedSrc = nextSrc;
+
+    const nextIndex = bleedSlots.length > 1 ? 1 - bleedSlotIndex : 0;
+    const incoming = bleedSlots[nextIndex];
+    const outgoing = bleedSlots[bleedSlotIndex];
+
+    incoming.style.backgroundImage = cssUrl(nextSrc);
+    if (soft) incoming.dataset.soft = "";
+    else delete incoming.dataset.soft;
+
+    if (immediate || reducedMotion.matches) {
+      incoming.style.transition = "none";
+      if (outgoing && outgoing !== incoming) {
+        outgoing.style.transition = "none";
+        outgoing.classList.remove("is-active");
+      }
+      incoming.classList.add("is-active");
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        incoming.style.transition = "";
+        if (outgoing) outgoing.style.transition = "";
+      }));
+    } else {
+      incoming.classList.add("is-active");
+      if (outgoing && outgoing !== incoming) outgoing.classList.remove("is-active");
+    }
+    bleedSlotIndex = nextIndex;
+  }
+
+  function syncActiveRow(item) {
+    if (activeItem && activeItem !== item) delete activeItem.dataset.previewActive;
+    if (item) item.dataset.previewActive = "";
+  }
+
+  function setBackgroundInert(active) {
+    if (active) {
+      for (let node = preview; node && node !== document.body; node = node.parentElement) {
+        const parent = node.parentElement;
+        if (!parent) break;
+        for (const sibling of parent.children) {
+          if (sibling === node || sibling.inert || sibling.matches("script, style, link")) continue;
+          inertBg.add(sibling);
+          sibling.inert = true;
         }
       }
-      const target = isMeta ? pMeta : pExcerpt;
-      if (target && !target.hidden && typeof target.animate === "function") {
-        previewPanelAnim?.cancel();
-        previewPanelAnim = target.animate(
-          [
-            { opacity: 0, transform: "translate3d(0, 4px, 0)", filter: "blur(1.5px)" },
-            { opacity: 1, transform: "translate3d(0, 0, 0)", filter: "blur(0px)" },
-          ],
-          { duration: 190, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-        );
-      }
+    } else {
+      for (const el of inertBg) el.inert = false;
+      inertBg.clear();
     }
   }
 
-  function populatePreview(item) {
-    if (!preview || !item) return;
-    const changed = item !== previewItem;
-    previewItem = item;
+  function populate(item, { direction = 0, immediate = false } = {}) {
+    if (!item) return;
+    swapAnim?.cancel();
+    swapAnim = null;
+
+    syncActiveRow(item);
+    activeItem = item;
+
+    const visible = getVisibleItems();
+    const idx = visible.indexOf(item);
+    const total = visible.length;
+    const digits = Math.max(2, String(total).length);
+    if (pCounter) {
+      pCounter.textContent = idx >= 0 ? `${String(idx + 1).padStart(digits, "0")} / ${String(total).padStart(digits, "0")}` : "";
+    }
+
+    const prevItem = idx > 0 ? visible[idx - 1] : null;
+    const nextItem = idx >= 0 && idx < total - 1 ? visible[idx + 1] : null;
+    if (pNav) pNav.hidden = total <= 1;
+    if (pPrev) {
+      pPrev.disabled = !prevItem;
+      const label = getItemTitle(prevItem);
+      if (pPrevLabel) pPrevLabel.textContent = label;
+      pPrev.setAttribute("aria-label", label ? `Previous: ${label}` : "Previous writing");
+    }
+    if (pNext) {
+      pNext.disabled = !nextItem;
+      const label = getItemTitle(nextItem);
+      if (pNextLabel) pNextLabel.textContent = label;
+      pNext.setAttribute("aria-label", label ? `Next: ${label}` : "Next writing");
+    }
+
     const itemLink = item.querySelector(".archive-title");
     const href = itemLink?.getAttribute("href") || "";
-    const text = item.querySelector(".archive-title__text")?.textContent || "";
-    const cover = item.dataset.cover;
+    const text = getItemTitle(item);
+    const cover = item.dataset.cover || "";
+    const bleed = item.dataset.bleed || cover;
+    const bleedSoft = item.hasAttribute("data-bleed-soft");
     const token = ++coverToken;
-    if (cover && pImg && pFigure && pCoverLink && pCoverWrap) {
+
+    if (cover && pImg && pFigure && pCoverLink) {
       pCoverLink.href = href;
       pCoverLink.setAttribute("aria-label", text);
+      pImg.alt = text;
+      // Instant inline thumbhash LQIP on the cover frame & full-viewport ambient bleed (0ms, 0 blur filter)
+      pFigure.style.backgroundImage = bleed ? cssUrl(bleed) : "";
+      setBleed(bleed, { soft: bleedSoft, immediate });
+
       if (pImg.getAttribute("src") !== cover) {
         const reveal = () => {
           if (token !== coverToken) return;
@@ -463,28 +475,37 @@ function initArchiveInspector() {
         };
         pImg.onerror = () => {
           if (token !== coverToken) return;
-          pCoverWrap.hidden = true;
+          pCoverLink.hidden = true;
+          pFigure.style.backgroundImage = "";
           preview.dataset.hasCover = "false";
+          setBleed(null, { immediate: true });
         };
+        pFigure.classList.add("is-loading");
         pImg.src = cover;
-        pFigure.classList.toggle("is-loading", !(pImg.complete && pImg.naturalWidth > 0));
+        if (pImg.complete && pImg.naturalWidth > 0) pFigure.classList.remove("is-loading");
       } else {
         pFigure.classList.remove("is-loading");
       }
-      pCoverWrap.hidden = false;
+      pCoverLink.hidden = false;
       preview.dataset.hasCover = "true";
-    } else if (pCoverWrap) {
-      pCoverWrap.hidden = true;
+    } else if (pCoverLink) {
+      pCoverLink.hidden = true;
+      if (pFigure) pFigure.style.backgroundImage = "";
       preview.dataset.hasCover = "false";
+      setBleed(null, { immediate });
     }
-    if (pCta) pCta.href = href;
-    if (pScroll && changed) pScroll.scrollTop = 0;
-    if (pTitle) pTitle.textContent = text;
+
+    if (pTitleLink) {
+      pTitleLink.textContent = text;
+      pTitleLink.href = href;
+    }
+    for (const btn of pReadBtns) btn.href = href;
+
     const data = item.querySelector(".archive-item__data");
     const body = data?.querySelector(".archive-item__excerpt");
     pExcerpt?.replaceChildren(...(body ? [body.cloneNode(true)] : []));
-    const hasExcerpt = Boolean(body && body.textContent.trim());
-    const read = data?.querySelector(".archive-item__read")?.textContent;
+
+    const read = data?.querySelector(".archive-item__read")?.textContent?.trim() || "";
     const parts = getItemDateParts(item);
     if (pDate) {
       pDate.textContent = parts.fullDate;
@@ -492,516 +513,189 @@ function initArchiveInspector() {
       else pDate.removeAttribute("datetime");
     }
     if (pRead) {
-      pRead.textContent = read || "";
+      pRead.textContent = read;
       pRead.hidden = !read;
     }
     if (pReadSep) pReadSep.hidden = !(parts.fullDate && read);
+
     const tags = data ? [...data.querySelectorAll("a.archive-item__tag[href]")] : [];
     const albums = data ? [...data.querySelectorAll("a.archive-item__album[href]")] : [];
-    const addSep = (frag) => {
+    const metaNodes = [];
+    const makeSep = () => {
       const sep = document.createElement("span");
       sep.className = "archive-preview__sep";
       sep.setAttribute("aria-hidden", "true");
       sep.textContent = "·";
-      frag.append(sep);
+      return sep;
     };
-    if (pTags) {
-      const frag = document.createDocumentFragment();
+    if (tags.length) {
+      const dt = document.createElement("dt");
+      dt.textContent = "Tags";
+      const dd = document.createElement("dd");
       tags.forEach((tag, i) => {
-        if (i) addSep(frag);
-        frag.append(tag.cloneNode(true));
+        if (i) dd.append(makeSep());
+        dd.append(tag.cloneNode(true));
       });
-      pTags.replaceChildren(frag);
+      metaNodes.push(dt, dd);
     }
-    if (pTagsGroup) pTagsGroup.hidden = !tags.length;
-    if (pAlbums) {
-      const frag = document.createDocumentFragment();
-      albums.forEach((album) => {
+    if (albums.length) {
+      const dt = document.createElement("dt");
+      dt.textContent = albums.length > 1 ? "Albums" : "Album";
+      const dd = document.createElement("dd");
+      albums.forEach((album, i) => {
+        if (i) dd.append(makeSep());
         const link = document.createElement("a");
         link.className = "archive-preview__album";
         link.href = album.getAttribute("href") || "";
         const label = document.createElement("span");
-        label.className = "archive-preview__album-title";
         label.textContent = album.textContent.trim();
         const arrow = document.createElement("span");
         arrow.className = "archive-preview__album-arrow";
         arrow.setAttribute("aria-hidden", "true");
         arrow.textContent = "↗";
         link.append(label, arrow);
-        frag.append(link);
+        dd.append(link);
       });
-      pAlbums.replaceChildren(frag);
+      metaNodes.push(dt, dd);
     }
-    if (pAlbumsLabel) pAlbumsLabel.textContent = albums.length > 1 ? "Albums" : "Album";
-    if (pAlbumsGroup) pAlbumsGroup.hidden = !albums.length;
-    const hasMeta = tags.length > 0 || albums.length > 0;
-    if (pMeta) pMeta.hidden = !hasMeta;
-    if (pSwitch) pSwitch.hidden = !(hasExcerpt && hasMeta);
-    if (changed) setPreviewPanel(!hasExcerpt && hasMeta ? "meta" : "excerpt", { animate: false });
-  }
+    const hasMeta = metaNodes.length > 0;
+    if (pMeta) {
+      pMeta.replaceChildren(...metaNodes);
+      pMeta.hidden = !hasMeta;
+    }
+    preview.dataset.hasMeta = String(hasMeta);
+    if (pStage) pStage.scrollTop = 0;
 
-  function positionHoverPreview(item, { glide = false } = {}) {
-    if (!preview || !item) return;
-    const target = item.querySelector(".archive-title") || item;
-    const rect = target.getBoundingClientRect();
-    const topSafe = (document.querySelector(".navbar")?.getBoundingClientRect().bottom || 56) + 12;
-    const pad = 16, offsetX = 18, offsetY = 14;
-    const w = preview.offsetWidth || (preview.dataset.hasCover === "true" ? 336 : 312);
-    const h = preview.offsetHeight || 220;
-    const px = lastPointer ? lastPointer.x : rect.right;
-    const py = lastPointer ? lastPointer.y : rect.bottom;
-    const fitsRight = px + offsetX + w <= innerWidth - pad;
-    const left = fitsRight
-      ? px + offsetX
-      : Math.max(pad, Math.min(innerWidth - w - pad, px - w - offsetX));
-    const fitsBelow = py + offsetY + h <= innerHeight - pad;
-    const top = fitsBelow
-      ? Math.max(topSafe, py + offsetY)
-      : Math.max(topSafe, Math.min(innerHeight - h - pad, py - h - offsetY));
-    preview.dataset.placement = fitsBelow ? "bottom" : "top";
-    preview.style.transformOrigin = `${fitsRight ? "left" : "right"} ${fitsBelow ? "top" : "bottom"}`;
-    preview.classList.toggle("is-gliding", glide);
-    preview.style.setProperty("--preview-x", `${Math.round(left)}px`);
-    preview.style.setProperty("--preview-y", `${Math.round(top)}px`);
-  }
-
-  function closePreview() {
-    clearTimeout(hoverOpenTimer);
-    clearTimeout(hoverCloseTimer);
-    hoverOpenTimer = hoverCloseTimer = 0;
-    if (hoverItem && !isPinnedMode()) {
-      for (const o of page.querySelectorAll(".archive-item[data-inspected]")) delete o.dataset.inspected;
-    }
-    hoverItem = null;
-    previewItem = null;
-    preview?.classList.remove("is-gliding");
-    if (preview?.matches(":popover-open")) preview.hidePopover();
-  }
-
-  function openPreview(item, mode) {
-    if (!preview || typeof preview.showPopover !== "function" || !item) return;
-    clearTimeout(hoverOpenTimer);
-    clearTimeout(hoverCloseTimer);
-    hoverOpenTimer = hoverCloseTimer = 0;
-    const wasOpenHover = mode === "hover" && preview.dataset.mode === "hover" && preview.matches(":popover-open");
-    const sameItem = wasOpenHover && hoverItem === item;
-    populatePreview(item);
-    preview.dataset.mode = mode;
-    const popMode = mode === "polaroid" ? "auto" : "manual";
-    if (preview.getAttribute("popover") !== popMode) preview.setAttribute("popover", popMode);
-    if (mode === "polaroid") {
-      preview.classList.remove("is-gliding");
-      preview.style.removeProperty("--preview-x");
-      preview.style.removeProperty("--preview-y");
-      preview.style.removeProperty("transform-origin");
-      delete preview.dataset.placement;
-    } else {
-      for (const o of page.querySelectorAll(".archive-item[data-inspected]")) delete o.dataset.inspected;
-      item.dataset.inspected = "";
-    }
-    if (!preview.matches(":popover-open")) {
-      if (mode === "hover") positionHoverPreview(item, { glide: false });
-      preview.showPopover();
-    }
-    previewOpenScrollY = window.scrollY;
-    if (mode === "hover") {
-      hoverItem = item;
-      positionHoverPreview(item, { glide: wasOpenHover });
-      if (wasOpenHover && !sameItem && !reducedMotion.matches && pScroll && typeof pScroll.animate === "function") {
-        previewAnim?.cancel();
-        previewAnim = pScroll.animate(
-          [
-            { opacity: 0.32, filter: "blur(1.5px)" },
-            { opacity: 1, filter: "blur(0px)" },
-          ],
-          { duration: 165, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-        );
-      }
-    } else {
-      hoverItem = null;
-      preview.querySelector("[data-archive-preview-close]")?.focus({ preventScroll: true });
-    }
-  }
-
-  function animateInspector(targets) {
-    if (reducedMotion.matches) return;
-    for (const anim of panelAnims) anim.cancel();
-    panelAnims = targets
-      .filter((el) => el && !el.hidden && typeof el.animate === "function")
-      .map((el) =>
-        el.animate(
-          [
-            { opacity: 0.18, transform: "translate3d(0, 4px, 0)" },
-            { opacity: 1, transform: "translate3d(0, 0, 0)" },
-          ],
-          { duration: 180, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-        ),
+    if (direction && pContent && !reducedMotion.matches && typeof pContent.animate === "function") {
+      const shift = direction > 0 ? 16 : -16;
+      swapAnim = pContent.animate(
+        [
+          { opacity: 0.01, transform: `translate3d(${shift}px, 0, 0)` },
+          { opacity: 1, transform: "translate3d(0, 0, 0)" },
+        ],
+        { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
       );
-  }
-
-  const dot = document.createElement("span");
-  dot.className = "archive-inspect-dot";
-  dot.setAttribute("aria-hidden", "true");
-  dot.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>';
-  groups?.append(dot);
-
-  function placeDot() {
-    if (!groups || !desktopQuery.matches || !isPinnedMode() || !current?.isConnected || current.classList.contains("is-sliced-out") || current.closest(".is-sliced-out")) {
-      dot.classList.remove("is-placed");
-      return;
     }
-    const t = current.querySelector(".archive-title");
-    if (!t) return;
-    const cs = getComputedStyle(t);
-    const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.45;
-    dot.style.translate = `0 ${Math.round(t.getBoundingClientRect().top - groups.getBoundingClientRect().top + (parseFloat(cs.paddingTop) || 0) + lh / 2 - 6)}px`;
-    dot.classList.add("is-placed");
+
+    warmCover(nextItem);
+    warmCover(prevItem);
   }
 
-  const hold = (item) => { clearTimeout(restTimer); pending = item; if (item) restTimer = setTimeout(() => show(item), 150); };
+  function step(delta) {
+    const visible = getVisibleItems();
+    const idx = visible.indexOf(activeItem);
+    const target = idx >= 0 ? visible[idx + delta] : null;
+    if (target) populate(target, { direction: delta, immediate: false });
+  }
 
-  function show(item, { animate = true } = {}) {
-    if (!item || !desktopQuery.matches || !isPinnedMode()) return;
-    hold(null);
-    if (item === current) return;
-    const hadCurrent = Boolean(current);
-    current = item;
-    delete panel.dataset.empty;
-    for (const o of page.querySelectorAll(".archive-item[data-inspected]")) delete o.dataset.inspected;
-    item.dataset.inspected = "";
-    placeDot();
+  function openPreview(item) {
+    if (!item) return;
+    const alreadyOpen = preview.matches(":popover-open");
+    populate(item, { direction: 0, immediate: !alreadyOpen });
+    if (!alreadyOpen) preview.showPopover();
+  }
 
-    const itemLink = item.querySelector(".archive-title");
-    const href = itemLink?.getAttribute("href") || "";
-    const text = item.querySelector(".archive-title__text")?.textContent || "";
+  groups.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const link = e.target.closest?.("a.archive-title");
+    const item = link?.closest?.(".archive-item");
+    if (!link || !item || !groups.contains(item)) return;
+    e.preventDefault();
+    openPreview(item);
+  });
 
-    const cover = item.dataset.cover;
-    let coverChanged = false;
-    if (cover && img && figure && coverLink) {
-      coverLink.href = href;
-      coverLink.setAttribute("aria-label", text);
-      if (img.getAttribute("src") !== cover) {
-        coverChanged = true;
-        img.onload = () => figure.classList.remove("is-loading");
-        img.onerror = () => { coverLink.hidden = true; };
-        img.src = cover;
-        figure.classList.toggle("is-loading", !(img.complete && img.naturalWidth > 0));
-      } else if (coverLink.hidden) {
-        coverChanged = true;
+  pPrev?.addEventListener("click", () => step(-1));
+  pNext?.addEventListener("click", () => step(1));
+
+  pStage?.addEventListener("click", (e) => {
+    if (e.target === pStage) preview.hidePopover();
+  });
+
+  preview.addEventListener("click", (e) => {
+    if (e.target.closest?.("a[href]")) setBackgroundInert(false);
+  });
+
+  // Mobile horizontal swipe on the stage to step between writings
+  let swipeStart = null;
+  pStage?.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) { swipeStart = null; return; }
+    const t = e.touches[0];
+    swipeStart = { x: t.clientX, y: t.clientY };
+  }, { passive: true });
+  pStage?.addEventListener("touchend", (e) => {
+    if (!swipeStart || e.changedTouches.length !== 1) { swipeStart = null; return; }
+    const t = e.changedTouches[0];
+    const dx = t.clientX - swipeStart.x;
+    const dy = t.clientY - swipeStart.y;
+    swipeStart = null;
+    if (Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      step(dx < 0 ? 1 : -1);
+    }
+  }, { passive: true });
+  pStage?.addEventListener("touchcancel", () => { swipeStart = null; }, { passive: true });
+
+  preview.addEventListener("beforetoggle", (e) => {
+    const open = e.newState === "open";
+    if (open) {
+      shouldRestoreFocus = false;
+      document.getElementById("archive-topic-picker")?.hidePopover?.();
+      document.getElementById("archive-year-picker")?.hidePopover?.();
+      preview.setAttribute("aria-modal", "true");
+    } else {
+      shouldRestoreFocus = preview.contains(document.activeElement);
+      swapAnim?.cancel();
+      swapAnim = null;
+      preview.removeAttribute("aria-modal");
+    }
+  });
+
+  preview.addEventListener("toggle", (e) => {
+    if (e.newState === "open") {
+      setBackgroundInert(true);
+      preview.focus({ preventScroll: true });
+    } else {
+      setBackgroundInert(false);
+      const restore = activeItem?.querySelector(".archive-title");
+      syncActiveRow(null);
+      if (shouldRestoreFocus || preview.contains(document.activeElement)) {
+        restore?.focus({ preventScroll: true });
       }
-      coverLink.hidden = false;
-    } else if (coverLink) {
-      coverLink.hidden = true;
+      shouldRestoreFocus = false;
+      activeItem = null;
     }
+  });
 
-    const data = item.querySelector(".archive-item__data");
-    const body = data?.querySelector(".archive-item__excerpt");
-    excerpt.replaceChildren(...(body ? [body.cloneNode(true)] : []));
-
-    const rows = [];
-    const dateStr = formatItemDate(item);
-    if (dateStr) rows.push(["Date", dateStr]);
-    const read = data?.querySelector(".archive-item__read")?.textContent;
-    if (read) rows.push(["Reading", read]);
-    const tags = data ? [...data.querySelectorAll("a.archive-item__tag[href]")] : [];
-    if (tags.length) {
-      const frag = document.createDocumentFragment();
-      tags.forEach((tag, i) => { if (i) frag.append(document.createTextNode(" · ")); frag.append(tag.cloneNode(true)); });
-      rows.push(["Tags", frag]);
-    }
-    const albums = data ? [...data.querySelectorAll("a.archive-item__album[href]")] : [];
-    if (albums.length) {
-      const frag = document.createDocumentFragment();
-      albums.forEach((album, i) => {
-        if (i) frag.append(document.createTextNode(" · "));
-        const link = album.cloneNode(true);
-        link.append(document.createTextNode(" ↗"));
-        frag.append(link);
-      });
-      rows.push([albums.length > 1 ? "Albums" : "Album", frag]);
-    }
-    meta.replaceChildren(...rows.flatMap(([k, v]) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); typeof v === "string" ? (dd.textContent = v) : dd.append(v); return [dt, dd]; }));
-    meta.hidden = !rows.length;
-
-    if (animate && hadCurrent) {
-      animateInspector([coverChanged ? coverLink : null, excerpt, meta]);
-    }
-  }
-
-  function inspectFirst({ animate = false } = {}) {
-    if (!desktopQuery.matches || !isPinnedMode()) {
-      dot.classList.remove("is-placed");
+  preview.addEventListener("keydown", (e) => {
+    if (e.key === "Tab") {
+      const focusable = [...preview.querySelectorAll('a[href], button:not([disabled])')]
+        .filter((el) => !el.hidden && !el.closest("[hidden]") && el.tabIndex >= 0 && el.getClientRects().length);
+      const first = focusable[0];
+      const last = focusable.at(-1);
+      if (!first) {
+        e.preventDefault();
+        preview.focus({ preventScroll: true });
+      } else if (e.shiftKey && (document.activeElement === first || document.activeElement === preview)) {
+        e.preventDefault();
+        last.focus({ preventScroll: true });
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus({ preventScroll: true });
+      }
       return;
     }
-    const first = page.querySelector(".archive-group:not(.is-sliced-out) .archive-item:not(.is-sliced-out)");
-    if (first) {
-      show(first, { animate });
-      return;
-    }
-    current = null;
-    panel.dataset.empty = "";
-    for (const o of page.querySelectorAll(".archive-item[data-inspected]")) delete o.dataset.inspected;
-    placeDot();
-  }
-
-  const track = (e) => {
-    lastPointer = { x: e.clientX, y: e.clientY };
-    trail.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
-    while (trail.length > 2 && e.timeStamp - trail[1].t > 100) trail.shift();
-  };
-  const isAiming = () => {
-    const from = trail[0], to = trail.at(-1);
-    if (!current?.isConnected || !from || !column) return false;
-    const edge = column.getBoundingClientRect();
-    if (!edge.width || to.x <= from.x || from.x >= edge.left) return false;
-    const reach = (to.x - from.x) / (edge.left - from.x), rise = to.y - from.y;
-    return rise >= (Math.max(edge.top, 0) - from.y) * reach && rise <= (Math.min(edge.bottom, innerHeight) - from.y) * reach;
-  };
-  const aim = (item) => (item === current ? hold(null) : isAiming() ? hold(item) : show(item));
-
-  const isAimingAtPreview = () => {
-    const from = trail[0], to = trail.at(-1);
-    if (!hoverItem || !preview?.matches(":popover-open") || preview.dataset.mode !== "hover" || !from || !to) return false;
-    const box = preview.getBoundingClientRect();
-    if (!box.width || !box.height) return false;
-    const pad = 24;
-    if (from.x < box.left && to.x > from.x) {
-      const reach = (box.left - from.x) / (to.x - from.x);
-      const hitY = from.y + (to.y - from.y) * reach;
-      if (hitY >= box.top - pad && hitY <= box.bottom + pad) return true;
-    }
-    if (from.x > box.right && to.x < from.x) {
-      const reach = (box.right - from.x) / (to.x - from.x);
-      const hitY = from.y + (to.y - from.y) * reach;
-      if (hitY >= box.top - pad && hitY <= box.bottom + pad) return true;
-    }
-    if (from.y < box.top && to.y > from.y) {
-      const reach = (box.top - from.y) / (to.y - from.y);
-      const hitX = from.x + (to.x - from.x) * reach;
-      if (hitX >= box.left - pad && hitX <= box.right + pad) return true;
-    }
-    if (from.y > box.bottom && to.y < from.y) {
-      const reach = (box.bottom - from.y) / (to.y - from.y);
-      const hitX = from.x + (to.x - from.x) * reach;
-      if (hitX >= box.left - pad && hitX <= box.right + pad) return true;
-    }
-    return false;
-  };
-
-  let hoverPending = null;
-  const scheduleHoverOpen = (item) => {
-    clearTimeout(hoverCloseTimer);
-    hoverCloseTimer = 0;
-    if (hoverItem === item && preview?.matches(":popover-open")) {
-      clearTimeout(hoverOpenTimer);
-      hoverOpenTimer = 0;
-      hoverPending = null;
-      return;
-    }
-    hoverPending = item;
-    clearTimeout(hoverOpenTimer);
-    const delay = isAimingAtPreview() ? 280 : 80;
-    hoverOpenTimer = setTimeout(() => {
-      hoverOpenTimer = 0;
-      hoverPending = null;
-      openPreview(item, "hover");
-    }, delay);
-  };
-  const scheduleHoverClose = () => {
-    clearTimeout(hoverOpenTimer);
-    hoverOpenTimer = 0;
-    hoverPending = null;
-    if (!hoverItem) return;
-    clearTimeout(hoverCloseTimer);
-    const delay = isAimingAtPreview() ? 320 : 200;
-    hoverCloseTimer = setTimeout(() => { hoverCloseTimer = 0; closePreview(); }, delay);
-  };
-
-  modeButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      applyInspectorMode(btn.dataset.archiveMode, { persist: true, animate: true });
-    });
-  });
-  if (modeSwitch && typeof ResizeObserver === "function") {
-    new ResizeObserver(() => syncModeThumb({ animate: false })).observe(modeSwitch);
-  }
-
-  preview?.querySelector("[data-archive-preview-close]")?.addEventListener("click", closePreview);
-  pSwitch?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    setPreviewPanel(preview?.dataset.panel === "meta" ? "excerpt" : "meta", { animate: true });
-  });
-  preview?.addEventListener("toggle", (e) => {
-    if (e.newState !== "closed") return;
-    clearTimeout(hoverOpenTimer);
-    clearTimeout(hoverCloseTimer);
-    hoverOpenTimer = hoverCloseTimer = 0;
-    hoverPending = null;
-    if (hoverItem && !isPinnedMode()) {
-      for (const o of page.querySelectorAll(".archive-item[data-inspected]")) delete o.dataset.inspected;
-    }
-    hoverItem = null;
-    previewItem = null;
-    preview.classList.remove("is-gliding");
-  });
-  preview?.addEventListener("pointerenter", () => {
-    clearTimeout(hoverOpenTimer);
-    clearTimeout(hoverCloseTimer);
-    hoverOpenTimer = hoverCloseTimer = 0;
-    hoverPending = null;
-  }, { passive: true });
-  preview?.addEventListener("pointerleave", () => { if (preview.dataset.mode === "hover") scheduleHoverClose(); }, { passive: true });
-
-  // Mobile long-press on .archive-title opens preview without triggering browser callout/menu
-  let lpTimer = 0, lpStart = null, lpActive = false, suppressClick = false, suppressTimer = 0, lastTouchAt = 0;
-  const cancelLongPress = () => { clearTimeout(lpTimer); lpTimer = 0; lpStart = null; };
-  const releaseLongPress = () => {
-    cancelLongPress();
-    if (!lpActive) return;
-    lpActive = false;
-    clearTimeout(suppressTimer);
-    suppressTimer = setTimeout(() => { suppressClick = false; }, 450);
-  };
-  groups?.addEventListener("touchstart", (e) => {
-    lastTouchAt = Date.now();
-    if (e.touches.length !== 1) return cancelLongPress();
-    const item = e.target.closest?.(".archive-item");
-    if (!item || !e.target.closest?.(".archive-title")) return;
-    const t = e.touches[0];
-    lpStart = { x: t.clientX, y: t.clientY, item };
-    clearTimeout(lpTimer);
-    lpTimer = setTimeout(() => {
-      lpTimer = 0;
-      const targetItem = lpStart?.item;
-      lpStart = null;
-      if (!targetItem) return;
-      lpActive = true;
-      suppressClick = true;
-      clearTimeout(suppressTimer);
-      window.getSelection?.()?.removeAllRanges?.();
-      navigator.vibrate?.(12);
-      openPreview(targetItem, "polaroid");
-    }, 420);
-  }, { passive: true });
-  groups?.addEventListener("touchmove", (e) => {
-    if (!lpStart || e.touches.length !== 1) return cancelLongPress();
-    const t = e.touches[0];
-    if (Math.hypot(t.clientX - lpStart.x, t.clientY - lpStart.y) > 10) cancelLongPress();
-  }, { passive: true });
-  groups?.addEventListener("touchend", releaseLongPress, { passive: true });
-  groups?.addEventListener("touchcancel", releaseLongPress, { passive: true });
-  groups?.addEventListener("click", (e) => {
-    if (!suppressClick) return;
-    e.preventDefault();
-    e.stopPropagation();
-    suppressClick = false;
-    clearTimeout(suppressTimer);
-  }, true);
-  groups?.addEventListener("contextmenu", (e) => {
-    if (!e.target.closest?.(".archive-title")) return;
-    if (e.pointerType === "touch" || lpTimer || lpActive || suppressClick || Date.now() - lastTouchAt < 1500) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "ArrowRight" || e.key === "j") {
       e.preventDefault();
+      step(1);
+    } else if (e.key === "ArrowLeft" || e.key === "k") {
+      e.preventDefault();
+      step(-1);
     }
-  });
-  groups?.addEventListener("selectstart", (e) => {
-    if ((lpTimer || lpActive) && e.target.closest?.(".archive-title")) e.preventDefault();
   });
 
-  page.addEventListener("pointerover", (e) => {
-    if (e.pointerType === "touch" || !desktopQuery.matches) return;
-    track(e);
-    const item = e.target.closest?.(".archive-item");
-    if (!isPinnedMode()) {
-      if (item && page.contains(item)) scheduleHoverOpen(item);
-      else if (!preview?.contains(e.target)) scheduleHoverClose();
-      return;
-    }
-    if (item && page.contains(item)) aim(item); else hold(null);
-  });
-  page.addEventListener("pointermove", (e) => {
-    if (e.pointerType === "touch" || !desktopQuery.matches) return;
-    track(e);
-    if (isPinnedMode()) {
-      if (pending) aim(pending);
-      return;
-    }
-    if (hoverPending && !isAimingAtPreview()) {
-      const next = hoverPending;
-      hoverPending = null;
-      clearTimeout(hoverOpenTimer);
-      hoverOpenTimer = 0;
-      openPreview(next, "hover");
-    } else if (hoverCloseTimer && isAimingAtPreview()) {
-      clearTimeout(hoverCloseTimer);
-      hoverCloseTimer = setTimeout(() => { hoverCloseTimer = 0; closePreview(); }, 280);
-    }
-  }, { passive: true });
-  page.addEventListener("pointerleave", () => { hold(null); scheduleHoverClose(); });
-  page.addEventListener("focusin", (e) => { const item = e.target.closest?.(".archive-item"); if (item && isPinnedMode()) show(item); });
   page.addEventListener("gnix:archive-sliced", () => {
-    hold(null);
-    closePreview();
-    if (isPinnedMode() && (!current || !current.isConnected || current.classList.contains("is-sliced-out") || current.closest(".is-sliced-out"))) {
-      current = null;
-      inspectFirst();
-    }
-    requestAnimationFrame(placeDot);
+    if (preview.matches(":popover-open")) preview.hidePopover();
   });
-  // Dismiss open preview on outside tap/click without click-through.
-  let previewDismissId = null;
-  let blockPreviewClick = false;
-  let blockPreviewTimer = 0;
-  document.addEventListener("pointerdown", (e) => {
-    if (!preview?.matches(":popover-open")) return;
-    if (pCard ? pCard.contains(e.target) : preview.contains(e.target)) return;
-    if (preview.dataset.mode === "hover" && e.target.closest?.(".archive-title")) return;
-    previewDismissId = e.pointerId;
-    blockPreviewClick = true;
-    clearTimeout(blockPreviewTimer);
-    if (e.pointerType !== "touch") e.preventDefault();
-    e.stopPropagation();
-    closePreview();
-  }, { capture: true });
-  const endPreviewDismiss = (e) => {
-    if (previewDismissId === null || e.pointerId !== previewDismissId) return;
-    previewDismissId = null;
-    clearTimeout(blockPreviewTimer);
-    blockPreviewTimer = setTimeout(() => { blockPreviewClick = false; }, 320);
-  };
-  document.addEventListener("pointerup", endPreviewDismiss, { capture: true, passive: true });
-  document.addEventListener("pointercancel", endPreviewDismiss, { capture: true, passive: true });
-  document.addEventListener("click", (e) => {
-    if (!blockPreviewClick) return;
-    blockPreviewClick = false;
-    clearTimeout(blockPreviewTimer);
-    e.preventDefault();
-    e.stopPropagation();
-  }, { capture: true });
-
-  window.addEventListener("scroll", () => {
-    if (!preview?.matches(":popover-open")) return;
-    if (preview.dataset.mode === "hover" || Math.abs(window.scrollY - previewOpenScrollY) > 6) closePreview();
-  }, { passive: true });
-  window.addEventListener("wheel", (e) => {
-    if (!preview?.matches(":popover-open")) return;
-    if (pCard?.contains(e.target)) return;
-    if (Math.abs(e.deltaY) > 4 || Math.abs(e.deltaX) > 4) closePreview();
-  }, { passive: true });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && hoverItem && preview?.dataset.mode === "hover" && preview.matches(":popover-open")) closePreview();
-  });
-  window.addEventListener("resize", () => {
-    syncModeThumb({ animate: false });
-    if (hoverItem && preview?.dataset.mode === "hover" && preview.matches(":popover-open")) positionHoverPreview(hoverItem, { glide: false });
-    if (!current && desktopQuery.matches && isPinnedMode()) inspectFirst();
-    else placeDot();
-  }, { passive: true });
-  window.addEventListener("gnix:article-font-settings-change", placeDot);
-  document.fonts?.ready.then(() => { syncModeThumb({ animate: false }); placeDot(); }).catch(() => {});
-
-  let savedMode = "hover";
-  try { savedMode = localStorage.getItem(INSPECTOR_MODE_KEY) || "hover"; } catch {}
-  applyInspectorMode(savedMode, { animate: false });
 }
 
 function initArchiveBreadcrumb() {
@@ -1200,4 +894,4 @@ function initArchiveTopicPicker() {
   syncTriggers(picker.matches(":popover-open"));
 }
 
-runWhenActivated(() => { initArchiveYears(); initArchiveTopicPicker(); initArchiveInspector(); initArchiveGarden(); initArchiveBreadcrumb(); });
+runWhenActivated(() => { initArchiveYears(); initArchiveTopicPicker(); initArchivePreview(); initArchiveGarden(); initArchiveBreadcrumb(); });

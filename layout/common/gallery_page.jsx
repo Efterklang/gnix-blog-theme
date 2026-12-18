@@ -40,8 +40,8 @@ const LABELS = {
   noAlbums: "No matching albums",
   sortNewest: "Newest first",
   sortOldest: "Oldest first",
-  details: "Details",
-  toggleDetails: "Details (I)",
+  details: "Photo Inspector",
+  toggleDetails: "Photo Inspector (I)",
 };
 
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -84,11 +84,34 @@ function photoFormat(photo) {
   return ext ? ext.toUpperCase() : "";
 }
 
+function formatByteSize(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  return n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)}MB` : `${Math.round(n / 1024)}KB`;
+}
+
+const EXIF_SVG = {
+  lens: '<svg viewBox="0 0 14 14" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="6.2"/><circle cx="7" cy="7" r="2.4"/><path d="M4.6 7V1M7 4.6h6M9.4 7v6M7 9.4H1"/></svg>',
+  aperture: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0m.6 3h10.55M6.551 4.938l3.26 10.034m7.221-10.336l-8.535 6.201m12.062 3.673l-8.535-6.201m.233 12.607l3.261-10.034"/></svg>',
+  shutter: '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M9 3V1h6v2zm3 19q-1.875 0-3.512-.712T5.625 19.35T3.7 16.487T3 13t.713-3.488T5.65 6.65t2.863-1.937T12 4q1.575 0 3 .525T17.6 6l1.45-1.45l1.4 1.4l-1.4 1.45q.9 1.175 1.425 2.6T21 13q0 1.85-.7 3.488t-1.925 2.862t-2.863 1.938T12 22m0-2q2.925 0 4.963-2.037T19 13t-2.037-4.962T12 6T7.038 8.038T5 13t2.038 4.963T12 20m0-9h5.65q-.45-1.275-1.4-2.238T14.1 7.375zm-1.725 1L13.1 7.1q-1.275-.25-2.562.075t-2.363 1.2zM6.1 14h4.175L7.45 9.1q-.875.975-1.225 2.263T6.1 14m3.8 4.625L12 15H6.35q.425 1.25 1.388 2.225t2.162 1.4m1 .275q1.425.275 2.725-.112t2.2-1.163L13.725 14zm5.65-2q.9-1.025 1.238-2.287T17.9 12h-4.175z"/></svg>',
+  iso: '<svg viewBox="0 0 32 32" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M24 21h-3a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2m-3-8v6h3v-6zm-6 8h-5v-2h5v-2h-3a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2h5v2h-5v2h3a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2M6 11h2v10H6z"/><path d="M28 6H4a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h24a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2M4 24V8h24v16Z"/></svg>',
+};
+
 function PhotoFigure({ photo, index }) {
   const topicTitle = photo.topic.titleEn || photo.topic.title;
   const cityLabel = photo.gps?.cityEn || "";
   const locationText = cityLabel ? `${cityLabel} · ${topicTitle}` : topicTitle || photo.location;
   const captionNote = cityLabel || photo.date;
+  const fmt = photoFormat(photo);
+  const sizeText = formatByteSize(photo.storage?.size);
+  const specs = [fmt, `${photo.width} × ${photo.height}`, sizeText].filter(Boolean).join(" • ");
+  const ex = photo.exif || {};
+  const exifChips = [
+    ["lens", ex.focalLength35 || ex.focalLength],
+    ["aperture", ex.aperture],
+    ["shutter", ex.shutter],
+    ["iso", ex.iso != null ? `ISO ${ex.iso}` : ""],
+  ].filter(([, v]) => Boolean(v));
   return (
     <figure
       key={photo.id}
@@ -104,7 +127,7 @@ function PhotoFigure({ photo, index }) {
       data-width={photo.width}
       data-height={photo.height}
       data-size={photo.storage?.size || ""}
-      data-format={photoFormat(photo)}
+      data-format={fmt}
       data-taken={photo.dateTaken || ""}
       data-title={photo.title}
       data-location={locationText}
@@ -112,13 +135,29 @@ function PhotoFigure({ photo, index }) {
       data-dimensions={`${photo.width} × ${photo.height}`}
       data-latitude={photo.gps?.latitude}
       data-longitude={photo.gps?.longitude}
+      data-exif={photo.exif ? JSON.stringify(photo.exif) : undefined}
+      data-tone={photo.toneAnalysis ? JSON.stringify(photo.toneAnalysis) : undefined}
     >
       <a class="gallery-image-link" href={displayUrl(photo)} aria-label={`${LABELS.view} · ${photo.title}`} aria-haspopup="dialog" data-original={displayUrl(photo)} style={placeholderStyle(photo)}>
         <GalleryImage src={thumbUrl(photo)} width={photo.width} height={photo.height} alt={photo.title} first={index === 0} />
       </a>
       <figcaption class="gallery-caption">
-        <span class="gallery-caption-title">{photo.title}</span>
-        {captionNote ? <span class="gallery-caption-date">{captionNote}</span> : null}
+        <div class="gallery-caption-head">
+          <span class="gallery-caption-title">{photo.title}</span>
+          {captionNote ? <span class="gallery-caption-date">{captionNote}</span> : null}
+        </div>
+        {specs ? <span class="gallery-caption-specs">{specs}</span> : null}
+        {topicTitle ? <span class="gallery-caption-tag">{topicTitle}</span> : null}
+        {exifChips.length ? (
+          <div class="gallery-caption-exif">
+            {exifChips.map(([kind, val]) => (
+              <span key={kind} class="gallery-caption-chip">
+                <span class="gallery-caption-chip__icon" dangerouslySetInnerHTML={{ __html: EXIF_SVG[kind] }}></span>
+                <span>{val}</span>
+              </span>
+            ))}
+          </div>
+        ) : null}
       </figcaption>
     </figure>
   );
@@ -325,6 +364,10 @@ module.exports = class extends Component {
             data-album-base={viewUrls.albumBase}
           >
             <div class="gallery-map__canvas" data-gallery-map-canvas></div>
+            <div class="gallery-map__badge" data-map-badge hidden>
+              <span class="gallery-map__badge-dot" aria-hidden="true"></span>
+              <span data-map-badge-text></span>
+            </div>
             <div class="gallery-map__controls">
               <button type="button" class="gallery-map__btn" data-map-zoom-in aria-label={LABELS.zoomIn} title={LABELS.zoomIn}>
                 <Icon name="plus" size={16} />
@@ -372,7 +415,7 @@ module.exports = class extends Component {
                 return (
                   <a
                     key={item.id}
-                    class={`gallery-album${item.count > 1 ? " gallery-album--folio" : ""}`}
+                    class="gallery-album"
                     data-gallery-topic={item.id}
                     data-filter-groups={JSON.stringify(filterGroups)}
                     data-years={item.years.join(",")}
@@ -395,7 +438,6 @@ module.exports = class extends Component {
           </div>
         ) : (
           <div class="gallery-surface" data-gallery-surface>
-            <div class="gallery-date-pill" data-gallery-date-pill aria-hidden="true"></div>
             <div class="gallery-grid" data-gallery-grid data-gallery-masonry>
               {ssrPhotos.map((photo, index) => (
                 <PhotoFigure photo={photo} index={index} />
@@ -414,45 +456,48 @@ module.exports = class extends Component {
         ) : null}
 
         {!overview ? (
-          <dialog class="gallery-viewer" data-gallery-viewer aria-labelledby="gallery-viewer-title">
+          <dialog
+            class="gallery-viewer"
+            data-gallery-viewer
+            data-maplibre-src={helper.url_for("/js/vendor/maplibre-gl.min.js")}
+            data-maplibre-css={helper.url_for("/css/vendor/maplibre-gl.min.css")}
+            aria-labelledby="gallery-viewer-title"
+          >
+            <div class="gallery-viewer-backdrop" data-viewer-backdrop aria-hidden="true"></div>
+            <h2 id="gallery-viewer-title" class="gallery-viewer-sr-title" data-viewer-title>{LABELS.view}</h2>
             <div class="gallery-viewer-body">
               <div class="gallery-viewer-main">
-                <div class="gallery-viewer-toolbar">
-                  <span class="gallery-viewer-counter" data-viewer-counter aria-live="polite"></span>
-                  <div class="gallery-viewer-controls">
-                    <button type="button" data-viewer-zoom-out aria-label={LABELS.zoomOut} title={LABELS.zoomOut}>
-                      <Icon name="minus" size={18} />
-                    </button>
-                    <button type="button" class="gallery-viewer-zoom-reset" data-viewer-zoom-reset aria-label={LABELS.resetZoom} title={LABELS.resetZoom} hidden>
-                      100%
-                    </button>
-                    <button type="button" data-viewer-zoom-in aria-label={LABELS.zoomIn} title={LABELS.zoomIn}>
-                      <Icon name="plus" size={18} />
-                    </button>
-                    <span class="gallery-viewer-sep gallery-viewer-sep--nav" aria-hidden="true"></span>
-                    <button type="button" class="gallery-viewer-nav" data-viewer-previous aria-label={LABELS.previous} title={LABELS.previous}>
-                      <Icon name="arrow-left" size={20} />
-                    </button>
-                    <button type="button" class="gallery-viewer-nav" data-viewer-next aria-label={LABELS.next} title={LABELS.next}>
-                      <Icon name="arrow-right" size={20} />
-                    </button>
-                    <span class="gallery-viewer-sep" aria-hidden="true"></span>
-                    <button
-                      type="button"
-                      data-viewer-inspector-toggle
-                      aria-label={LABELS.toggleDetails}
-                      title={LABELS.toggleDetails}
-                      aria-expanded="false"
-                      aria-controls="gallery-viewer-inspector"
-                    >
-                      <Icon name="panel-right" size={18} />
-                    </button>
-                    <button type="button" data-viewer-close aria-label={LABELS.close} title={LABELS.close} autofocus>
-                      <Icon name="x" size={20} />
-                    </button>
-                  </div>
-                </div>
                 <div class="gallery-viewer-stage" data-viewer-stage>
+                  <div class="gallery-viewer-toolbar">
+                    <span class="gallery-viewer-counter" data-viewer-counter aria-live="polite"></span>
+                    <div class="gallery-viewer-controls">
+                      <button type="button" data-viewer-zoom-out aria-label={LABELS.zoomOut} title={LABELS.zoomOut}>
+                        <Icon name="minus" size={16} />
+                      </button>
+                      <button type="button" class="gallery-viewer-zoom-reset" data-viewer-zoom-reset aria-label={LABELS.resetZoom} title={LABELS.resetZoom} hidden>
+                        100%
+                      </button>
+                      <button type="button" data-viewer-zoom-in aria-label={LABELS.zoomIn} title={LABELS.zoomIn}>
+                        <Icon name="plus" size={16} />
+                      </button>
+                      <a class="gallery-viewer-control-link" data-viewer-original target="_blank" rel="noopener noreferrer" aria-label={LABELS.original} title={LABELS.original}>
+                        <Icon name="arrow-up-right" size={16} />
+                      </a>
+                      <button
+                        type="button"
+                        data-viewer-inspector-toggle
+                        aria-label={LABELS.toggleDetails}
+                        title={LABELS.toggleDetails}
+                        aria-expanded="false"
+                        aria-controls="gallery-viewer-inspector"
+                      >
+                        <Icon name="panel-right" size={16} />
+                      </button>
+                      <button type="button" data-viewer-close aria-label={LABELS.close} title={LABELS.close} autofocus>
+                        <Icon name="x" size={17} />
+                      </button>
+                    </div>
+                  </div>
                   <button type="button" class="gallery-viewer-edge gallery-viewer-edge--prev" data-viewer-previous-edge aria-label={LABELS.previous}>
                     <Icon name="chevron-left" size={20} />
                   </button>
@@ -463,22 +508,6 @@ module.exports = class extends Component {
                   </button>
                 </div>
                 <div class="gallery-viewer-strip" data-viewer-strip role="listbox" aria-label={LABELS.filmstrip} hidden></div>
-                <footer class="gallery-viewer-footer">
-                  <div class="gallery-viewer-identity">
-                    <h2 id="gallery-viewer-title" data-viewer-title>{LABELS.view}</h2>
-                    <span class="gallery-viewer-meta" data-viewer-meta></span>
-                    <a class="gallery-viewer-album" data-viewer-album hidden></a>
-                  </div>
-                  <div class="gallery-viewer-facts">
-                    <span class="gallery-viewer-dimensions" data-viewer-dimensions hidden></span>
-                    <a data-viewer-map hidden>
-                      {LABELS.map}
-                    </a>
-                    <a data-viewer-original target="_blank" rel="noopener noreferrer">
-                      {LABELS.original}
-                    </a>
-                  </div>
-                </footer>
               </div>
 
               <aside id="gallery-viewer-inspector" class="gallery-viewer-inspector" data-viewer-inspector aria-label={LABELS.details} hidden>
@@ -488,12 +517,7 @@ module.exports = class extends Component {
                     <Icon name="x" size={16} />
                   </button>
                 </header>
-                <div class="gallery-viewer-inspector__body">
-                  <div class="gallery-viewer-histogram-wrap">
-                    <canvas class="gallery-viewer-histogram" data-viewer-histogram width="256" height="84" aria-hidden="true"></canvas>
-                  </div>
-                  <dl class="gallery-viewer-ledger" data-viewer-ledger></dl>
-                </div>
+                <div class="gallery-viewer-inspector__body" data-viewer-inspector-body></div>
               </aside>
             </div>
           </dialog>
