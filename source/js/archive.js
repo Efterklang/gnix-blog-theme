@@ -333,6 +333,16 @@ function initArchivePreview() {
   const getVisibleItems = () => [...groups.querySelectorAll(".archive-group:not(.is-sliced-out) .archive-item:not(.is-sliced-out)")];
   const getItemTitle = (item) => item?.querySelector(".archive-title__text")?.textContent?.trim() || "";
   const cssUrl = (src) => (src ? `url("${String(src).replace(/["\\]/g, "\\$&")}")` : "none");
+  const toArticleContentHref = (href) => {
+    if (!href) return "";
+    try {
+      const url = new URL(href, location.href);
+      if (url.origin !== location.origin || url.hash) return href;
+      return `${href}#article-content`;
+    } catch {
+      return href;
+    }
+  };
 
   function warmCover(item) {
     const src = item?.dataset?.cover;
@@ -451,6 +461,7 @@ function initArchivePreview() {
 
     const itemLink = item.querySelector(".archive-title");
     const href = itemLink?.getAttribute("href") || "";
+    const readHref = toArticleContentHref(href);
     const text = getItemTitle(item);
     const cover = item.dataset.cover || "";
     const bleed = item.dataset.bleed || cover;
@@ -458,7 +469,7 @@ function initArchivePreview() {
     const token = ++coverToken;
 
     if (cover && pImg && pFigure && pCoverLink) {
-      pCoverLink.href = href;
+      pCoverLink.href = readHref;
       pCoverLink.setAttribute("aria-label", text);
       pImg.alt = text;
       const lqipSrc = bleed && bleed !== cover ? bleed : "";
@@ -521,9 +532,9 @@ function initArchivePreview() {
 
     if (pTitleLink) {
       pTitleLink.textContent = text;
-      pTitleLink.href = href;
+      pTitleLink.href = readHref;
     }
-    for (const btn of pReadBtns) btn.href = href;
+    for (const btn of pReadBtns) btn.href = readHref;
 
     const data = item.querySelector(".archive-item__data");
     const body = data?.querySelector(".archive-item__excerpt");
@@ -545,29 +556,29 @@ function initArchivePreview() {
     const tags = data ? [...data.querySelectorAll("a.archive-item__tag[href]")] : [];
     const albums = data ? [...data.querySelectorAll("a.archive-item__album[href]")] : [];
     const metaNodes = [];
-    const makeSep = () => {
-      const sep = document.createElement("span");
-      sep.className = "archive-preview__sep";
-      sep.setAttribute("aria-hidden", "true");
-      sep.textContent = "·";
-      return sep;
-    };
     if (tags.length) {
+      const group = document.createElement("div");
+      group.className = "archive-preview__meta-group";
       const dt = document.createElement("dt");
       dt.textContent = "Tags";
       const dd = document.createElement("dd");
-      tags.forEach((tag, i) => {
-        if (i) dd.append(makeSep());
-        dd.append(tag.cloneNode(true));
+      dd.className = "archive-preview__tags";
+      tags.forEach((tag) => {
+        const link = tag.cloneNode(true);
+        link.className = "archive-preview__tag";
+        dd.append(link);
       });
-      metaNodes.push(dt, dd);
+      group.append(dt, dd);
+      metaNodes.push(group);
     }
     if (albums.length) {
+      const group = document.createElement("div");
+      group.className = "archive-preview__meta-group";
       const dt = document.createElement("dt");
       dt.textContent = albums.length > 1 ? "Albums" : "Album";
       const dd = document.createElement("dd");
-      albums.forEach((album, i) => {
-        if (i) dd.append(makeSep());
+      dd.className = "archive-preview__albums";
+      albums.forEach((album) => {
         const link = document.createElement("a");
         link.className = "archive-preview__album";
         link.href = album.getAttribute("href") || "";
@@ -580,7 +591,8 @@ function initArchivePreview() {
         link.append(label, arrow);
         dd.append(link);
       });
-      metaNodes.push(dt, dd);
+      group.append(dt, dd);
+      metaNodes.push(group);
     }
     const hasMeta = metaNodes.length > 0;
     if (pMeta) {
