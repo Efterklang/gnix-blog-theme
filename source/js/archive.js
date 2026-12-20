@@ -643,12 +643,13 @@ function initArchivePreview() {
   pPrev?.addEventListener("click", () => step(-1));
   pNext?.addEventListener("click", () => step(1));
 
-  pStage?.addEventListener("click", (e) => {
-    if (e.target === pStage) preview.hidePopover();
-  });
-
   preview.addEventListener("click", (e) => {
-    if (e.target.closest?.("a[href]")) setBackgroundInert(false);
+    if (e.target.closest?.("a[href]")) {
+      setBackgroundInert(false);
+      return;
+    }
+    if (e.target.closest?.("[data-preview-content], .archive-preview__nav, [data-preview-read]")) return;
+    preview.hidePopover();
   });
 
   // Mobile horizontal swipe on the stage to step between writings

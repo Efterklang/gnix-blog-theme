@@ -551,21 +551,6 @@ module.exports = class extends Component {
 
           <header class="archive-preview__bar">
             <span class="archive-preview__counter" data-preview-counter></span>
-            <div class="archive-preview__actions">
-              <a class="archive-preview__read-btn archive-preview__read-btn--top" data-preview-read>
-                <span>Read</span>
-                <Icon name="arrow-up-right" size={14} />
-              </a>
-              <button
-                type="button"
-                class="archive-preview__close"
-                popovertarget="archive-preview-popover"
-                popovertargetaction="hide"
-                aria-label="Close"
-              >
-                <Icon name="x" size={18} />
-              </button>
-            </div>
           </header>
 
           <div class="archive-preview__stage" data-preview-stage>
@@ -589,6 +574,10 @@ module.exports = class extends Component {
                     <a class="archive-preview__title-link"></a>
                   </h2>
                   <div class="archive-preview__excerpt"></div>
+                  <a class="archive-preview__read-inline" data-preview-read>
+                    <span>Read</span>
+                    <Icon name="arrow-up-right" size={14} />
+                  </a>
                 </div>
                 <dl class="archive-preview__meta" hidden></dl>
               </div>
