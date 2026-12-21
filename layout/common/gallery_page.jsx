@@ -104,7 +104,7 @@ function PhotoFigure({ photo, index }) {
   const captionNote = cityLabel || photo.date;
   const fmt = photoFormat(photo);
   const sizeText = formatByteSize(photo.storage?.size);
-  const specs = [fmt, `${photo.width} × ${photo.height}`, sizeText].filter(Boolean).join(" • ");
+  const specs = [fmt, `${photo.width} × ${photo.height}`, sizeText].filter(Boolean).join(" · ");
   const ex = photo.exif || {};
   const exifChips = [
     ["lens", ex.focalLength35 || ex.focalLength],
@@ -144,10 +144,10 @@ function PhotoFigure({ photo, index }) {
       <figcaption class="gallery-caption">
         <div class="gallery-caption-head">
           <span class="gallery-caption-title">{photo.title}</span>
+          {topicTitle ? <span class="gallery-caption-tag">{topicTitle}</span> : null}
           {captionNote ? <span class="gallery-caption-date">{captionNote}</span> : null}
         </div>
         {specs ? <span class="gallery-caption-specs">{specs}</span> : null}
-        {topicTitle ? <span class="gallery-caption-tag">{topicTitle}</span> : null}
         {exifChips.length ? (
           <div class="gallery-caption-exif">
             {exifChips.map(([kind, val]) => (
@@ -474,9 +474,6 @@ module.exports = class extends Component {
                     <span class="gallery-viewer-counter" data-viewer-counter aria-live="polite"></span>
                     <button type="button" class="gallery-viewer-zoom-badge" data-viewer-zoom-badge aria-label={LABELS.resetZoom} title={LABELS.resetZoom}></button>
                     <div class="gallery-viewer-controls">
-                      <a class="gallery-viewer-control-link" data-viewer-original target="_blank" rel="noopener noreferrer" aria-label={LABELS.original} title={LABELS.original}>
-                        <Icon name="arrow-up-right" size={16} />
-                      </a>
                       <button
                         type="button"
                         data-viewer-inspector-toggle

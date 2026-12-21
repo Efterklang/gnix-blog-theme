@@ -100,13 +100,13 @@ function createPhotoElement(entry) {
   const cap = el("figcaption", "gallery-caption");
   const head = el("div", "gallery-caption-head");
   head.append(el("span", "gallery-caption-title", entry.title));
+  if (entry.topicTitle) head.append(el("span", "gallery-caption-tag", entry.topicTitle));
   const note = entry.city || entry.date;
   if (note) head.append(el("span", "gallery-caption-date", note));
   cap.append(head);
 
-  const specs = [entry.format, entry.dimensions, formatByteSize(entry.size)].filter(Boolean).join(" • ");
+  const specs = [entry.format, entry.dimensions, formatByteSize(entry.size)].filter(Boolean).join(" · ");
   if (specs) cap.append(el("span", "gallery-caption-specs", specs));
-  if (entry.topicTitle) cap.append(el("span", "gallery-caption-tag", entry.topicTitle));
 
   const ex = entry.exif || {};
   const chips = [
