@@ -95,11 +95,11 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
     return { x: clamp(x, -maxX, maxX), y: clamp(y, -maxY, maxY) };
   }
 
-  function apply(animate = false) {
+  function apply(animate = false, interactive = true) {
     photoFrame.classList.toggle("is-animating", animate && !reducedMotion());
     photoFrame.style.transform = Math.abs(scale - 1) > 0.001 || tx || ty ? `translate3d(${tx}px, ${ty}px, 0) scale(${scale})` : "";
     viewer.classList.toggle("is-zoomed", scale > 1.01);
-    onZoomChange?.(clamp(scale, MIN, MAX));
+    onZoomChange?.(scale, interactive);
   }
   photoFrame.addEventListener("transitionend", () => photoFrame.classList.remove("is-animating"));
 
@@ -107,7 +107,7 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
     scale = 1; tx = 0; ty = 0; pinch = null; drag = null; pointers.clear();
     viewer.classList.remove("is-panning", "is-dragging");
     viewer.style.removeProperty("--viewer-drag-alpha");
-    apply(animate);
+    apply(animate, animate);
   }
 
   function zoomTo(target, clientX, clientY, animate = false, rubber = false) {
@@ -255,5 +255,5 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
   viewer.addEventListener("gesturechange", (e) => { if (viewer.open) { e.preventDefault(); if (!pinch) zoomTo(gestureBase * (e.scale || 1), e.clientX, e.clientY, false, true); } }, { passive: false });
   viewer.addEventListener("gestureend", (e) => { if (viewer.open) { e.preventDefault(); settleBounds(); } }, { passive: false });
 
-  return { reset, zoomBy: (f) => zoomTo(scale * f, undefined, undefined, true), getScale: () => scale, reclamp: () => { const p = clampPan(scale, tx, ty); tx = p.x; ty = p.y; apply(false); } };
+  return { reset, zoomBy: (f) => zoomTo(scale * f, undefined, undefined, true), getScale: () => scale, reclamp: () => { const p = clampPan(scale, tx, ty); tx = p.x; ty = p.y; apply(false, false); } };
 }

@@ -3,6 +3,7 @@ import { attachViewerZoom } from "./gallery-zoom.js";
 import { loadScriptOnce, loadStyleOnce } from "./main.js";
 
 const EMPTY_GIF = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+const LIGHT_MAP_STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 const DARK_MAP_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 const INSPECTOR_PREF_KEY = "gnix:viewer-inspector";
 const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
@@ -78,9 +79,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   const inspectorBody = viewer.querySelector("[data-viewer-inspector-body]");
   const previousEdge = viewer.querySelector("[data-viewer-previous-edge]");
   const nextEdge = viewer.querySelector("[data-viewer-next-edge]");
-  const zoomInBtn = viewer.querySelector("[data-viewer-zoom-in]");
-  const zoomOutBtn = viewer.querySelector("[data-viewer-zoom-out]");
-  const zoomResetBtn = viewer.querySelector("[data-viewer-zoom-reset]");
+  const zoomBadge = viewer.querySelector("[data-viewer-zoom-badge]");
   const closeBtn = viewer.querySelector("[data-viewer-close]");
   const fields = Object.fromEntries(
     ["title", "meta", "album", "dimensions", "original", "counter", "map"].map((name) => [name, viewer.querySelector(`[data-viewer-${name}]`)]),
@@ -89,6 +88,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   let items = [];
   let active = 0;
   let trigger = null;
+  let restoreFocusOnClose = false;
   let hiddenSourceEl = null;
   let stepAnim = null;
   let flipAnim = null;
@@ -96,6 +96,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   let enterFrame = 0;
   let closeFallbackTimer = 0;
   let loadingTimer = 0;
+  let zoomBadgeTimer = 0;
   let backdropDown = null;
   let stripButtons = [];
   let activeThumb = null;
@@ -129,9 +130,10 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
         window.maplibregl ? Promise.resolve() : loadScriptOnce(jsSrc),
       ]);
       if (token !== miniMapToken || !mountEl.isConnected || !window.maplibregl) return;
+      const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark");
       const m = new window.maplibregl.Map({
         container: mountEl,
-        style: DARK_MAP_STYLE,
+        style: dark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE,
         center: [lng, lat],
         zoom: 13.5,
         interactive: false,
@@ -237,7 +239,8 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
 
-    ctx.strokeStyle = "rgba(255,255,255,0.06)";
+    const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark");
+    ctx.strokeStyle = dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)";
     ctx.lineWidth = 0.5;
     for (let i = 1; i <= 3; i += 1) {
       const y = Math.round((cssH / 4) * i) + 0.5;
@@ -265,11 +268,11 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       }
     };
 
-    drawBars(bins.l, "rgba(255,255,255,0.22)");
-    ctx.globalCompositeOperation = "screen";
-    drawBars(bins.r, "rgba(255,105,97,0.68)");
-    drawBars(bins.g, "rgba(52,199,89,0.65)");
-    drawBars(bins.b, "rgba(64,156,255,0.70)");
+    drawBars(bins.l, dark ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.14)");
+    ctx.globalCompositeOperation = dark ? "screen" : "multiply";
+    drawBars(bins.r, dark ? "rgba(255,105,97,0.68)" : "rgba(210,70,70,0.42)");
+    drawBars(bins.g, dark ? "rgba(52,199,89,0.65)" : "rgba(56,158,76,0.40)");
+    drawBars(bins.b, dark ? "rgba(64,156,255,0.70)" : "rgba(52,118,220,0.42)");
     ctx.globalCompositeOperation = "source-over";
   }
 
@@ -651,7 +654,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     img.src = target.src;
   }
 
-  function updateZoomUi(scale) {
+  function updateZoomUi(scale, interactive = false) {
     const zoomed = scale > 1.02;
     if (zoomed) {
       stepAnim?.cancel();
@@ -662,12 +665,17 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
         viewer.classList.remove("is-flipping");
       }
     }
-    if (zoomResetBtn) {
-      zoomResetBtn.hidden = !zoomed;
-      zoomResetBtn.textContent = `${Math.round(scale * 100)}%`;
+    if (zoomBadge) {
+      if (interactive) {
+        zoomBadge.textContent = `${scale.toFixed(1)}x`;
+        zoomBadge.classList.add("is-visible");
+        clearTimeout(zoomBadgeTimer);
+        zoomBadgeTimer = setTimeout(() => zoomBadge.classList.remove("is-visible"), 1150);
+      } else if (!zoomed) {
+        clearTimeout(zoomBadgeTimer);
+        zoomBadge.classList.remove("is-visible");
+      }
     }
-    if (zoomOutBtn) zoomOutBtn.disabled = scale <= 1.02;
-    if (zoomInBtn) zoomInBtn.disabled = scale >= 4.95;
   }
 
   const zoom = attachViewerZoom(viewer, stage, photoFrame, {
@@ -979,9 +987,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
 
   previousEdge?.addEventListener("click", () => show(active - 1, -1));
   nextEdge?.addEventListener("click", () => show(active + 1, 1));
-  zoomInBtn?.addEventListener("click", () => zoom.zoomBy(1.5));
-  zoomOutBtn?.addEventListener("click", () => zoom.zoomBy(1 / 1.5));
-  zoomResetBtn?.addEventListener("click", () => zoom.reset(true));
+  zoomBadge?.addEventListener("click", () => zoom.reset(true));
   inspectorToggle?.addEventListener("click", () => setInspector(!inspectorOpen, { persist: true }));
   inspectorClose?.addEventListener("click", () => setInspector(false, { persist: true }));
   closeBtn?.addEventListener("click", requestClose);
@@ -1032,8 +1038,12 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
 
   viewer.addEventListener("close", () => {
     const focusTarget = resolveReturnTarget() || trigger;
+    const shouldFocus = restoreFocusOnClose;
+    restoreFocusOnClose = false;
     closing = false;
     cancelAnims();
+    clearTimeout(zoomBadgeTimer);
+    zoomBadge?.classList.remove("is-visible");
     syncSourceVisibility(null);
     setInspector(false);
     if (backdropEl) backdropEl.style.backgroundImage = "none";
@@ -1048,7 +1058,8 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     strip?.replaceChildren();
     stripButtons = [];
     activeThumb = null;
-    focusTarget?.focus({ preventScroll: true });
+    if (shouldFocus) focusTarget?.focus({ preventScroll: true });
+    else if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur?.();
     trigger = null;
     onClose?.();
   });
@@ -1059,6 +1070,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       closing = false;
       cancelAnims();
       const fromRect = visibleRectOf(triggerEl);
+      restoreFocusOnClose = Boolean(triggerEl?.matches?.(":focus-visible"));
       items = list;
       trigger = triggerEl;
       const startIndex = Math.max(0, Math.min(index, list.length - 1));

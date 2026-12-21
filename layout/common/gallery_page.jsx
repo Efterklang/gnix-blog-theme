@@ -90,11 +90,11 @@ function formatByteSize(bytes) {
   return n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)}MB` : `${Math.round(n / 1024)}KB`;
 }
 
-const EXIF_SVG = {
-  lens: '<svg viewBox="0 0 14 14" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="6.2"/><circle cx="7" cy="7" r="2.4"/><path d="M4.6 7V1M7 4.6h6M9.4 7v6M7 9.4H1"/></svg>',
-  aperture: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0m.6 3h10.55M6.551 4.938l3.26 10.034m7.221-10.336l-8.535 6.201m12.062 3.673l-8.535-6.201m.233 12.607l3.261-10.034"/></svg>',
-  shutter: '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M9 3V1h6v2zm3 19q-1.875 0-3.512-.712T5.625 19.35T3.7 16.487T3 13t.713-3.488T5.65 6.65t2.863-1.937T12 4q1.575 0 3 .525T17.6 6l1.45-1.45l1.4 1.4l-1.4 1.45q.9 1.175 1.425 2.6T21 13q0 1.85-.7 3.488t-1.925 2.862t-2.863 1.938T12 22m0-2q2.925 0 4.963-2.037T19 13t-2.037-4.962T12 6T7.038 8.038T5 13t2.038 4.963T12 20m0-9h5.65q-.45-1.275-1.4-2.238T14.1 7.375zm-1.725 1L13.1 7.1q-1.275-.25-2.562.075t-2.363 1.2zM6.1 14h4.175L7.45 9.1q-.875.975-1.225 2.263T6.1 14m3.8 4.625L12 15H6.35q.425 1.25 1.388 2.225t2.162 1.4m1 .275q1.425.275 2.725-.112t2.2-1.163L13.725 14zm5.65-2q.9-1.025 1.238-2.287T17.9 12h-4.175z"/></svg>',
-  iso: '<svg viewBox="0 0 32 32" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M24 21h-3a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2m-3-8v6h3v-6zm-6 8h-5v-2h5v-2h-3a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2h5v2h-5v2h3a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2M6 11h2v10H6z"/><path d="M28 6H4a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h24a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2M4 24V8h24v16Z"/></svg>',
+const EXIF_ICON_NAME = {
+  lens: "focus",
+  aperture: "aperture",
+  shutter: "timer",
+  iso: "gauge",
 };
 
 function PhotoFigure({ photo, index }) {
@@ -152,7 +152,9 @@ function PhotoFigure({ photo, index }) {
           <div class="gallery-caption-exif">
             {exifChips.map(([kind, val]) => (
               <span key={kind} class="gallery-caption-chip">
-                <span class="gallery-caption-chip__icon" dangerouslySetInnerHTML={{ __html: EXIF_SVG[kind] }}></span>
+                <span class="gallery-caption-chip__icon">
+                  <Icon name={EXIF_ICON_NAME[kind]} size={13} />
+                </span>
                 <span>{val}</span>
               </span>
             ))}
@@ -470,16 +472,8 @@ module.exports = class extends Component {
                 <div class="gallery-viewer-stage" data-viewer-stage>
                   <div class="gallery-viewer-toolbar">
                     <span class="gallery-viewer-counter" data-viewer-counter aria-live="polite"></span>
+                    <button type="button" class="gallery-viewer-zoom-badge" data-viewer-zoom-badge aria-label={LABELS.resetZoom} title={LABELS.resetZoom}></button>
                     <div class="gallery-viewer-controls">
-                      <button type="button" data-viewer-zoom-out aria-label={LABELS.zoomOut} title={LABELS.zoomOut}>
-                        <Icon name="minus" size={16} />
-                      </button>
-                      <button type="button" class="gallery-viewer-zoom-reset" data-viewer-zoom-reset aria-label={LABELS.resetZoom} title={LABELS.resetZoom} hidden>
-                        100%
-                      </button>
-                      <button type="button" data-viewer-zoom-in aria-label={LABELS.zoomIn} title={LABELS.zoomIn}>
-                        <Icon name="plus" size={16} />
-                      </button>
                       <a class="gallery-viewer-control-link" data-viewer-original target="_blank" rel="noopener noreferrer" aria-label={LABELS.original} title={LABELS.original}>
                         <Icon name="arrow-up-right" size={16} />
                       </a>
