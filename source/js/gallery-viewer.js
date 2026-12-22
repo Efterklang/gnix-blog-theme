@@ -70,10 +70,14 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
 
   const backdropEl = viewer.querySelector("[data-viewer-backdrop]");
   const stage = viewer.querySelector("[data-viewer-stage]");
+  const toolbarEl = viewer.querySelector(".gallery-viewer-toolbar");
+  const photoSlot = viewer.querySelector("[data-viewer-photo-slot]");
   const photoFrame = viewer.querySelector("[data-viewer-photo]");
   const loadingEl = viewer.querySelector("[data-viewer-loading]");
   const strip = viewer.querySelector("[data-viewer-strip]");
   const inspector = viewer.querySelector("[data-viewer-inspector]");
+  const inspectorHead = inspector?.querySelector(".gallery-viewer-inspector__head");
+  const inspectorHandle = inspector?.querySelector("[data-viewer-inspector-handle]");
   const inspectorToggle = viewer.querySelector("[data-viewer-inspector-toggle]");
   const inspectorClose = viewer.querySelector("[data-viewer-inspector-close]");
   const inspectorBody = viewer.querySelector("[data-viewer-inspector-body]");
@@ -102,6 +106,9 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   let activeThumb = null;
   let stripObserver = null;
   let inspectorOpen = false;
+  let inspectorRenderedItem = null;
+  let inspectorHideTimer = 0;
+  let inspectorDragState = null;
   let histToken = 0;
   let miniMapToken = 0;
   let miniMapInstance = null;
@@ -109,6 +116,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   let histCtx = null;
   const preloaded = new Set();
   const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const isMobileViewport = () => window.matchMedia?.("(max-width: 899px)").matches;
 
   function destroyMiniMap() {
     miniMapToken += 1;
@@ -570,10 +578,95 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     }
 
     inspectorBody.replaceChildren(frag);
+    inspectorRenderedItem = item;
     requestAnimationFrame(() => {
       loadHistogram(histCanvas, item, fillToneStats);
       if (miniMapMount && hasCoords) mountMiniMap(miniMapMount, Number(item.latitude), Number(item.longitude));
     });
+  }
+
+  function clearMobilePhotoLift() {
+    if (!photoSlot) return;
+    photoSlot.style.removeProperty("--inspector-shift-y");
+    photoSlot.style.removeProperty("--inspector-scale");
+  }
+
+  function getMobileSheetHeight() {
+    const measured = inspector?.offsetHeight || 0;
+    return measured > 80 ? measured : Math.round(window.innerHeight * 0.56);
+  }
+
+  function computeMobilePhotoLift(sheetHeight = getMobileSheetHeight()) {
+    if (!isMobileViewport() || !stage || !photoFrame) return { shiftY: 0, scale: 1 };
+    const stageRect = stage.getBoundingClientRect();
+    const frameW = photoFrame.offsetWidth || 0;
+    const frameH = photoFrame.offsetHeight || 0;
+    if (stageRect.height < 10 || frameH < 10 || frameW < 10) return { shiftY: 0, scale: 1 };
+
+    const toolbarBottom = toolbarEl ? toolbarEl.getBoundingClientRect().bottom : stageRect.top + 48;
+    const topInset = Math.max(toolbarBottom + 10, stageRect.top + 12);
+    const sheetTop = window.innerHeight - sheetHeight;
+    const bottomInset = Math.max(topInset + 64, sheetTop - 12);
+    const availH = Math.max(64, bottomInset - topInset);
+
+    const targetScale = frameH > availH ? clamp(availH / frameH, 0.32, 1) : 1;
+    const stageCenterY = stageRect.top + stageRect.height / 2;
+    const slotCenterY = (topInset + bottomInset) / 2;
+    const shiftY = Math.min(0, slotCenterY - stageCenterY);
+    return { shiftY, scale: targetScale };
+  }
+
+  function applyMobilePhotoLift(progress = inspectorOpen ? 1 : 0, lift = null) {
+    if (!photoSlot) return;
+    if (!isMobileViewport() || progress <= 0.001) {
+      clearMobilePhotoLift();
+      return;
+    }
+    const { shiftY, scale } = lift || computeMobilePhotoLift();
+    photoSlot.style.setProperty("--inspector-shift-y", `${(shiftY * progress).toFixed(2)}px`);
+    photoSlot.style.setProperty("--inspector-scale", String(1 + (scale - 1) * progress));
+  }
+
+  function beginInspectorDrag(direction) {
+    if (!inspector || !isMobileViewport() || closing) return;
+    clearTimeout(inspectorHideTimer);
+    inspectorHideTimer = 0;
+    if (direction === "open") {
+      if (inspector.hidden) inspector.hidden = false;
+      if (items[active] && inspectorRenderedItem !== items[active]) renderInspector(items[active]);
+    }
+    const sheetHeight = getMobileSheetHeight();
+    const lift = computeMobilePhotoLift(sheetHeight);
+    inspectorDragState = { direction, sheetHeight, lift };
+    viewer.classList.add("is-inspector-dragging");
+    const startProgress = direction === "open" ? 0 : 1;
+    inspector.style.transform = `translate3d(0, ${(1 - startProgress) * 100}%, 0)`;
+    applyMobilePhotoLift(startProgress, lift);
+    if (strip && !strip.hidden) strip.style.opacity = String(1 - startProgress);
+  }
+
+  function moveInspectorDrag(dy) {
+    if (!inspectorDragState || !inspector) return;
+    const { direction, sheetHeight, lift } = inspectorDragState;
+    const progress = direction === "open" ? clamp(-dy / sheetHeight, 0, 1) : clamp(1 - dy / sheetHeight, 0, 1);
+    inspector.style.transform = `translate3d(0, ${(1 - progress) * 100}%, 0)`;
+    applyMobilePhotoLift(progress, lift);
+    if (strip && !strip.hidden) strip.style.opacity = String(1 - progress);
+  }
+
+  function endInspectorDrag(dy, vy) {
+    if (!inspectorDragState || !inspector) return;
+    const { direction, sheetHeight } = inspectorDragState;
+    inspectorDragState = null;
+    const shouldOpen = direction === "open"
+      ? -dy / sheetHeight > 0.22 || vy < -0.35
+      : !(dy / sheetHeight > 0.22 || vy > 0.35);
+    // Commit current dragged frame so CSS transitions smoothly from the finger release point.
+    void inspector.offsetHeight;
+    viewer.classList.remove("is-inspector-dragging");
+    inspector.style.removeProperty("transform");
+    strip?.style.removeProperty("opacity");
+    setInspector(shouldOpen, { persist: true, fromDrag: true });
   }
 
   function readInspectorPref() {
@@ -585,20 +678,66 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     return window.innerWidth >= 1024;
   }
 
-  function setInspector(open, { persist = false } = {}) {
+  function setInspector(open, { persist = false, animate = true, fromDrag = false } = {}) {
     if (!inspector) return;
-    inspectorOpen = Boolean(open);
+    clearTimeout(inspectorHideTimer);
+    inspectorHideTimer = 0;
+    const mobile = isMobileViewport();
+    const nextOpen = Boolean(open);
+    inspectorOpen = nextOpen;
     if (persist) {
       try { sessionStorage.setItem(INSPECTOR_PREF_KEY, inspectorOpen ? "1" : "0"); } catch {}
     }
-    inspector.hidden = !inspectorOpen;
-    viewer.classList.toggle("has-inspector", inspectorOpen);
     inspectorToggle?.setAttribute("aria-expanded", String(inspectorOpen));
-    if (inspectorOpen && items[active]) {
-      renderInspector(items[active]);
-      requestAnimationFrame(fitPhoto);
+
+    if (!mobile) {
+      clearMobilePhotoLift();
+      inspector.style.removeProperty("transform");
+      strip?.style.removeProperty("opacity");
+      inspector.hidden = !inspectorOpen;
+      viewer.classList.toggle("has-inspector", inspectorOpen);
+      if (inspectorOpen && items[active]) {
+        renderInspector(items[active]);
+        requestAnimationFrame(fitPhoto);
+      } else {
+        destroyMiniMap();
+        inspectorRenderedItem = null;
+        requestAnimationFrame(fitPhoto);
+      }
+      return;
+    }
+
+    if (inspectorOpen) {
+      const wasHidden = inspector.hidden;
+      inspector.hidden = false;
+      if (items[active] && inspectorRenderedItem !== items[active]) {
+        renderInspector(items[active]);
+      }
+      if (wasHidden && animate && !fromDrag && !reducedMotion()) {
+        void inspector.offsetHeight;
+      }
+      viewer.classList.add("has-inspector");
+      applyMobilePhotoLift(1);
+      requestAnimationFrame(() => {
+        fitPhoto();
+        if (inspectorOpen && isMobileViewport()) applyMobilePhotoLift(1);
+      });
     } else {
-      destroyMiniMap();
+      viewer.classList.remove("has-inspector");
+      clearMobilePhotoLift();
+      const finishClose = () => {
+        inspectorHideTimer = 0;
+        if (!inspectorOpen && !inspectorDragState) {
+          inspector.hidden = true;
+          destroyMiniMap();
+          inspectorRenderedItem = null;
+        }
+      };
+      if (!animate || reducedMotion()) {
+        finishClose();
+      } else {
+        inspectorHideTimer = setTimeout(finishClose, 290);
+      }
       requestAnimationFrame(fitPhoto);
     }
   }
@@ -657,6 +796,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   function updateZoomUi(scale, interactive = false) {
     const zoomed = scale > 1.02;
     if (zoomed) {
+      if (inspectorOpen && isMobileViewport()) setInspector(false, { persist: false });
       stepAnim?.cancel();
       stepAnim = null;
       if (flipAnim) {
@@ -683,6 +823,11 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     onSwipe: (dir) => show(active + dir, dir),
     onDismiss: () => requestClose(),
     canSwipe: (dir) => active + dir >= 0 && active + dir < items.length,
+    canInspectorGesture: () => Boolean(inspector) && isMobileViewport(),
+    isInspectorOpen: () => inspectorOpen,
+    onInspectorDragStart: (direction) => beginInspectorDrag(direction),
+    onInspectorDragMove: (dy) => moveInspectorDrag(dy),
+    onInspectorDragEnd: (dy, vy) => endInspectorDrag(dy, vy),
   });
 
   function fitPhoto() {
@@ -694,6 +839,11 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     const width = Math.min(stage.clientWidth, height * ratio);
     photoFrame.style.width = `${width}px`;
     photoFrame.style.height = `${width / ratio}px`;
+    if (inspectorOpen && isMobileViewport() && !inspectorDragState) {
+      applyMobilePhotoLift(1);
+    } else if (!isMobileViewport()) {
+      clearMobilePhotoLift();
+    }
     zoom.reclamp();
   }
   new ResizeObserver(fitPhoto).observe(stage);
@@ -813,7 +963,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     const fromTransform = getComputedStyle(photoFrame).transform;
     const viewerShadow = getComputedStyle(photoFrame).boxShadow || "none";
     const targetEl = resolveReturnTarget();
-    const targetRect = zoom.getScale() <= 1.05 ? visibleRectOf(targetEl) : null;
+    const targetRect = zoom.getScale() <= 1.05 && !(isMobileViewport() && inspectorOpen) ? visibleRectOf(targetEl) : null;
     photoFrame.classList.remove("is-animating");
     photoFrame.style.transform = "";
     const baseRect = photoFrame.getBoundingClientRect();
@@ -1000,8 +1150,107 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     backdropDown = null;
     if (!start || zoom.getScale() > 1.02) return;
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) return;
+    if (isMobileViewport() && inspectorOpen) {
+      setInspector(false, { persist: true });
+      return;
+    }
     requestClose();
   });
+
+  // Mobile gesture 1: swipe up from the bottom filmstrip to summon the inspector sheet.
+  if (strip && inspector) {
+    let stripGesture = null;
+    strip.addEventListener("touchstart", (event) => {
+      if (!isMobileViewport() || inspectorOpen || event.touches.length !== 1) return;
+      const t = event.touches[0];
+      stripGesture = { x: t.clientX, y: t.clientY, lastY: t.clientY, lastTime: performance.now(), vy: 0, locked: false, horizontal: false };
+    }, { passive: true });
+    strip.addEventListener("touchmove", (event) => {
+      if (!stripGesture || event.touches.length !== 1) return;
+      const t = event.touches[0];
+      const dx = t.clientX - stripGesture.x;
+      const dy = t.clientY - stripGesture.y;
+      if (!stripGesture.locked && !stripGesture.horizontal) {
+        if (Math.hypot(dx, dy) < 8) return;
+        if (dy < 0 && -dy > Math.abs(dx) * 1.25) {
+          stripGesture.locked = true;
+          beginInspectorDrag("open");
+        } else {
+          stripGesture.horizontal = true;
+          return;
+        }
+      }
+      if (!stripGesture.locked) return;
+      event.preventDefault();
+      const now = performance.now();
+      const dt = Math.max(1, now - stripGesture.lastTime);
+      stripGesture.vy = (t.clientY - stripGesture.lastY) / dt;
+      stripGesture.lastY = t.clientY;
+      stripGesture.lastTime = now;
+      moveInspectorDrag(dy);
+    }, { passive: false });
+    const endStripGesture = (event) => {
+      if (!stripGesture) return;
+      const g = stripGesture;
+      stripGesture = null;
+      if (!g.locked) return;
+      const t = event.changedTouches?.[0];
+      const dy = t ? t.clientY - g.y : g.lastY - g.y;
+      endInspectorDrag(dy, g.vy);
+    };
+    strip.addEventListener("touchend", endStripGesture, { passive: true });
+    strip.addEventListener("touchcancel", endStripGesture, { passive: true });
+  }
+
+  // Mobile gesture 2: swipe down on the inspector handle/header (or scrolled-to-top body) to dismiss it.
+  if (inspector) {
+    let sheetGesture = null;
+    inspector.addEventListener("touchstart", (event) => {
+      if (!isMobileViewport() || !inspectorOpen || event.touches.length !== 1) return;
+      if (event.target.closest("a, button")) return;
+      const t = event.touches[0];
+      const inHeader = Boolean(inspectorHandle?.contains(event.target) || inspectorHead?.contains(event.target));
+      const atTop = !inspectorBody || inspectorBody.scrollTop <= 1;
+      if (!inHeader && !atTop) return;
+      sheetGesture = { x: t.clientX, y: t.clientY, lastY: t.clientY, lastTime: performance.now(), vy: 0, inHeader, locked: false, rejected: false };
+    }, { passive: true });
+    inspector.addEventListener("touchmove", (event) => {
+      if (!sheetGesture || event.touches.length !== 1) return;
+      const t = event.touches[0];
+      const dx = t.clientX - sheetGesture.x;
+      const dy = t.clientY - sheetGesture.y;
+      if (!sheetGesture.locked && !sheetGesture.rejected) {
+        if (Math.hypot(dx, dy) < 8) return;
+        const bodyAtTop = !inspectorBody || inspectorBody.scrollTop <= 1;
+        if (dy > 0 && dy > Math.abs(dx) * 1.15 && (sheetGesture.inHeader || bodyAtTop)) {
+          sheetGesture.locked = true;
+          beginInspectorDrag("close");
+        } else {
+          sheetGesture.rejected = true;
+          return;
+        }
+      }
+      if (!sheetGesture.locked) return;
+      event.preventDefault();
+      const now = performance.now();
+      const dt = Math.max(1, now - sheetGesture.lastTime);
+      sheetGesture.vy = (t.clientY - sheetGesture.lastY) / dt;
+      sheetGesture.lastY = t.clientY;
+      sheetGesture.lastTime = now;
+      moveInspectorDrag(dy);
+    }, { passive: false });
+    const endSheetGesture = (event) => {
+      if (!sheetGesture) return;
+      const g = sheetGesture;
+      sheetGesture = null;
+      if (!g.locked) return;
+      const t = event.changedTouches?.[0];
+      const dy = t ? t.clientY - g.y : g.lastY - g.y;
+      endInspectorDrag(dy, g.vy);
+    };
+    inspector.addEventListener("touchend", endSheetGesture, { passive: true });
+    inspector.addEventListener("touchcancel", endSheetGesture, { passive: true });
+  }
 
   viewer.addEventListener("cancel", (event) => {
     if (reducedMotion() || typeof photoFrame.animate !== "function") return;
@@ -1042,13 +1291,20 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     restoreFocusOnClose = false;
     closing = false;
     cancelAnims();
+    clearTimeout(inspectorHideTimer);
+    inspectorHideTimer = 0;
+    inspectorDragState = null;
+    inspectorRenderedItem = null;
     clearTimeout(zoomBadgeTimer);
     zoomBadge?.classList.remove("is-visible");
     syncSourceVisibility(null);
-    setInspector(false);
+    setInspector(false, { animate: false });
+    clearMobilePhotoLift();
+    inspector?.style.removeProperty("transform");
+    strip?.style.removeProperty("opacity");
     if (backdropEl) backdropEl.style.backgroundImage = "none";
     backdropDown = null;
-    viewer.classList.remove("is-entering", "is-closing", "is-flipping", "is-dragging");
+    viewer.classList.remove("is-entering", "is-closing", "is-flipping", "is-dragging", "is-inspector-dragging");
     viewer.style.removeProperty("--viewer-drag-alpha");
     viewer.style.removeProperty("--viewer-ambient");
     zoom.reset(false);
@@ -1081,7 +1337,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       const canFlip = Boolean(fromRect && animateOpen && typeof photoFrame.animate === "function");
       if (animateOpen) viewer.classList.add("is-entering");
       if (canFlip) viewer.classList.add("is-flipping");
-      setInspector(readInspectorPref());
+      setInspector(isMobileViewport() ? false : readInspectorPref(), { animate: false });
       if (!viewer.open) viewer.showModal();
       fitPhoto();
       syncStrip(startIndex, false);

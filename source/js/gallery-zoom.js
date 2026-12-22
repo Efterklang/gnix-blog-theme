@@ -82,7 +82,12 @@ export function attachGridZoom(host, surface, { isDisabled = () => false, isZoom
   return () => { clearTimeout(wheelSettleTimer); cancelAnimationFrame(frame); controller.abort(); };
 }
 
-export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSwipe, onDismiss, canSwipe } = {}) {
+export function attachViewerZoom(
+  viewer,
+  stage,
+  photoFrame,
+  { onZoomChange, onSwipe, onDismiss, canSwipe, canInspectorGesture, isInspectorOpen, onInspectorDragStart, onInspectorDragMove, onInspectorDragEnd } = {},
+) {
   const MIN = 1, MAX = 5, R_MIN = 0.84, R_MAX = 5.6, DOUBLE = 2.5;
   let scale = 1, tx = 0, ty = 0, pinch = null, drag = null, lastTap = null, gestureBase = 1, lastTouchAt = 0;
   const pointers = new Map();
@@ -130,7 +135,7 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
   stage.addEventListener("contextmenu", (e) => {
     if (e.pointerType === "touch" || pinch || Date.now() - lastTouchAt < 1500) e.preventDefault();
   });
-  stage.addEventListener("touchmove", (e) => { if (e.touches.length >= 2 || scale > 1.01 || drag?.mode === "dismiss" || drag?.mode === "swipe") e.preventDefault(); }, { passive: false });
+  stage.addEventListener("touchmove", (e) => { if (e.touches.length >= 2 || scale > 1.01 || drag?.mode === "dismiss" || drag?.mode === "swipe" || drag?.mode === "inspector-open" || drag?.mode === "inspector-close") e.preventDefault(); }, { passive: false });
   stage.addEventListener("pointerdown", (e) => {
     if (e.target.closest("a, button") || (e.pointerType === "mouse" && e.button !== 0)) return;
     photoFrame.classList.remove("is-animating");
@@ -168,10 +173,28 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
         apply(false);
       } else if (drag.type === "touch") {
         if (!drag.mode && Math.hypot(dx, dy) > 8) {
-          if (onDismiss && dy > 0 && dy > Math.abs(dx) * 1.25) drag.mode = "dismiss";
-          else if (onSwipe && Math.abs(dx) > Math.abs(dy) * 1.1) drag.mode = "swipe";
+          const mobileInspector = Boolean(canInspectorGesture?.());
+          const inspectorOpened = Boolean(isInspectorOpen?.());
+          if (mobileInspector && !inspectorOpened && dy < 0 && -dy > Math.abs(dx) * 1.2) {
+            drag.mode = "inspector-open";
+            onInspectorDragStart?.("open");
+          } else if (mobileInspector && inspectorOpened && dy > 0 && dy > Math.abs(dx) * 1.2) {
+            drag.mode = "inspector-close";
+            onInspectorDragStart?.("close");
+          } else if (onDismiss && !inspectorOpened && dy > 0 && dy > Math.abs(dx) * 1.25) {
+            drag.mode = "dismiss";
+          } else if (onSwipe && Math.abs(dx) > Math.abs(dy) * 1.1) {
+            drag.mode = "swipe";
+          }
         }
-        if (drag.mode === "dismiss") {
+        if (drag.mode === "inspector-open" || drag.mode === "inspector-close") {
+          const now = performance.now();
+          const dt = Math.max(1, now - drag.lastTime);
+          drag.vy = (e.clientY - drag.lastY) / dt;
+          drag.lastY = e.clientY;
+          drag.lastTime = now;
+          onInspectorDragMove?.(dy, drag.mode === "inspector-open" ? "open" : "close");
+        } else if (drag.mode === "dismiss") {
           const now = performance.now();
           const dt = Math.max(1, now - drag.lastTime);
           drag.vy = (e.clientY - drag.lastY) / dt;
@@ -212,6 +235,11 @@ export function attachViewerZoom(viewer, stage, photoFrame, { onZoomChange, onSw
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y, isTouch = drag.type === "touch", moved = drag.moved, mode = drag.mode, vx = drag.vx, vy = drag.vy;
       drag = null;
       viewer.classList.remove("is-panning", "is-dragging");
+      if (mode === "inspector-open" || mode === "inspector-close") {
+        lastTap = null;
+        onInspectorDragEnd?.(dy, vy, mode === "inspector-open" ? "open" : "close");
+        return;
+      }
       if (mode === "dismiss") {
         lastTap = null;
         if (dy > 95 || (dy > 42 && vy > 0.45)) {

@@ -492,7 +492,9 @@ module.exports = class extends Component {
                   <button type="button" class="gallery-viewer-edge gallery-viewer-edge--prev" data-viewer-previous-edge aria-label={LABELS.previous}>
                     <Icon name="chevron-left" size={20} />
                   </button>
-                  <figure class="gallery-viewer-photo" data-viewer-photo></figure>
+                  <div class="gallery-viewer-photo-slot" data-viewer-photo-slot>
+                    <figure class="gallery-viewer-photo" data-viewer-photo></figure>
+                  </div>
                   <div class="gallery-viewer-progress" data-viewer-loading hidden aria-hidden="true"></div>
                   <button type="button" class="gallery-viewer-edge gallery-viewer-edge--next" data-viewer-next-edge aria-label={LABELS.next}>
                     <Icon name="chevron-right" size={20} />
@@ -502,6 +504,7 @@ module.exports = class extends Component {
               </div>
 
               <aside id="gallery-viewer-inspector" class="gallery-viewer-inspector" data-viewer-inspector aria-label={LABELS.details} hidden>
+                <div class="gallery-viewer-inspector__handle" data-viewer-inspector-handle aria-hidden="true"></div>
                 <header class="gallery-viewer-inspector__head">
                   <h3 class="gallery-viewer-inspector__title">{LABELS.details}</h3>
                   <button type="button" class="gallery-viewer-inspector__close" data-viewer-inspector-close aria-label={LABELS.close}>
