@@ -1,5 +1,5 @@
 const { Component, isValidDate, parseISO } = require("../../include/util/common");
-const { encodeURL, stripHTML } = require("hexo-util");
+const { encodeURL, stripHTML } = require("../../include/util/text");
 
 const DESCRIPTION_LENGTH = 160;
 const IMAGE_TYPES = {

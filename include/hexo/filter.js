@@ -2,10 +2,23 @@ const fs = require("node:fs");
 const path = require("node:path");
 const yaml = require("js-yaml");
 
+const POST_RESERVED_KEYS = [
+  "title", "date", "updated", "comments", "layout", "_content", "source", "slug",
+  "photos", "link", "raw", "published", "content", "excerpt", "more", "path",
+  "permalink", "full_source", "asset_dir", "tags", "categories", "prev", "next",
+  "__post", "i18n_lang", "i18n_path", "i18n_key", "lang", "language", "markdown_path",
+];
+
+const PAGE_RESERVED_KEYS = [
+  "title", "date", "updated", "comments", "layout", "_content", "source", "path",
+  "raw", "content", "excerpt", "more", "permalink", "full_source", "__page",
+  "i18n_lang", "i18n_path", "i18n_key", "lang", "language",
+];
+
 module.exports = (hexo) => {
   const RESERVED_KEYS = {
-    post: Object.keys(require("hexo/dist/models/post")(hexo).paths),
-    page: Object.keys(require("hexo/dist/models/page")(hexo).paths),
+    post: POST_RESERVED_KEYS,
+    page: PAGE_RESERVED_KEYS,
   };
 
   function loadLayoutConfig(layout) {

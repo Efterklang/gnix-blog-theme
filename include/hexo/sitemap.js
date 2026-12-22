@@ -2,7 +2,7 @@
 // https://github.com/hexojs/hexo-generator-sitemap
 
 const { extname } = require("node:path");
-const { encodeURL, url_for } = require("hexo-util");
+const { encodeURL, urlFor } = require("../util/text");
 const { isEncrypted } = require("./encrypt");
 const { filterByLanguage, getLanguageKeys, getLocalizedTagPath, isI18nEnabled } = require("../util/i18n");
 
@@ -187,7 +187,7 @@ module.exports = (hexo) => {
       const xmlPath = sitemapConfig.path.find((p) => extname(p) === ".xml");
       if (!xmlPath) return data;
 
-      const tag = `<link rel="sitemap" type="application/xml" title="Sitemap" href="${url_for.call(this, xmlPath)}">`;
+      const tag = `<link rel="sitemap" type="application/xml" title="Sitemap" href="${urlFor(xmlPath)}">`;
       return data.replace(HEAD_RE, (str) => str.replace("</head>", `${tag}</head>`));
     });
   }

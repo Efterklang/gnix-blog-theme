@@ -1,4 +1,3 @@
-const path = require("node:path");
 const mermaidDiagram = require("./mdit/mermaid");
 const ratex = require("./mdit/ratex");
 const code = require("./mdit/shiki");
@@ -51,7 +50,6 @@ class MarkdownRenderer {
   }
 
   initPlugins() {
-    console.time("MarkdownIt: Load Default Plugins");
     this.md.use(this.titlebasedLink);
 
     if (this.config.defaultPlugins !== false) {
@@ -70,49 +68,6 @@ class MarkdownRenderer {
         .use(resolveDefault(anchor), {
           permalink: resolveDefault(anchor).permalink.headerLink(),
         });
-    }
-    console.timeEnd("MarkdownIt: Load Default Plugins");
-
-    console.time("MarkdownIt: Load User Plugins");
-    this.loadUserPlugins();
-    console.timeEnd("MarkdownIt: Load User Plugins");
-  }
-
-  resolvePluginFunction(plugin) {
-    if (plugin && typeof plugin.default === "function") return plugin.default;
-    if (typeof plugin === "function") return plugin;
-
-    if (plugin && typeof plugin === "object") {
-      for (const key in plugin) {
-        if (typeof plugin[key] === "function") return plugin[key];
-      }
-    }
-
-    return plugin;
-  }
-
-  loadUserPlugins() {
-    const plugins = this.config.plugins || [];
-    for (const pluginConfig of plugins) {
-      const isString = typeof pluginConfig === "string";
-      const pluginName = isString ? pluginConfig : pluginConfig.name;
-      const pluginOptions = isString ? {} : pluginConfig.options || {};
-
-      try {
-        const pluginPath = path.join(this.hexo.base_dir, "node_modules", pluginName);
-        const plugin = require(pluginPath);
-        const pluginFn = this.resolvePluginFunction(plugin);
-
-        this.md.use(pluginFn, pluginOptions);
-        if (process.env.DEBUG) {
-          console.log(`Successfully loaded plugin: ${pluginName}`);
-        }
-      } catch (error) {
-        console.warn(`Failed to load plugin: ${pluginName}`);
-        if (process.env.DEBUG) {
-          console.warn(`   Error: ${error}`);
-        }
-      }
     }
   }
 

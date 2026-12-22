@@ -39,7 +39,6 @@
     "@shikijs/transformers": "^4.5.0",
     "esbuild": "^0.28.2",
     "feedsmith": "^3.0.1",
-    "hexo-util": "^4.0.0",
     "inferno": "^10.0.0",
     "inferno-create-element": "^10.0.0",
     "inferno-server": "^10.0.0",
@@ -55,9 +54,6 @@
     "sharp": "^0.35.5",
     "shiki": "^4.5.0",
     "thumbhash": "^0.1.1"
-  },
-  "peerDependencies": {
-    "hexo": "^8.1.2"
   },
   "devDependencies": {}
 }

@@ -1,4 +1,4 @@
-const util = require("hexo-util");
+const util = require("../../util/text");
 const { filterByLanguage, getLanguageBasePath, getLanguageKeys, getLocalizedTagPath, isI18nEnabled } = require("../../util/i18n");
 const { isEncrypted } = require("../encrypt");
 

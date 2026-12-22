@@ -1,5 +1,5 @@
 const { Component, isValidDate, parseISO } = require("../../include/util/common");
-const { stripHTML, escapeHTML } = require("hexo-util");
+const { stripHTML, escapeHTML } = require("../../include/util/text");
 
 module.exports = class extends Component {
   render() {

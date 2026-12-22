@@ -1,6 +1,6 @@
 const { extname } = require("node:path");
 const { generateAtomFeed } = require("feedsmith");
-const { gravatar, full_url_for, encodeURL, url_for } = require("hexo-util");
+const { encodeURL, fullUrlFor, urlFor } = require("../util/text");
 const { isEncrypted } = require("./encrypt");
 
 const EXISTING_FEED_LINK_RE = /type=['|"]?application\/atom\+xml['|"]?/i;
@@ -47,10 +47,9 @@ module.exports = (hexo) => {
     if (url[url.length - 1] !== "/") url += "/";
 
     let icon = "";
-    if (iconConfig) icon = full_url_for.call(context, iconConfig);
-    else if (email) icon = gravatar(email);
+    if (iconConfig) icon = fullUrlFor(url, iconConfig);
 
-    const feedUrl = full_url_for.call(context, feedPath);
+    const feedUrl = fullUrlFor(url, feedPath);
     const currentYear = new Date().getFullYear();
 
     return {
@@ -115,12 +114,12 @@ module.exports = (hexo) => {
 
     return {
       title: post.title,
-      link: encodeURL(full_url_for.call(context, post.permalink)),
+      link: encodeURL(fullUrlFor(context.config.url, post.permalink)),
       author: post.author,
       description: composeItemDescription(post, feedConfig),
       published,
       updated: post.updated ? post.updated.toDate() : published,
-      enclosures: post.image && [{ url: full_url_for.call(context, post.image) }],
+      enclosures: post.image && [{ url: fullUrlFor(context.config.url, post.image) }],
       categories: composeItemCategories(post),
     };
   }
@@ -151,7 +150,7 @@ module.exports = (hexo) => {
         subtitle: feed.description,
         updated: feed.updated,
         links,
-        generator: { text: "Hexo", uri: "https://hexo.io/" },
+        generator: { text: "gnix" },
         icon: feed.icon,
         rights: feed.copyright,
         authors: feed.author.name && [feed.author],
@@ -188,7 +187,7 @@ module.exports = (hexo) => {
         return data;
       }
 
-      const autodiscoveryTag = `<link rel="alternate" href="${url_for.call(this, config.path)}" title="${hexo.config.title}" type="application/atom+xml">\n`;
+      const autodiscoveryTag = `<link rel="alternate" href="${urlFor(config.path)}" title="${hexo.config.title}" type="application/atom+xml">\n`;
 
       return data.replace(HEAD_RE, (str) => str.replace("</head>", `${autodiscoveryTag}</head>`));
     });

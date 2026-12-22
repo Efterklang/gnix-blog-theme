@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { slugize, stripHTML, unescapeHTML } = require("hexo-util");
+const { slugize, stripHTML, unescapeHTML } = require("../../util/text");
 const { isEncrypted } = require("../encrypt");
 
 const MARKDOWN_EXTENSIONS = new Set([".md", ".markdown"]);

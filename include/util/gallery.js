@@ -1,5 +1,5 @@
 const { createHash } = require("node:crypto");
-const { escapeHTML, unescapeHTML } = require("hexo-util");
+const { escapeHTML, unescapeHTML } = require("./text");
 
 function displayUrl(photo) {
   const url = new URL(photo.originalUrl);
