@@ -77,7 +77,6 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   const strip = viewer.querySelector("[data-viewer-strip]");
   const inspector = viewer.querySelector("[data-viewer-inspector]");
   const inspectorHead = inspector?.querySelector(".gallery-viewer-inspector__head");
-  const inspectorHandle = inspector?.querySelector("[data-viewer-inspector-handle]");
   const inspectorToggle = viewer.querySelector("[data-viewer-inspector-toggle]");
   const inspectorClose = viewer.querySelector("[data-viewer-inspector-close]");
   const inspectorBody = viewer.querySelector("[data-viewer-inspector-body]");
@@ -106,9 +105,11 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   let activeThumb = null;
   let stripObserver = null;
   let inspectorOpen = false;
+  let chromeVisible = false;
   let inspectorRenderedItem = null;
   let inspectorHideTimer = 0;
   let inspectorDragState = null;
+  let suppressStripClickUntil = 0;
   let histToken = 0;
   let miniMapToken = 0;
   let miniMapInstance = null;
@@ -593,7 +594,8 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
 
   function getMobileSheetHeight() {
     const measured = inspector?.offsetHeight || 0;
-    return measured > 80 ? measured : Math.round(window.innerHeight * 0.56);
+    const vh = viewer.clientHeight || window.innerHeight;
+    return measured > 80 ? measured : Math.round(vh * 0.56);
   }
 
   function computeMobilePhotoLift(sheetHeight = getMobileSheetHeight()) {
@@ -603,9 +605,11 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     const frameH = photoFrame.offsetHeight || 0;
     if (stageRect.height < 10 || frameH < 10 || frameW < 10) return { shiftY: 0, scale: 1 };
 
+    const viewerRect = viewer.getBoundingClientRect();
+    const viewerBottom = viewerRect.height > 10 ? viewerRect.bottom : window.innerHeight;
     const toolbarBottom = toolbarEl ? toolbarEl.getBoundingClientRect().bottom : stageRect.top + 48;
     const topInset = Math.max(toolbarBottom + 10, stageRect.top + 12);
-    const sheetTop = window.innerHeight - sheetHeight;
+    const sheetTop = viewerBottom - sheetHeight;
     const bottomInset = Math.max(topInset + 64, sheetTop - 12);
     const availH = Math.max(64, bottomInset - topInset);
 
@@ -659,8 +663,8 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     const { direction, sheetHeight } = inspectorDragState;
     inspectorDragState = null;
     const shouldOpen = direction === "open"
-      ? -dy / sheetHeight > 0.22 || vy < -0.35
-      : !(dy / sheetHeight > 0.22 || vy > 0.35);
+      ? -dy > 52 || -dy / sheetHeight > 0.18 || vy < -0.25
+      : !(dy > 52 || dy / sheetHeight > 0.18 || vy > 0.25);
     // Commit current dragged frame so CSS transitions smoothly from the finger release point.
     void inspector.offsetHeight;
     viewer.classList.remove("is-inspector-dragging");
@@ -793,10 +797,18 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     img.src = target.src;
   }
 
+  function setChromeVisible(visible) {
+    chromeVisible = Boolean(visible);
+    viewer.classList.toggle("is-chrome-visible", chromeVisible);
+  }
+
   function updateZoomUi(scale, interactive = false) {
     const zoomed = scale > 1.02;
     if (zoomed) {
-      if (inspectorOpen && isMobileViewport()) setInspector(false, { persist: false });
+      if (isMobileViewport()) {
+        if (inspectorOpen) setInspector(false, { persist: false });
+        if (chromeVisible) setChromeVisible(false);
+      }
       stepAnim?.cancel();
       stepAnim = null;
       if (flipAnim) {
@@ -822,6 +834,14 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     onZoomChange: updateZoomUi,
     onSwipe: (dir) => show(active + dir, dir),
     onDismiss: () => requestClose(),
+    onTap: () => {
+      if (!isMobileViewport()) return;
+      if (inspectorOpen) {
+        setInspector(false, { persist: true });
+      } else {
+        setChromeVisible(!chromeVisible);
+      }
+    },
     canSwipe: (dir) => active + dir >= 0 && active + dir < items.length,
     canInspectorGesture: () => Boolean(inspector) && isMobileViewport(),
     isInspectorOpen: () => inspectorOpen,
@@ -928,6 +948,11 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   }
 
   strip?.addEventListener("click", (event) => {
+    if (Date.now() < suppressStripClickUntil) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const btn = event.target.closest("[data-strip-index]");
     if (!btn) return;
     const index = Number(btn.dataset.stripIndex);
@@ -1143,19 +1168,36 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   closeBtn?.addEventListener("click", requestClose);
 
   stage?.addEventListener("pointerdown", (event) => {
-    backdropDown = event.target === stage && zoom.getScale() <= 1.02 ? { x: event.clientX, y: event.clientY } : null;
+    if (event.pointerType === "touch" || event.target.closest("a, button")) {
+      backdropDown = null;
+      return;
+    }
+    const eligible = isMobileViewport() ? zoom.getScale() <= 1.02 : event.target === stage && zoom.getScale() <= 1.02;
+    backdropDown = eligible ? { x: event.clientX, y: event.clientY } : null;
   }, { capture: true });
   stage?.addEventListener("click", (event) => {
     const start = backdropDown;
     backdropDown = null;
     if (!start || zoom.getScale() > 1.02) return;
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) return;
-    if (isMobileViewport() && inspectorOpen) {
-      setInspector(false, { persist: true });
+    if (isMobileViewport()) {
+      if (inspectorOpen) setInspector(false, { persist: true });
+      else setChromeVisible(!chromeVisible);
       return;
     }
     requestClose();
   });
+
+  function recordVerticalVelocity(state, clientY) {
+    const now = performance.now();
+    const stepY = clientY - state.lastY;
+    const dt = now - state.lastTime;
+    if (Math.abs(stepY) >= 0.5 && dt > 0) {
+      state.vy = stepY / dt;
+      state.lastY = clientY;
+      state.lastTime = now;
+    }
+  }
 
   // Mobile gesture 1: swipe up from the bottom filmstrip to summon the inspector sheet.
   if (strip && inspector) {
@@ -1163,16 +1205,20 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     strip.addEventListener("touchstart", (event) => {
       if (!isMobileViewport() || inspectorOpen || event.touches.length !== 1) return;
       const t = event.touches[0];
-      stripGesture = { x: t.clientX, y: t.clientY, lastY: t.clientY, lastTime: performance.now(), vy: 0, locked: false, horizontal: false };
+      stripGesture = { source: "touch", x: t.clientX, y: t.clientY, lastY: t.clientY, lastTime: performance.now(), vy: 0, locked: false, horizontal: false };
     }, { passive: true });
     strip.addEventListener("touchmove", (event) => {
-      if (!stripGesture || event.touches.length !== 1) return;
+      if (!stripGesture || stripGesture.source !== "touch" || event.touches.length !== 1) return;
       const t = event.touches[0];
       const dx = t.clientX - stripGesture.x;
       const dy = t.clientY - stripGesture.y;
       if (!stripGesture.locked && !stripGesture.horizontal) {
-        if (Math.hypot(dx, dy) < 8) return;
-        if (dy < 0 && -dy > Math.abs(dx) * 1.25) {
+        // Prevent early vertical scroll/bounce as soon as upward intent appears on 120Hz touchscreens.
+        if (dy < -2 && -dy >= Math.abs(dx)) {
+          if (event.cancelable) event.preventDefault();
+        }
+        if (Math.hypot(dx, dy) < 5) return;
+        if (dy < 0 && -dy > Math.abs(dx) * 1.05) {
           stripGesture.locked = true;
           beginInspectorDrag("open");
         } else {
@@ -1181,25 +1227,58 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
         }
       }
       if (!stripGesture.locked) return;
-      event.preventDefault();
-      const now = performance.now();
-      const dt = Math.max(1, now - stripGesture.lastTime);
-      stripGesture.vy = (t.clientY - stripGesture.lastY) / dt;
-      stripGesture.lastY = t.clientY;
-      stripGesture.lastTime = now;
+      if (event.cancelable) event.preventDefault();
+      recordVerticalVelocity(stripGesture, t.clientY);
       moveInspectorDrag(dy);
     }, { passive: false });
-    const endStripGesture = (event) => {
-      if (!stripGesture) return;
+    const endStripTouch = (event) => {
+      if (!stripGesture || stripGesture.source !== "touch") return;
       const g = stripGesture;
       stripGesture = null;
       if (!g.locked) return;
+      suppressStripClickUntil = Date.now() + 350;
       const t = event.changedTouches?.[0];
       const dy = t ? t.clientY - g.y : g.lastY - g.y;
       endInspectorDrag(dy, g.vy);
     };
-    strip.addEventListener("touchend", endStripGesture, { passive: true });
-    strip.addEventListener("touchcancel", endStripGesture, { passive: true });
+    strip.addEventListener("touchend", endStripTouch, { passive: true });
+    strip.addEventListener("touchcancel", endStripTouch, { passive: true });
+
+    // Mouse/pen fallback on narrow viewports (<900px, e.g. responsive desktop / stylus)
+    strip.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "touch" || event.button !== 0 || !isMobileViewport() || inspectorOpen) return;
+      stripGesture = { source: "pointer", id: event.pointerId, x: event.clientX, y: event.clientY, lastY: event.clientY, lastTime: performance.now(), vy: 0, locked: false, horizontal: false };
+      strip.setPointerCapture?.(event.pointerId);
+    });
+    strip.addEventListener("pointermove", (event) => {
+      if (!stripGesture || stripGesture.source !== "pointer" || stripGesture.id !== event.pointerId) return;
+      const dx = event.clientX - stripGesture.x;
+      const dy = event.clientY - stripGesture.y;
+      if (!stripGesture.locked && !stripGesture.horizontal) {
+        if (Math.hypot(dx, dy) < 6) return;
+        if (dy < 0 && -dy > Math.abs(dx) * 1.05) {
+          stripGesture.locked = true;
+          beginInspectorDrag("open");
+        } else {
+          stripGesture.horizontal = true;
+          return;
+        }
+      }
+      if (!stripGesture.locked) return;
+      recordVerticalVelocity(stripGesture, event.clientY);
+      moveInspectorDrag(dy);
+    });
+    const endStripPointer = (event) => {
+      if (!stripGesture || stripGesture.source !== "pointer" || stripGesture.id !== event.pointerId) return;
+      const g = stripGesture;
+      stripGesture = null;
+      if (strip.hasPointerCapture?.(event.pointerId)) strip.releasePointerCapture(event.pointerId);
+      if (!g.locked) return;
+      suppressStripClickUntil = Date.now() + 350;
+      endInspectorDrag(event.clientY - g.y, g.vy);
+    };
+    strip.addEventListener("pointerup", endStripPointer);
+    strip.addEventListener("pointercancel", endStripPointer);
   }
 
   // Mobile gesture 2: swipe down on the inspector handle/header (or scrolled-to-top body) to dismiss it.
@@ -1209,20 +1288,70 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       if (!isMobileViewport() || !inspectorOpen || event.touches.length !== 1) return;
       if (event.target.closest("a, button")) return;
       const t = event.touches[0];
-      const inHeader = Boolean(inspectorHandle?.contains(event.target) || inspectorHead?.contains(event.target));
+      const inHeader = Boolean(inspectorHead?.contains(event.target));
       const atTop = !inspectorBody || inspectorBody.scrollTop <= 1;
       if (!inHeader && !atTop) return;
-      sheetGesture = { x: t.clientX, y: t.clientY, lastY: t.clientY, lastTime: performance.now(), vy: 0, inHeader, locked: false, rejected: false };
+      sheetGesture = { source: "touch", x: t.clientX, y: t.clientY, lastY: t.clientY, lastTime: performance.now(), vy: 0, inHeader, locked: false, rejected: false };
     }, { passive: true });
     inspector.addEventListener("touchmove", (event) => {
-      if (!sheetGesture || event.touches.length !== 1) return;
+      if (!sheetGesture || sheetGesture.source !== "touch" || event.touches.length !== 1) return;
       const t = event.touches[0];
       const dx = t.clientX - sheetGesture.x;
       const dy = t.clientY - sheetGesture.y;
       if (!sheetGesture.locked && !sheetGesture.rejected) {
-        if (Math.hypot(dx, dy) < 8) return;
         const bodyAtTop = !inspectorBody || inspectorBody.scrollTop <= 1;
-        if (dy > 0 && dy > Math.abs(dx) * 1.15 && (sheetGesture.inHeader || bodyAtTop)) {
+        // On iOS Safari / Android Chrome, native overscroll locks on the very first unprevented touchmove.
+        // Prevent immediately when pulling downward at scrollTop <= 1 (or anywhere on handle/header).
+        if (dy > 0 && dy >= Math.abs(dx) && (sheetGesture.inHeader || bodyAtTop)) {
+          if (event.cancelable) event.preventDefault();
+          if (dy >= 4) {
+            sheetGesture.locked = true;
+            beginInspectorDrag("close");
+          } else {
+            return;
+          }
+        } else if (dy < -2 || Math.abs(dx) > 6) {
+          sheetGesture.rejected = true;
+          return;
+        } else {
+          return;
+        }
+      }
+      if (!sheetGesture.locked) return;
+      if (event.cancelable) event.preventDefault();
+      recordVerticalVelocity(sheetGesture, t.clientY);
+      moveInspectorDrag(dy);
+    }, { passive: false });
+    const endSheetTouch = (event) => {
+      if (!sheetGesture || sheetGesture.source !== "touch") return;
+      const g = sheetGesture;
+      sheetGesture = null;
+      if (!g.locked) return;
+      const t = event.changedTouches?.[0];
+      const dy = t ? t.clientY - g.y : g.lastY - g.y;
+      endInspectorDrag(dy, g.vy);
+    };
+    inspector.addEventListener("touchend", endSheetTouch, { passive: true });
+    inspector.addEventListener("touchcancel", endSheetTouch, { passive: true });
+
+    // Mouse/pen fallback on narrow viewports (<900px) via handle/header (or top of body)
+    inspector.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "touch" || event.button !== 0 || !isMobileViewport() || !inspectorOpen) return;
+      if (event.target.closest("a, button")) return;
+      const inHeader = Boolean(inspectorHead?.contains(event.target));
+      const atTop = !inspectorBody || inspectorBody.scrollTop <= 1;
+      if (!inHeader && !atTop) return;
+      sheetGesture = { source: "pointer", id: event.pointerId, x: event.clientX, y: event.clientY, lastY: event.clientY, lastTime: performance.now(), vy: 0, inHeader, locked: false, rejected: false };
+      inspector.setPointerCapture?.(event.pointerId);
+    });
+    inspector.addEventListener("pointermove", (event) => {
+      if (!sheetGesture || sheetGesture.source !== "pointer" || sheetGesture.id !== event.pointerId) return;
+      const dx = event.clientX - sheetGesture.x;
+      const dy = event.clientY - sheetGesture.y;
+      if (!sheetGesture.locked && !sheetGesture.rejected) {
+        if (Math.hypot(dx, dy) < 5) return;
+        const bodyAtTop = !inspectorBody || inspectorBody.scrollTop <= 1;
+        if (dy > 0 && dy > Math.abs(dx) * 1.05 && (sheetGesture.inHeader || bodyAtTop)) {
           sheetGesture.locked = true;
           beginInspectorDrag("close");
         } else {
@@ -1231,26 +1360,26 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
         }
       }
       if (!sheetGesture.locked) return;
-      event.preventDefault();
-      const now = performance.now();
-      const dt = Math.max(1, now - sheetGesture.lastTime);
-      sheetGesture.vy = (t.clientY - sheetGesture.lastY) / dt;
-      sheetGesture.lastY = t.clientY;
-      sheetGesture.lastTime = now;
+      recordVerticalVelocity(sheetGesture, event.clientY);
       moveInspectorDrag(dy);
-    }, { passive: false });
-    const endSheetGesture = (event) => {
-      if (!sheetGesture) return;
+    });
+    const endSheetPointer = (event) => {
+      if (!sheetGesture || sheetGesture.source !== "pointer" || sheetGesture.id !== event.pointerId) return;
       const g = sheetGesture;
       sheetGesture = null;
+      if (inspector.hasPointerCapture?.(event.pointerId)) inspector.releasePointerCapture(event.pointerId);
       if (!g.locked) return;
-      const t = event.changedTouches?.[0];
-      const dy = t ? t.clientY - g.y : g.lastY - g.y;
-      endInspectorDrag(dy, g.vy);
+      endInspectorDrag(event.clientY - g.y, g.vy);
     };
-    inspector.addEventListener("touchend", endSheetGesture, { passive: true });
-    inspector.addEventListener("touchcancel", endSheetGesture, { passive: true });
+    inspector.addEventListener("pointerup", endSheetPointer);
+    inspector.addEventListener("pointercancel", endSheetPointer);
   }
+
+  window.visualViewport?.addEventListener("resize", () => {
+    if (viewer.open && inspectorOpen && isMobileViewport() && !inspectorDragState) {
+      fitPhoto();
+    }
+  }, { passive: true });
 
   viewer.addEventListener("cancel", (event) => {
     if (reducedMotion() || typeof photoFrame.animate !== "function") return;
@@ -1299,12 +1428,13 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     zoomBadge?.classList.remove("is-visible");
     syncSourceVisibility(null);
     setInspector(false, { animate: false });
+    setChromeVisible(false);
     clearMobilePhotoLift();
     inspector?.style.removeProperty("transform");
     strip?.style.removeProperty("opacity");
     if (backdropEl) backdropEl.style.backgroundImage = "none";
     backdropDown = null;
-    viewer.classList.remove("is-entering", "is-closing", "is-flipping", "is-dragging", "is-inspector-dragging");
+    viewer.classList.remove("is-entering", "is-closing", "is-flipping", "is-dragging", "is-inspector-dragging", "is-chrome-visible");
     viewer.style.removeProperty("--viewer-drag-alpha");
     viewer.style.removeProperty("--viewer-ambient");
     zoom.reset(false);
@@ -1325,6 +1455,10 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       if (!list?.length) return;
       closing = false;
       cancelAnims();
+      viewer.classList.remove("is-closing", "is-flipping", "is-dragging", "is-inspector-dragging");
+      viewer.style.removeProperty("--viewer-drag-alpha");
+      inspector?.style.removeProperty("transform");
+      strip?.style.removeProperty("opacity");
       const fromRect = visibleRectOf(triggerEl);
       restoreFocusOnClose = Boolean(triggerEl?.matches?.(":focus-visible"));
       items = list;
@@ -1337,6 +1471,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       const canFlip = Boolean(fromRect && animateOpen && typeof photoFrame.animate === "function");
       if (animateOpen) viewer.classList.add("is-entering");
       if (canFlip) viewer.classList.add("is-flipping");
+      setChromeVisible(false);
       setInspector(isMobileViewport() ? false : readInspectorPref(), { animate: false });
       if (!viewer.open) viewer.showModal();
       fitPhoto();

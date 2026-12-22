@@ -86,10 +86,10 @@ export function attachViewerZoom(
   viewer,
   stage,
   photoFrame,
-  { onZoomChange, onSwipe, onDismiss, canSwipe, canInspectorGesture, isInspectorOpen, onInspectorDragStart, onInspectorDragMove, onInspectorDragEnd } = {},
+  { onZoomChange, onSwipe, onDismiss, onTap, canSwipe, canInspectorGesture, isInspectorOpen, onInspectorDragStart, onInspectorDragMove, onInspectorDragEnd } = {},
 ) {
   const MIN = 1, MAX = 5, R_MIN = 0.84, R_MAX = 5.6, DOUBLE = 2.5;
-  let scale = 1, tx = 0, ty = 0, pinch = null, drag = null, lastTap = null, gestureBase = 1, lastTouchAt = 0;
+  let scale = 1, tx = 0, ty = 0, pinch = null, drag = null, lastTap = null, tapTimer = 0, gestureBase = 1, lastTouchAt = 0;
   const pointers = new Map();
 
   function clampPan(s, x, y) {
@@ -109,6 +109,9 @@ export function attachViewerZoom(
   photoFrame.addEventListener("transitionend", () => photoFrame.classList.remove("is-animating"));
 
   function reset(animate = false) {
+    clearTimeout(tapTimer);
+    tapTimer = 0;
+    lastTap = null;
     scale = 1; tx = 0; ty = 0; pinch = null; drag = null; pointers.clear();
     viewer.classList.remove("is-panning", "is-dragging");
     viewer.style.removeProperty("--viewer-drag-alpha");
@@ -135,13 +138,20 @@ export function attachViewerZoom(
   stage.addEventListener("contextmenu", (e) => {
     if (e.pointerType === "touch" || pinch || Date.now() - lastTouchAt < 1500) e.preventDefault();
   });
-  stage.addEventListener("touchmove", (e) => { if (e.touches.length >= 2 || scale > 1.01 || drag?.mode === "dismiss" || drag?.mode === "swipe" || drag?.mode === "inspector-open" || drag?.mode === "inspector-close") e.preventDefault(); }, { passive: false });
+  // Stage is a fullscreen lightbox: always prevent native scroll/pull-to-refresh on touchmove
+  // so mobile Safari/Chrome never cancel pointermove streams before gesture direction locks.
+  stage.addEventListener("touchmove", (e) => {
+    if (viewer.open && !e.target.closest?.("a, button")) e.preventDefault();
+  }, { passive: false });
   stage.addEventListener("pointerdown", (e) => {
     if (e.target.closest("a, button") || (e.pointerType === "mouse" && e.button !== 0)) return;
     photoFrame.classList.remove("is-animating");
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
     stage.setPointerCapture?.(e.pointerId);
     if (pointers.size === 2) {
+      if (drag && (drag.mode === "inspector-open" || drag.mode === "inspector-close")) {
+        onInspectorDragEnd?.(0, 0, drag.mode === "inspector-open" ? "open" : "close");
+      }
       drag = null;
       const m = pairMetrics(), r = stage.getBoundingClientRect();
       pinch = { ...m, cx: r.left + r.width / 2, cy: r.top + r.height / 2, scale, tx, ty };
@@ -167,39 +177,45 @@ export function attachViewerZoom(
     if (drag && drag.id === e.pointerId) {
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) drag.moved = true;
+      const mobileInspector = Boolean(canInspectorGesture?.());
       if (scale > 1.01) {
         const p = clampPan(scale, drag.tx + dx, drag.ty + dy);
         tx = p.x; ty = p.y;
         apply(false);
-      } else if (drag.type === "touch") {
-        if (!drag.mode && Math.hypot(dx, dy) > 8) {
-          const mobileInspector = Boolean(canInspectorGesture?.());
+      } else if (drag.type === "touch" || drag.type === "pen" || mobileInspector) {
+        if (!drag.mode && Math.hypot(dx, dy) > 6) {
           const inspectorOpened = Boolean(isInspectorOpen?.());
-          if (mobileInspector && !inspectorOpened && dy < 0 && -dy > Math.abs(dx) * 1.2) {
+          if (mobileInspector && !inspectorOpened && dy < 0 && -dy > Math.abs(dx) * 1.05) {
             drag.mode = "inspector-open";
             onInspectorDragStart?.("open");
-          } else if (mobileInspector && inspectorOpened && dy > 0 && dy > Math.abs(dx) * 1.2) {
+          } else if (mobileInspector && inspectorOpened && dy > 0 && dy > Math.abs(dx) * 1.05) {
             drag.mode = "inspector-close";
             onInspectorDragStart?.("close");
-          } else if (onDismiss && !inspectorOpened && dy > 0 && dy > Math.abs(dx) * 1.25) {
+          } else if (drag.type === "touch" && onDismiss && !inspectorOpened && dy > 0 && dy > Math.abs(dx) * 1.25) {
             drag.mode = "dismiss";
-          } else if (onSwipe && Math.abs(dx) > Math.abs(dy) * 1.1) {
+          } else if (drag.type === "touch" && onSwipe && Math.abs(dx) > Math.abs(dy) * 1.1) {
             drag.mode = "swipe";
           }
         }
         if (drag.mode === "inspector-open" || drag.mode === "inspector-close") {
           const now = performance.now();
-          const dt = Math.max(1, now - drag.lastTime);
-          drag.vy = (e.clientY - drag.lastY) / dt;
-          drag.lastY = e.clientY;
-          drag.lastTime = now;
+          const stepY = e.clientY - drag.lastY;
+          const dt = now - drag.lastTime;
+          if (Math.abs(stepY) >= 0.5 && dt > 0) {
+            drag.vy = stepY / dt;
+            drag.lastY = e.clientY;
+            drag.lastTime = now;
+          }
           onInspectorDragMove?.(dy, drag.mode === "inspector-open" ? "open" : "close");
         } else if (drag.mode === "dismiss") {
           const now = performance.now();
-          const dt = Math.max(1, now - drag.lastTime);
-          drag.vy = (e.clientY - drag.lastY) / dt;
-          drag.lastY = e.clientY;
-          drag.lastTime = now;
+          const stepY = e.clientY - drag.lastY;
+          const dt = now - drag.lastTime;
+          if (Math.abs(stepY) >= 0.5 && dt > 0) {
+            drag.vy = stepY / dt;
+            drag.lastY = e.clientY;
+            drag.lastTime = now;
+          }
           const pullY = Math.max(0, dy);
           const pullX = dx * 0.35;
           const pullScale = Math.max(0.82, 1 - pullY / 920);
@@ -209,10 +225,13 @@ export function attachViewerZoom(
           photoFrame.style.transform = `translate3d(${pullX}px, ${pullY}px, 0) scale(${pullScale})`;
         } else if (drag.mode === "swipe") {
           const now = performance.now();
-          const dt = Math.max(1, now - drag.lastTime);
-          drag.vx = (e.clientX - drag.lastX) / dt;
-          drag.lastX = e.clientX;
-          drag.lastTime = now;
+          const stepX = e.clientX - drag.lastX;
+          const dt = now - drag.lastTime;
+          if (Math.abs(stepX) >= 0.5 && dt > 0) {
+            drag.vx = stepX / dt;
+            drag.lastX = e.clientX;
+            drag.lastTime = now;
+          }
           const dir = dx < 0 ? 1 : -1;
           const allowed = !canSwipe || canSwipe(dir);
           const pullX = allowed ? dx : dx * 0.26;
@@ -262,10 +281,26 @@ export function attachViewerZoom(
         return;
       }
       if (scale <= 1.01 && isTouch && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { onSwipe?.(dx < 0 ? 1 : -1); lastTap = null; return; }
-      if (isTouch && !moved) {
+      if (isTouch && !moved && e.type === "pointerup") {
         const now = Date.now();
-        if (lastTap && now - lastTap.time < 300 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 28) { lastTap = null; toggleDouble(e.clientX, e.clientY); }
-        else lastTap = { time: now, x: e.clientX, y: e.clientY };
+        if (lastTap && now - lastTap.time < 280 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 28) {
+          clearTimeout(tapTimer);
+          tapTimer = 0;
+          lastTap = null;
+          toggleDouble(e.clientX, e.clientY);
+        } else {
+          lastTap = { time: now, x: e.clientX, y: e.clientY };
+          clearTimeout(tapTimer);
+          if (isInspectorOpen?.()) {
+            lastTap = null;
+            onTap?.(e);
+          } else if (onTap) {
+            tapTimer = setTimeout(() => {
+              tapTimer = 0;
+              onTap(e);
+            }, 240);
+          }
+        }
       }
     }
   };

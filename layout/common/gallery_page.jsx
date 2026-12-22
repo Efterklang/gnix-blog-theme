@@ -482,7 +482,7 @@ module.exports = class extends Component {
                         aria-expanded="false"
                         aria-controls="gallery-viewer-inspector"
                       >
-                        <Icon name="panel-right" size={16} />
+                        <Icon name="braces" size={16} />
                       </button>
                       <button type="button" data-viewer-close aria-label={LABELS.close} title={LABELS.close} autofocus>
                         <Icon name="x" size={17} />
@@ -504,7 +504,6 @@ module.exports = class extends Component {
               </div>
 
               <aside id="gallery-viewer-inspector" class="gallery-viewer-inspector" data-viewer-inspector aria-label={LABELS.details} hidden>
-                <div class="gallery-viewer-inspector__handle" data-viewer-inspector-handle aria-hidden="true"></div>
                 <header class="gallery-viewer-inspector__head">
                   <h3 class="gallery-viewer-inspector__title">{LABELS.details}</h3>
                   <button type="button" class="gallery-viewer-inspector__close" data-viewer-inspector-close aria-label={LABELS.close}>

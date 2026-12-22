@@ -339,6 +339,8 @@ const SMALL_WORDS = new Set([
 function toTitleCase(str) {
   if (!str || typeof str !== "string") return str;
   return str.replace(/[A-Za-z0-9\u00C0-\u00FF]+[^\s-]*/g, (match, index, title) => {
+    // Preserve code/path/pseudo-selector tokens like :where, /proc, .env
+    if (index > 0 && /[:/.\\]/.test(title.charAt(index - 1))) return match;
     if (
       index > 0 &&
       index + match.length !== title.length &&
