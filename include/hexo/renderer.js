@@ -9,6 +9,7 @@ const getImageMetadata = require("./image");
 const anchor = require("markdown-it-anchor");
 const footnote = require("markdown-it-footnote");
 const footnoteTooltip = require("./mdit/footnote-tooltip");
+const revisit = require("./mdit/revisit");
 const mark = require("markdown-it-mark");
 const taskLists = require("markdown-it-task-lists");
 const createTitlebasedLink = require("./mdit/titlebased-link");
@@ -56,6 +57,7 @@ class MarkdownRenderer {
       this.md
         .use(resolveDefault(footnote))
         .use(footnoteTooltip)
+        .use(revisit)
         .use(resolveDefault(mark))
         .use(resolveDefault(taskLists))
         .use(resolveDefault(code), this.config.code_options)

@@ -115,6 +115,7 @@ function showFootnoteTooltip(ref) {
   // Older browsers retain the ordinary footnote link.
   if (!link || !tooltip?.showPopover) return;
   closeFootnoteTooltip();
+  closeRevisitPopover();
   tooltip.setAttribute("popover", "manual");
   if (!tooltip.id) {
     tooltip.id = `footnote-preview-${++footnoteTooltipId}`;
@@ -178,6 +179,136 @@ function handleFootnoteTooltipClick(event) {
   event.preventDefault();
   if (openFootnoteRef === ref) closeFootnoteTooltip();
   else showFootnoteTooltip(ref);
+}
+
+// #endregion
+
+// #region revisit annotation ("旧事重提" click popover)
+
+let openRevisitEl = null;
+let revisitPositionFrame = null;
+let revisitResizeObserver = null;
+let revisitPopoverId = 0;
+
+function closeRevisitPopover(restoreFocus = false) {
+  cancelAnimationFrame(revisitPositionFrame);
+  revisitPositionFrame = null;
+  revisitResizeObserver?.disconnect();
+  if (!openRevisitEl) return;
+
+  const host = openRevisitEl;
+  const trigger = host.querySelector(":scope > .revisit-trigger");
+  const popover = host.querySelector(":scope > .revisit-popover");
+  const hadFocus = popover?.contains(document.activeElement);
+  openRevisitEl = null;
+  host.classList.remove("is-open");
+  trigger?.setAttribute("aria-expanded", "false");
+  if (popover?.matches(":popover-open")) popover.hidePopover();
+  if (restoreFocus && hadFocus) trigger?.focus({ preventScroll: true });
+}
+
+function positionRevisitPopover() {
+  if (!openRevisitEl) return;
+  const host = openRevisitEl;
+  const trigger = host.querySelector(":scope > .revisit-trigger");
+  const popover = host.querySelector(":scope > .revisit-popover");
+  if (!host.isConnected || !trigger || !popover?.matches(":popover-open")) {
+    closeRevisitPopover();
+    return;
+  }
+
+  const list = popover.querySelector(".revisit-popover__list");
+  const scrollTop = list ? list.scrollTop : popover.scrollTop;
+  for (const property of ["left", "top", "max-width", "max-height"]) popover.style.removeProperty(property);
+  // Touch devices show a fixed bottom card (outside ancestor clipping/transforms).
+  if (!window.matchMedia(FOOTNOTE_HOVER_TOOLTIP_MEDIA).matches) return;
+
+  const rect = trigger.getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const margin = 12;
+  const gap = 8;
+  const minLeft = (viewport?.offsetLeft || 0) + margin;
+  const minTop = (viewport?.offsetTop || 0) + margin;
+  const maxRight = minLeft + (viewport?.width || document.documentElement.clientWidth) - margin * 2;
+  const maxBottom = minTop + (viewport?.height || window.innerHeight) - margin * 2;
+  if (rect.bottom < minTop || rect.top > maxBottom || rect.right < minLeft || rect.left > maxRight) {
+    closeRevisitPopover();
+    return;
+  }
+
+  popover.style.maxWidth = `min(24rem, ${maxRight - minLeft}px)`;
+  const above = Math.max(0, rect.top - minTop - gap);
+  const below = Math.max(0, maxBottom - rect.bottom - gap);
+  const placeBelow = below >= popover.offsetHeight || below >= above;
+  popover.style.maxHeight = `${Math.max(120, placeBelow ? below : above)}px`;
+  const left = Math.max(minLeft, Math.min(rect.left + rect.width / 2 - popover.offsetWidth / 2, maxRight - popover.offsetWidth));
+  const top = placeBelow ? rect.bottom + gap : rect.top - gap - popover.offsetHeight;
+  popover.style.left = `${left}px`;
+  popover.style.top = `${Math.max(minTop, Math.min(top, maxBottom - popover.offsetHeight))}px`;
+  if (list) list.scrollTop = scrollTop;
+  else popover.scrollTop = scrollTop;
+}
+
+function scheduleRevisitPosition(event) {
+  if (event?.type === "scroll" && event.target?.closest?.(".revisit-popover")) return;
+  if (!openRevisitEl || revisitPositionFrame != null) return;
+  revisitPositionFrame = requestAnimationFrame(() => {
+    revisitPositionFrame = null;
+    positionRevisitPopover();
+  });
+}
+
+function showRevisitPopover(host) {
+  if (openRevisitEl === host) return;
+  const trigger = host.querySelector(":scope > .revisit-trigger");
+  const popover = host.querySelector(":scope > .revisit-popover");
+  if (!trigger || !popover?.showPopover) return;
+  closeFootnoteTooltip();
+  closeRevisitPopover();
+  popover.setAttribute("popover", "manual");
+  if (!popover.id) {
+    popover.id = `revisit-popover-${++revisitPopoverId}`;
+    popover.addEventListener("toggle", () => {
+      if (openRevisitEl === host && !popover.matches(":popover-open")) closeRevisitPopover();
+    });
+  }
+  trigger.setAttribute("aria-controls", popover.id);
+  trigger.setAttribute("aria-expanded", "true");
+  host.classList.add("is-open");
+  popover.showPopover();
+  openRevisitEl = host;
+  positionRevisitPopover();
+  if (openRevisitEl && window.ResizeObserver) {
+    revisitResizeObserver ||= new ResizeObserver(scheduleRevisitPosition);
+    revisitResizeObserver.observe(popover);
+    const content = host.closest(".content");
+    if (content) revisitResizeObserver.observe(content);
+  }
+}
+
+function handleRevisitClick(event) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+  const closeBtn = event.target.closest?.(".revisit-popover__close");
+  if (closeBtn) {
+    event.preventDefault();
+    closeRevisitPopover(true);
+    return;
+  }
+
+  if (event.target.closest?.(".revisit-popover")) return;
+
+  const trigger = event.target.closest?.(".revisit-trigger");
+  if (!trigger) {
+    closeRevisitPopover();
+    return;
+  }
+
+  const host = trigger.closest(".revisit");
+  if (!host) return;
+  event.preventDefault();
+  if (openRevisitEl === host) closeRevisitPopover();
+  else showRevisitPopover(host);
 }
 
 // #endregion
@@ -610,6 +741,7 @@ function handleArticleKeyDown(e) {
 
   if (e.key === "Escape") {
     closeFootnoteTooltip(true);
+    closeRevisitPopover(true);
   }
 
   if (!(e.metaKey || e.ctrlKey) || e.code !== "KeyT") return;
@@ -989,15 +1121,26 @@ document.addEventListener("click", handleFootnoteTooltipClick, {
   capture: true,
   passive: false,
 });
+document.addEventListener("click", handleRevisitClick, {
+  capture: true,
+  passive: false,
+});
 document.addEventListener("mouseover", handleFootnoteTooltipEnter, { passive: true });
 document.addEventListener("focusin", handleFootnoteTooltipEnter, { passive: true });
 document.addEventListener("mouseout", handleFootnoteTooltipLeave, { passive: true });
 document.addEventListener("focusout", handleFootnoteTooltipLeave, { passive: true });
 document.addEventListener("scroll", scheduleFootnotePosition, { capture: true, passive: true });
+document.addEventListener("scroll", scheduleRevisitPosition, { capture: true, passive: true });
 window.addEventListener("resize", scheduleFootnotePosition, { passive: true });
+window.addEventListener("resize", scheduleRevisitPosition, { passive: true });
 window.visualViewport?.addEventListener("resize", scheduleFootnotePosition, { passive: true });
+window.visualViewport?.addEventListener("resize", scheduleRevisitPosition, { passive: true });
 window.visualViewport?.addEventListener("scroll", scheduleFootnotePosition, { passive: true });
-window.matchMedia(FOOTNOTE_HOVER_TOOLTIP_MEDIA).addEventListener("change", () => closeFootnoteTooltip());
+window.visualViewport?.addEventListener("scroll", scheduleRevisitPosition, { passive: true });
+window.matchMedia(FOOTNOTE_HOVER_TOOLTIP_MEDIA).addEventListener("change", () => {
+  closeFootnoteTooltip();
+  closeRevisitPopover();
+});
 // 图片缩放走事件委托：不依赖逐图绑定时机，Swup 导航/解密内容/延迟渲染的
 // 自定义元素只需打上 data-zoomable 标记即可
 document.addEventListener("click", handleImageZoomClick);
