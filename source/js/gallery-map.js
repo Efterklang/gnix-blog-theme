@@ -1,5 +1,6 @@
 import { matchesGalleryFilters, parseGalleryFilters } from "./gallery-filters.js";
 import { createImageQueue } from "./gallery-image-queue.js";
+import { createFrameLoop, createVelocityTracker, project, reducedMotion, rubberband, stepSpring } from "./gallery-spring.js";
 import { createGalleryViewer } from "./gallery-viewer.js";
 import { getNavbarBreadcrumb, loadScriptOnce, runWhenActivated } from "./main.js";
 
@@ -373,6 +374,109 @@ function initGalleryMap() {
 
   const readState = () => parseGalleryFilters(location.search, { view: "map" }, [...new Set(allPhotos.map((p) => p.year))]);
   panelClose?.addEventListener("click", closePanel);
+
+  // Mobile swipe-down to dismiss the map detail bottom card.
+  if (panel) {
+    const panelHead = panel.querySelector(".gallery-map__panel-head");
+    const panelVel = createVelocityTracker(90);
+    let panelDrag = null;
+    let panelY = 0;
+    let panelVy = 0;
+    let panelTargetY = 0;
+    let panelClosing = false;
+
+    const panelLoop = createFrameLoop((dt) => {
+      const res = stepSpring(panelY, panelVy, panelTargetY, dt, {
+        damping: 1.0,
+        response: panelClosing ? 0.24 : 0.28,
+        epsPos: 0.4,
+        epsVel: 3,
+      });
+      panelY = res.pos;
+      panelVy = res.vel;
+      panel.style.transform = `translate3d(0, ${panelY.toFixed(2)}px, 0)`;
+      if (!res.settled) return true;
+      panel.style.removeProperty("transform");
+      const shouldClose = panelClosing;
+      panelClosing = false;
+      panelY = 0;
+      panelVy = 0;
+      if (shouldClose) closePanel();
+      return false;
+    });
+
+    panel.addEventListener("touchstart", (e) => {
+      if (innerWidth > 640 || panel.hidden || e.touches.length !== 1) return;
+      if (e.target.closest("a, button")) return;
+      const t = e.touches[0];
+      const inHead = Boolean(panelHead?.contains(e.target));
+      if (!inHead && panelBody && panelBody.scrollTop > 1) return;
+      panelLoop.stop();
+      panelVel.reset();
+      panelVel.push(t.clientX, t.clientY);
+      panelDrag = { id: t.identifier, x: t.clientX, y: t.clientY, lockY: t.clientY, startY: panelY, inHead, locked: false, rejected: false };
+    }, { passive: true });
+
+    panel.addEventListener("touchmove", (e) => {
+      if (!panelDrag) return;
+      if (e.touches.length > 1) { panelDrag = null; return; }
+      let t = null;
+      for (let i = 0; i < e.touches.length; i += 1) if (e.touches[i].identifier === panelDrag.id) { t = e.touches[i]; break; }
+      if (!t) return;
+      const dx = t.clientX - panelDrag.x;
+      const dy = t.clientY - panelDrag.y;
+      if (!panelDrag.locked && !panelDrag.rejected) {
+        const atTop = panelDrag.inHead || !panelBody || panelBody.scrollTop <= 1;
+        if (dy > 0 && dy >= Math.abs(dx) && atTop) {
+          if (e.cancelable) e.preventDefault();
+          if (dy >= 5) {
+            panelDrag.locked = true;
+            panelDrag.lockY = t.clientY;
+          } else {
+            return;
+          }
+        } else if (dy < -4 || Math.abs(dx) > 8) {
+          panelDrag.rejected = true;
+          return;
+        } else {
+          return;
+        }
+      }
+      if (!panelDrag.locked) return;
+      if (e.cancelable) e.preventDefault();
+      panelVel.push(t.clientX, t.clientY);
+      const raw = panelDrag.startY + (t.clientY - panelDrag.lockY);
+      panelY = raw >= 0 ? raw : rubberband(raw, 40, 0.35);
+      panel.style.transform = `translate3d(0, ${panelY.toFixed(2)}px, 0)`;
+    }, { passive: false });
+
+    const endPanelTouch = (e) => {
+      if (!panelDrag) return;
+      let t = null;
+      for (let i = 0; i < e.changedTouches.length; i += 1) if (e.changedTouches[i].identifier === panelDrag.id) { t = e.changedTouches[i]; break; }
+      if (!t) return;
+      const g = panelDrag;
+      panelDrag = null;
+      if (!g.locked) return;
+      const { vy } = e.type === "touchend" ? panelVel.get() : { vy: 0 };
+      const h = panel.offsetHeight || 280;
+      const projected = panelY + project(vy, 0.996);
+      const shouldClose = panelY > 72 || projected > h * 0.42 || vy > 480;
+      if (reducedMotion()) {
+        panel.style.removeProperty("transform");
+        panelY = 0; panelVy = 0;
+        if (shouldClose) closePanel();
+        return;
+      }
+      panelVy = vy;
+      panelClosing = shouldClose;
+      panelTargetY = shouldClose ? h + 24 : 0;
+      panelLoop.start();
+    };
+    panel.addEventListener("touchend", endPanelTouch, { passive: true });
+    panel.addEventListener("touchcancel", endPanelTouch, { passive: true });
+  }
+
   container.querySelector("[data-map-zoom-in]")?.addEventListener("click", () => map?.zoomIn({ duration: 220 }));
   container.querySelector("[data-map-zoom-out]")?.addEventListener("click", () => map?.zoomOut({ duration: 220 }));
   container.querySelector("[data-map-fit]")?.addEventListener("click", () => fitPhotos(filteredPhotos, true));

@@ -1,6 +1,7 @@
 import { galleryFilterUrl, matchesGalleryFilters, parseGalleryFilters, sameGalleryFilters } from "./gallery-filters.js";
 import { createExifIcon } from "./gallery-icons.js";
 import { createImageQueue } from "./gallery-image-queue.js";
+import { clamp, createFrameLoop, createVelocityTracker, project, reducedMotion, rubberband, stepSpring } from "./gallery-spring.js";
 import { createGalleryViewer } from "./gallery-viewer.js";
 import { attachGridZoom } from "./gallery-zoom.js";
 import { getNavbarBreadcrumb } from "./main.js";
@@ -9,7 +10,6 @@ const ZOOM_STORAGE_KEY = "gnix:gallery-zoom";
 const ALBUM_ZOOM_STORAGE_KEY = "gnix:gallery-album-zoom";
 const ALBUM_TILE_RATIO = 4 / 3;
 const EMPTY_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
-const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const photoColumnBounds = (w) => (w < 600 ? { min: 1, base: 2, max: 4 } : w < 1020 ? { min: 1, base: 2, max: 5 } : { min: 2, base: 3, max: 6 });
 const albumColumnBounds = (w) => (w < 600 ? { min: 1, base: 2, max: 3 } : w < 1020 ? { min: 2, base: 3, max: 4 } : { min: 2, base: 4, max: 5 });
 
@@ -354,7 +354,13 @@ function initGallery() {
   });
 
   sheet?.addEventListener("beforetoggle", (e) => {
-    if (e.newState !== "open") return;
+    if (e.newState !== "open") {
+      sheet.classList.remove("is-sheet-dragging");
+      sheet.style.removeProperty("transform");
+      return;
+    }
+    sheet.classList.remove("is-sheet-dragging");
+    sheet.style.removeProperty("transform");
     positionFilterSheet();
     if (topicSearch) {
       topicSearch.value = "";
@@ -364,6 +370,120 @@ function initGallery() {
     syncFilterControls(readFilters());
   });
   sheet?.addEventListener("toggle", (e) => sheetTrigger?.setAttribute("aria-expanded", String(e.newState === "open")));
+
+  // Mobile swipe-down to dismiss the filter bottom sheet.
+  if (sheet) {
+    const sheetAlbums = sheet.querySelector("[data-gallery-album-list]");
+    const sheetVel = createVelocityTracker(90);
+    let sheetDrag = null;
+    let sheetY = 0;
+    let sheetVy = 0;
+    let sheetTargetY = 0;
+    let sheetDismissing = false;
+    let suppressSheetClickUntil = 0;
+
+    sheet.addEventListener("click", (e) => {
+      if (Date.now() < suppressSheetClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, { capture: true });
+
+    const filterSheetLoop = createFrameLoop((dt) => {
+      const res = stepSpring(sheetY, sheetVy, sheetTargetY, dt, {
+        damping: 1.0,
+        response: sheetDismissing ? 0.24 : 0.30,
+        epsPos: 0.4,
+        epsVel: 3,
+      });
+      sheetY = res.pos;
+      sheetVy = res.vel;
+      sheet.style.transform = `translate3d(0, ${sheetY.toFixed(2)}px, 0)`;
+      if (!res.settled) return true;
+      sheet.classList.remove("is-sheet-dragging");
+      sheet.style.removeProperty("transform");
+      const shouldHide = sheetDismissing;
+      sheetDismissing = false;
+      sheetY = 0;
+      sheetVy = 0;
+      if (shouldHide && sheet.matches(":popover-open")) sheet.hidePopover();
+      return false;
+    });
+
+    sheet.addEventListener("touchstart", (e) => {
+      if (innerWidth > 640 || !sheet.matches(":popover-open") || e.touches.length !== 1) return;
+      if (e.target.closest("input")) return;
+      const t = e.touches[0];
+      const inAlbums = Boolean(sheetAlbums?.contains(e.target));
+      if (inAlbums && sheetAlbums.scrollTop > 1) return;
+      filterSheetLoop.stop();
+      sheetVel.reset();
+      sheetVel.push(t.clientX, t.clientY);
+      sheetDrag = { id: t.identifier, x: t.clientX, y: t.clientY, lockY: t.clientY, startY: sheetY, inAlbums, locked: false, rejected: false };
+    }, { passive: true });
+
+    sheet.addEventListener("touchmove", (e) => {
+      if (!sheetDrag) return;
+      if (e.touches.length > 1) { sheetDrag = null; return; }
+      let t = null;
+      for (let i = 0; i < e.touches.length; i += 1) if (e.touches[i].identifier === sheetDrag.id) { t = e.touches[i]; break; }
+      if (!t) return;
+      const dx = t.clientX - sheetDrag.x;
+      const dy = t.clientY - sheetDrag.y;
+      if (!sheetDrag.locked && !sheetDrag.rejected) {
+        const atTop = !sheetDrag.inAlbums || !sheetAlbums || sheetAlbums.scrollTop <= 1;
+        if (dy > 0 && dy >= Math.abs(dx) && atTop) {
+          if (e.cancelable) e.preventDefault();
+          if (dy >= 5) {
+            sheetDrag.locked = true;
+            sheetDrag.lockY = t.clientY;
+            sheet.classList.add("is-sheet-dragging");
+          } else {
+            return;
+          }
+        } else if (dy < -4 || Math.abs(dx) > 8) {
+          sheetDrag.rejected = true;
+          return;
+        } else {
+          return;
+        }
+      }
+      if (!sheetDrag.locked) return;
+      if (e.cancelable) e.preventDefault();
+      sheetVel.push(t.clientX, t.clientY);
+      const raw = sheetDrag.startY + (t.clientY - sheetDrag.lockY);
+      sheetY = raw >= 0 ? raw : rubberband(raw, 48, 0.35);
+      sheet.style.transform = `translate3d(0, ${sheetY.toFixed(2)}px, 0)`;
+    }, { passive: false });
+
+    const endFilterSheetTouch = (e) => {
+      if (!sheetDrag) return;
+      let t = null;
+      for (let i = 0; i < e.changedTouches.length; i += 1) if (e.changedTouches[i].identifier === sheetDrag.id) { t = e.changedTouches[i]; break; }
+      if (!t) return;
+      const g = sheetDrag;
+      sheetDrag = null;
+      if (!g.locked) return;
+      suppressSheetClickUntil = Date.now() + 320;
+      const { vy } = e.type === "touchend" ? sheetVel.get() : { vy: 0 };
+      const h = sheet.offsetHeight || 360;
+      const projected = sheetY + project(vy, 0.996);
+      const shouldClose = sheetY > 88 || projected > h * 0.42 || vy > 500;
+      if (reducedMotion()) {
+        sheet.classList.remove("is-sheet-dragging");
+        sheet.style.removeProperty("transform");
+        sheetY = 0; sheetVy = 0;
+        if (shouldClose && sheet.matches(":popover-open")) sheet.hidePopover();
+        return;
+      }
+      sheetVy = vy;
+      sheetDismissing = shouldClose;
+      sheetTargetY = shouldClose ? h + 24 : 0;
+      filterSheetLoop.start();
+    };
+    sheet.addEventListener("touchend", endFilterSheetTouch, { passive: true });
+    sheet.addEventListener("touchcancel", endFilterSheetTouch, { passive: true });
+  }
   window.addEventListener("resize", () => { if (sheet?.matches(":popover-open")) positionFilterSheet(); }, { passive: true });
   sheet?.addEventListener("click", (e) => {
     const btn = e.target.closest("button");
@@ -897,25 +1017,51 @@ function initGallery() {
     imageQueue.resume();
   }
 
-  function settleZoomSession(targetIdxOverride = null, durationMs = 220) {
+  function settleZoomSession(targetIdxOverride = null, logVelocity = 0) {
     const s = zoomSession;
     if (!s) return;
     let targetIdx = targetIdxOverride;
     if (targetIdx === null) {
       const { stops, startIdx, virtualW, lo, hi, t } = s;
-      targetIdx = virtualW <= stops[0].tileW ? 0 : virtualW >= stops.at(-1).tileW ? stops.length - 1 : lo === startIdx && t > 0.22 ? hi : hi === startIdx && t < 0.78 ? lo : t >= 0.5 ? hi : lo;
+      // Project pinch velocity in log-scale space so quick flick-pinches commit naturally.
+      const projectedW = virtualW * Math.exp(clamp(logVelocity * 0.14, -0.65, 0.65));
+      if (projectedW <= stops[0].tileW) {
+        targetIdx = 0;
+      } else if (projectedW >= stops.at(-1).tileW) {
+        targetIdx = stops.length - 1;
+      } else if (Math.abs(logVelocity) > 0.45) {
+        let best = 0, bestDist = Infinity;
+        for (let i = 0; i < stops.length; i += 1) {
+          const dist = Math.abs(Math.log(projectedW / stops[i].tileW));
+          if (dist < bestDist) { bestDist = dist; best = i; }
+        }
+        targetIdx = best;
+      } else {
+        targetIdx = lo === startIdx && t > 0.22 ? hi : hi === startIdx && t < 0.78 ? lo : t >= 0.5 ? hi : lo;
+      }
     }
     targetIdx = Math.max(0, Math.min(s.stops.length - 1, targetIdx));
     s.targetIdx = targetIdx;
     const targetW = s.stops[targetIdx].tileW;
     if (reducedMotion() || Math.abs(s.virtualW - targetW) < 0.5) return finishZoomSession(s, targetIdx);
-    const fromW = s.virtualW, t0 = performance.now();
+    let posW = s.virtualW;
+    let velW = clamp(logVelocity * posW, -posW * 10, posW * 10);
+    let prev = performance.now();
     cancelAnimationFrame(s.settleFrame);
     const tick = (now) => {
       if (zoomSession !== s) return;
-      const p = Math.min(1, (now - t0) / durationMs);
-      renderDualLayerFrame(s, fromW + (targetW - fromW) * (1 - (1 - p) ** 3));
-      if (p < 1) s.settleFrame = requestAnimationFrame(tick);
+      const dt = Math.min(0.05, Math.max(0.001, (now - prev) / 1000));
+      prev = now;
+      const res = stepSpring(posW, velW, targetW, dt, {
+        damping: 1.0,
+        response: 0.28,
+        epsPos: 0.35,
+        epsVel: 3,
+      });
+      posW = res.pos;
+      velW = res.vel;
+      renderDualLayerFrame(s, posW);
+      if (!res.settled) s.settleFrame = requestAnimationFrame(tick);
       else finishZoomSession(s, targetIdx);
     };
     s.settleFrame = requestAnimationFrame(tick);
@@ -926,14 +1072,14 @@ function initGallery() {
     isZooming: () => Boolean(zoomSession),
     onZoomStart: (fx, fy) => startZoomSession(fx, fy),
     onZoomScale: (factor, fx, fy) => { const s = zoomSession || startZoomSession(fx, fy); if (s) renderDualLayerFrame(s, s.startW * factor); },
-    onZoomEnd: () => settleZoomSession(null, 210),
+    onZoomEnd: (logVel = 0) => settleZoomSession(null, logVel),
   });
 
   const stepZoom = (dir) => {
     const wasActive = Boolean(zoomSession);
     const s = startZoomSession();
     if (!s) return;
-    settleZoomSession(Math.max(0, Math.min(s.stops.length - 1, (wasActive ? s.targetIdx : s.startIdx) + dir)), 240);
+    settleZoomSession(Math.max(0, Math.min(s.stops.length - 1, (wasActive ? s.targetIdx : s.startIdx) + dir)), 0);
   };
   zoomInBtn?.addEventListener("click", () => stepZoom(1));
   zoomOutBtn?.addEventListener("click", () => stepZoom(-1));

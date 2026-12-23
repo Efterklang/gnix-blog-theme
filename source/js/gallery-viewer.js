@@ -1,4 +1,5 @@
 import { createExifIcon } from "./gallery-icons.js";
+import { clamp, createFrameLoop, createVelocityTracker, getAmbientBackdrop, project, reducedMotion, rubberband, stepSpring } from "./gallery-spring.js";
 import { attachViewerZoom } from "./gallery-zoom.js";
 import { loadScriptOnce, loadStyleOnce } from "./main.js";
 
@@ -9,53 +10,8 @@ const INSPECTOR_PREF_KEY = "gnix:viewer-inspector";
 const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 const EASE_FLIP_OPEN = "cubic-bezier(0.2, 0.9, 0.25, 1)";
 const EASE_FLIP_CLOSE = "cubic-bezier(0.22, 1, 0.36, 1)";
-const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
-
-const ambientCache = new Map();
-let ambientCtx = null;
-
-function sampleAmbientColor(placeholder) {
-  if (!placeholder) return Promise.resolve("");
-  if (ambientCache.has(placeholder)) return Promise.resolve(ambientCache.get(placeholder));
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.decoding = "async";
-    img.onload = () => {
-      try {
-        if (!ambientCtx) {
-          const canvas = document.createElement("canvas");
-          canvas.width = 8;
-          canvas.height = 8;
-          ambientCtx = canvas.getContext("2d", { willReadFrequently: true });
-        }
-        if (!ambientCtx) return resolve("");
-        ambientCtx.clearRect(0, 0, 8, 8);
-        ambientCtx.drawImage(img, 0, 0, 8, 8);
-        const data = ambientCtx.getImageData(0, 0, 8, 8).data;
-        let r = 0, g = 0, b = 0, total = 0;
-        for (let i = 0; i < data.length; i += 4) {
-          if (data[i + 3] < 128) continue;
-          const pr = data[i], pg = data[i + 1], pb = data[i + 2];
-          const chroma = Math.max(pr, pg, pb) - Math.min(pr, pg, pb);
-          const lum = 0.299 * pr + 0.587 * pg + 0.114 * pb;
-          const midWeight = 1 - Math.abs(lum - 128) / 170;
-          const w = (0.35 + chroma / 110) * Math.max(0.25, midWeight);
-          r += pr * w;
-          g += pg * w;
-          b += pb * w;
-          total += w;
-        }
-        const color = total > 0 ? `rgb(${Math.round(r / total)} ${Math.round(g / total)} ${Math.round(b / total)})` : "";
-        ambientCache.set(placeholder, color);
-        resolve(color);
-      } catch {
-        resolve("");
-      }
-    };
-    img.onerror = () => resolve("");
-    img.src = placeholder;
-  });
-}
+const SWIPE_GAP = 24;
+const DECODED_CACHE_MAX = 12;
 
 function visibleRectOf(el) {
   if (!el || !el.isConnected) return null;
@@ -63,6 +19,13 @@ function visibleRectOf(el) {
   if (r.width < 2 || r.height < 2) return null;
   if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) return null;
   return r;
+}
+
+function findTouchById(touchList, id) {
+  for (let i = 0; i < touchList.length; i += 1) {
+    if (touchList[i].identifier === id) return touchList[i];
+  }
+  return null;
 }
 
 export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase } = {}) {
@@ -90,6 +53,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
 
   let items = [];
   let active = 0;
+  let showToken = 0;
   let trigger = null;
   let restoreFocusOnClose = false;
   let hiddenSourceEl = null;
@@ -107,19 +71,68 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   let inspectorOpen = false;
   let chromeVisible = false;
   let inspectorRenderedItem = null;
-  let inspectorHideTimer = 0;
-  let inspectorDragState = null;
+  let pendingHeavy = null;
+  let miniMapTimer = 0;
   let suppressStripClickUntil = 0;
   let histToken = 0;
   let miniMapToken = 0;
   let miniMapInstance = null;
   const histCache = new Map();
   let histCtx = null;
-  const preloaded = new Set();
-  const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  // Bounded LRU cache of pre-decoded full-res images for instant zero-flash swipes.
+  const decodedCache = new Map();
+  const inFlightPreloads = new Set();
+
+  // Mobile inspector sheet physics state (unified rAF spring for sheet + photo lift + strip).
+  let sheetProgress = 0;
+  let sheetVel = 0;
+  let sheetTarget = 0;
+  let sheetSpringDamping = 1.0;
+  let sheetHeightCache = 0;
+  let sheetLiftCache = null;
+  let inspectorDragState = null;
+
+  // 3-slide physical horizontal swipe carousel state.
+  let swipeState = null;
+
   const isMobileViewport = () => window.matchMedia?.("(max-width: 899px)").matches;
+  const isDarkTheme = () => getComputedStyle(document.documentElement).colorScheme.includes("dark");
+
+  function cacheDecodedImage(src, img, ratio) {
+    if (!src || !img) return;
+    if (decodedCache.has(src)) decodedCache.delete(src);
+    decodedCache.set(src, { img, ratio });
+    if (decodedCache.size > DECODED_CACHE_MAX) {
+      const oldest = decodedCache.keys().next().value;
+      decodedCache.delete(oldest);
+    }
+  }
+
+  function preloadIndex(index) {
+    const target = items[index];
+    if (!target?.src || decodedCache.has(target.src) || inFlightPreloads.has(target.src)) return;
+    inFlightPreloads.add(target.src);
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = async () => {
+      try { await img.decode(); } catch {}
+      inFlightPreloads.delete(target.src);
+      if (img.naturalWidth > 1 && img.naturalHeight > 1) {
+        const ratio = img.naturalWidth / img.naturalHeight;
+        target.ratio = ratio;
+        cacheDecodedImage(target.src, img, ratio);
+      }
+    };
+    img.onerror = () => {
+      inFlightPreloads.delete(target.src);
+    };
+    img.src = target.src;
+  }
 
   function destroyMiniMap() {
+    clearTimeout(miniMapTimer);
+    miniMapTimer = 0;
     miniMapToken += 1;
     if (miniMapInstance) {
       try { miniMapInstance.remove(); } catch {}
@@ -139,7 +152,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
         window.maplibregl ? Promise.resolve() : loadScriptOnce(jsSrc),
       ]);
       if (token !== miniMapToken || !mountEl.isConnected || !window.maplibregl) return;
-      const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark");
+      const dark = isDarkTheme();
       const m = new window.maplibregl.Map({
         container: mountEl,
         style: dark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE,
@@ -191,17 +204,19 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     return map[String(type || "").toLowerCase()] || (type ? String(type) : "");
   }
 
+  // 64x64 downsample = 4x faster than 128x128 with indistinguishable 128-bin luminance/RGB distribution.
   function computeHistogramFromImage(img) {
+    const SIZE = 64;
     if (!histCtx) {
       const c = document.createElement("canvas");
-      c.width = 128;
-      c.height = 128;
+      c.width = SIZE;
+      c.height = SIZE;
       histCtx = c.getContext("2d", { willReadFrequently: true });
     }
     if (!histCtx) return null;
-    histCtx.clearRect(0, 0, 128, 128);
-    histCtx.drawImage(img, 0, 0, 128, 128);
-    const { data } = histCtx.getImageData(0, 0, 128, 128);
+    histCtx.clearRect(0, 0, SIZE, SIZE);
+    histCtx.drawImage(img, 0, 0, SIZE, SIZE);
+    const { data } = histCtx.getImageData(0, 0, SIZE, SIZE);
     const BINS = 128;
     const r = new Uint32Array(BINS);
     const g = new Uint32Array(BINS);
@@ -248,7 +263,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
 
-    const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark");
+    const dark = isDarkTheme();
     ctx.strokeStyle = dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)";
     ctx.lineWidth = 0.5;
     for (let i = 1; i <= 3; i += 1) {
@@ -359,9 +374,31 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     return sec;
   }
 
-  function renderInspector(item) {
+  function flushInspectorHeavy(delayMapMs = 0) {
+    const job = pendingHeavy;
+    if (!job || !inspector || inspector.hidden) return;
+    if (items[active] !== job.item) return;
+    pendingHeavy = null;
+    loadHistogram(job.histCanvas, job.item, job.fillToneStats);
+    if (job.miniMapMount && job.hasCoords) {
+      clearTimeout(miniMapTimer);
+      if (delayMapMs > 0) {
+        miniMapTimer = setTimeout(() => {
+          miniMapTimer = 0;
+          if (inspectorOpen && !inspectorDragState && items[active] === job.item && job.miniMapMount.isConnected) {
+            mountMiniMap(job.miniMapMount, job.lat, job.lng);
+          }
+        }, delayMapMs);
+      } else {
+        mountMiniMap(job.miniMapMount, job.lat, job.lng);
+      }
+    }
+  }
+
+  function renderInspector(item, { deferHeavy = false, delayMapMs = 0 } = {}) {
     if (!inspector || !inspectorBody || !item) return;
     destroyMiniMap();
+    pendingHeavy = null;
     const ex = item.exif || {};
     const frag = document.createDocumentFragment();
 
@@ -391,7 +428,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       frag.append(basicSec);
     }
 
-    // 2. Capture Parameters (2x2 compact pills with ported camera icons)
+    // 2. Capture Parameters
     const paramItems = [
       ["lens", ex.focalLength35 || ex.focalLength],
       ["aperture", ex.aperture],
@@ -580,10 +617,26 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
 
     inspectorBody.replaceChildren(frag);
     inspectorRenderedItem = item;
-    requestAnimationFrame(() => {
-      loadHistogram(histCanvas, item, fillToneStats);
-      if (miniMapMount && hasCoords) mountMiniMap(miniMapMount, Number(item.latitude), Number(item.longitude));
-    });
+    pendingHeavy = {
+      item,
+      histCanvas,
+      fillToneStats,
+      miniMapMount,
+      hasCoords,
+      lat: Number(item.latitude),
+      lng: Number(item.longitude),
+    };
+    // If histogram is already cached, paint it immediately (<0.2ms) even during drag.
+    const cacheKey = item.gridThumb || item.thumbSrc || item.placeholder || "";
+    if (cacheKey && histCache.has(cacheKey)) {
+      const cached = histCache.get(cacheKey);
+      requestAnimationFrame(() => {
+        if (histCanvas.isConnected) drawHistogram(histCanvas, cached);
+      });
+    }
+    if (!deferHeavy) {
+      requestAnimationFrame(() => flushInspectorHeavy(delayMapMs));
+    }
   }
 
   function clearMobilePhotoLift() {
@@ -595,7 +648,8 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   function getMobileSheetHeight() {
     const measured = inspector?.offsetHeight || 0;
     const vh = viewer.clientHeight || window.innerHeight;
-    return measured > 80 ? measured : Math.round(vh * 0.56);
+    // Subtract the 32px overscroll skirt used for upward rubber-banding.
+    return measured > 110 ? measured - 32 : Math.round(vh * 0.56);
   }
 
   function computeMobilePhotoLift(sheetHeight = getMobileSheetHeight()) {
@@ -620,7 +674,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     return { shiftY, scale: targetScale };
   }
 
-  function applyMobilePhotoLift(progress = inspectorOpen ? 1 : 0, lift = null) {
+  function applyMobilePhotoLift(progress, lift = null) {
     if (!photoSlot) return;
     if (!isMobileViewport() || progress <= 0.001) {
       clearMobilePhotoLift();
@@ -628,49 +682,111 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     }
     const { shiftY, scale } = lift || computeMobilePhotoLift();
     photoSlot.style.setProperty("--inspector-shift-y", `${(shiftY * progress).toFixed(2)}px`);
-    photoSlot.style.setProperty("--inspector-scale", String(1 + (scale - 1) * progress));
+    photoSlot.style.setProperty("--inspector-scale", (1 + (scale - 1) * progress).toFixed(4));
   }
+
+  function renderSheetProgress(p) {
+    if (!inspector || !isMobileViewport()) return;
+    const sh = sheetHeightCache || getMobileSheetHeight();
+    const clampedP = clamp(p, 0, 1);
+    const overPx = p > 1 ? -rubberband((p - 1) * sh, 48, 0.45) : 0;
+    const yPx = p > 1 ? overPx : (1 - clampedP) * sh;
+    inspector.style.transform = `translate3d(0, ${yPx.toFixed(2)}px, 0)`;
+    applyMobilePhotoLift(clampedP, sheetLiftCache);
+    if (strip && !strip.hidden) {
+      strip.style.opacity = String(clamp(1 - clampedP * 1.45, 0, 1));
+    }
+  }
+
+  const sheetLoop = createFrameLoop((dt) => {
+    const res = stepSpring(sheetProgress, sheetVel, sheetTarget, dt, {
+      damping: sheetSpringDamping,
+      response: 0.32,
+      epsPos: 0.0015,
+      epsVel: 0.008,
+    });
+    sheetProgress = res.pos;
+    sheetVel = res.vel;
+    renderSheetProgress(sheetProgress);
+    if (!res.settled) return true;
+
+    sheetProgress = sheetTarget;
+    sheetVel = 0;
+    viewer.classList.remove("is-inspector-dragging");
+    if (sheetTarget >= 0.5) {
+      inspector.style.transform = "translate3d(0, 0, 0)";
+      applyMobilePhotoLift(1, sheetLiftCache);
+      strip?.style.removeProperty("opacity");
+      flushInspectorHeavy(0);
+    } else {
+      clearMobilePhotoLift();
+      inspector.style.removeProperty("transform");
+      strip?.style.removeProperty("opacity");
+      if (!inspectorOpen && !inspectorDragState) {
+        inspector.hidden = true;
+        destroyMiniMap();
+        inspectorRenderedItem = null;
+      }
+    }
+    return false;
+  });
 
   function beginInspectorDrag(direction) {
     if (!inspector || !isMobileViewport() || closing) return;
-    clearTimeout(inspectorHideTimer);
-    inspectorHideTimer = 0;
-    if (direction === "open") {
-      if (inspector.hidden) inspector.hidden = false;
-      if (items[active] && inspectorRenderedItem !== items[active]) renderInspector(items[active]);
+    sheetLoop.stop();
+    const wasHidden = inspector.hidden;
+    if (wasHidden) {
+      inspector.hidden = false;
+      sheetProgress = 0;
+      sheetVel = 0;
     }
-    const sheetHeight = getMobileSheetHeight();
-    const lift = computeMobilePhotoLift(sheetHeight);
-    inspectorDragState = { direction, sheetHeight, lift };
+    if (items[active] && inspectorRenderedItem !== items[active]) {
+      renderInspector(items[active], { deferHeavy: true });
+    }
+    sheetHeightCache = getMobileSheetHeight();
+    sheetLiftCache = computeMobilePhotoLift(sheetHeightCache);
+    inspectorDragState = {
+      direction,
+      startProgress: sheetProgress,
+      sheetHeight: sheetHeightCache,
+      lift: sheetLiftCache,
+    };
     viewer.classList.add("is-inspector-dragging");
-    const startProgress = direction === "open" ? 0 : 1;
-    inspector.style.transform = `translate3d(0, ${(1 - startProgress) * 100}%, 0)`;
-    applyMobilePhotoLift(startProgress, lift);
-    if (strip && !strip.hidden) strip.style.opacity = String(1 - startProgress);
+    renderSheetProgress(sheetProgress);
   }
 
   function moveInspectorDrag(dy) {
     if (!inspectorDragState || !inspector) return;
-    const { direction, sheetHeight, lift } = inspectorDragState;
-    const progress = direction === "open" ? clamp(-dy / sheetHeight, 0, 1) : clamp(1 - dy / sheetHeight, 0, 1);
-    inspector.style.transform = `translate3d(0, ${(1 - progress) * 100}%, 0)`;
-    applyMobilePhotoLift(progress, lift);
-    if (strip && !strip.hidden) strip.style.opacity = String(1 - progress);
+    const { startProgress, sheetHeight } = inspectorDragState;
+    const raw = startProgress - dy / sheetHeight;
+    sheetProgress = raw > 1 ? 1 + (raw - 1) : Math.max(0, raw);
+    renderSheetProgress(sheetProgress);
   }
 
-  function endInspectorDrag(dy, vy) {
+  function endInspectorDrag(dy, vyPxPerSec) {
     if (!inspectorDragState || !inspector) return;
-    const { direction, sheetHeight } = inspectorDragState;
+    const { sheetHeight } = inspectorDragState;
     inspectorDragState = null;
-    const shouldOpen = direction === "open"
-      ? -dy > 52 || -dy / sheetHeight > 0.18 || vy < -0.25
-      : !(dy > 52 || dy / sheetHeight > 0.18 || vy > 0.25);
-    // Commit current dragged frame so CSS transitions smoothly from the finger release point.
-    void inspector.offsetHeight;
-    viewer.classList.remove("is-inspector-dragging");
-    inspector.style.removeProperty("transform");
-    strip?.style.removeProperty("opacity");
+
+    const currentClosedPx = (1 - clamp(sheetProgress, 0, 1)) * sheetHeight;
+    const projectedClosedPx = currentClosedPx + project(vyPxPerSec, 0.996);
+    const shouldOpen = vyPxPerSec < -380
+      ? true
+      : vyPxPerSec > 380
+        ? false
+        : projectedClosedPx < sheetHeight * 0.52;
+
+    sheetVel = clamp(-vyPxPerSec / sheetHeight, -18, 18);
+    sheetSpringDamping = Math.abs(vyPxPerSec) > 480 ? 0.92 : 1.0;
     setInspector(shouldOpen, { persist: true, fromDrag: true });
+  }
+
+  function cancelInspectorDrag() {
+    if (!inspectorDragState) return;
+    inspectorDragState = null;
+    sheetVel = 0;
+    sheetSpringDamping = 1.0;
+    setInspector(inspectorOpen, { persist: false, fromDrag: true });
   }
 
   function readInspectorPref() {
@@ -684,8 +800,6 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
 
   function setInspector(open, { persist = false, animate = true, fromDrag = false } = {}) {
     if (!inspector) return;
-    clearTimeout(inspectorHideTimer);
-    inspectorHideTimer = 0;
     const mobile = isMobileViewport();
     const nextOpen = Boolean(open);
     inspectorOpen = nextOpen;
@@ -695,6 +809,9 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     inspectorToggle?.setAttribute("aria-expanded", String(inspectorOpen));
 
     if (!mobile) {
+      sheetLoop.stop();
+      sheetProgress = inspectorOpen ? 1 : 0;
+      sheetVel = 0;
       clearMobilePhotoLift();
       inspector.style.removeProperty("transform");
       strip?.style.removeProperty("opacity");
@@ -711,38 +828,60 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       return;
     }
 
+    sheetLoop.stop();
     if (inspectorOpen) {
+      if (zoom.getScale() > 1.02) zoom.reset(false);
       const wasHidden = inspector.hidden;
       inspector.hidden = false;
       if (items[active] && inspectorRenderedItem !== items[active]) {
-        renderInspector(items[active]);
+        renderInspector(items[active], { deferHeavy: animate && !reducedMotion() });
       }
-      if (wasHidden && animate && !fromDrag && !reducedMotion()) {
-        void inspector.offsetHeight;
-      }
+      sheetHeightCache = getMobileSheetHeight();
+      sheetLiftCache = computeMobilePhotoLift(sheetHeightCache);
       viewer.classList.add("has-inspector");
-      applyMobilePhotoLift(1);
-      requestAnimationFrame(() => {
-        fitPhoto();
-        if (inspectorOpen && isMobileViewport()) applyMobilePhotoLift(1);
-      });
+
+      if (!animate || reducedMotion()) {
+        sheetProgress = 1;
+        sheetVel = 0;
+        sheetTarget = 1;
+        inspector.style.transform = "translate3d(0, 0, 0)";
+        applyMobilePhotoLift(1, sheetLiftCache);
+        strip?.style.removeProperty("opacity");
+        flushInspectorHeavy(0);
+        return;
+      }
+
+      if (wasHidden && !fromDrag) {
+        sheetProgress = 0;
+        sheetVel = 0;
+        sheetSpringDamping = 1.0;
+        renderSheetProgress(0);
+      }
+      sheetTarget = 1;
+      sheetLoop.start();
     } else {
       viewer.classList.remove("has-inspector");
-      clearMobilePhotoLift();
-      const finishClose = () => {
-        inspectorHideTimer = 0;
-        if (!inspectorOpen && !inspectorDragState) {
-          inspector.hidden = true;
-          destroyMiniMap();
-          inspectorRenderedItem = null;
-        }
-      };
-      if (!animate || reducedMotion()) {
-        finishClose();
-      } else {
-        inspectorHideTimer = setTimeout(finishClose, 290);
+      if (!animate || reducedMotion() || inspector.hidden) {
+        sheetProgress = 0;
+        sheetVel = 0;
+        sheetTarget = 0;
+        clearMobilePhotoLift();
+        inspector.style.removeProperty("transform");
+        strip?.style.removeProperty("opacity");
+        inspector.hidden = true;
+        destroyMiniMap();
+        inspectorRenderedItem = null;
+        return;
       }
-      requestAnimationFrame(fitPhoto);
+
+      sheetHeightCache = getMobileSheetHeight();
+      sheetLiftCache = computeMobilePhotoLift(sheetHeightCache);
+      if (!fromDrag) {
+        sheetVel = 0;
+        sheetSpringDamping = 1.0;
+      }
+      sheetTarget = 0;
+      sheetLoop.start();
     }
   }
 
@@ -776,9 +915,150 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     }, 360);
   }
 
+  // --- 3-Slide Physical Swipe Carousel ---
+  function computePhotoBox(item) {
+    const styles = getComputedStyle(stage);
+    const availH = Math.max(1, stage.clientHeight - Number.parseFloat(styles.paddingTop) - Number.parseFloat(styles.paddingBottom));
+    const ratio = item?.ratio || 1;
+    const width = Math.min(stage.clientWidth, availH * ratio);
+    return { width, height: width / ratio };
+  }
+
+  function createPeerFrame(item, offsetX) {
+    if (!item || !photoSlot) return null;
+    const { width, height } = computePhotoBox(item);
+    const peer = document.createElement("figure");
+    peer.className = "gallery-viewer-photo gallery-viewer-peer";
+    peer.setAttribute("aria-hidden", "true");
+    peer.style.width = `${width}px`;
+    peer.style.height = `${height}px`;
+    peer.style.transform = `translate3d(${offsetX}px, 0, 0)`;
+    if (item.placeholder) {
+      peer.style.backgroundImage = `url('${item.placeholder}')`;
+      peer.style.backgroundSize = "cover";
+      peer.style.backgroundPosition = "center";
+    }
+    const cached = decodedCache.get(item.src);
+    const img = document.createElement("img");
+    img.alt = "";
+    img.decoding = "async";
+    img.src = cached ? item.src : (item.thumbSrc || item.gridThumb || EMPTY_GIF);
+    peer.append(img);
+    photoSlot.append(peer);
+    return peer;
+  }
+
+  function applySwipeOffset(x) {
+    if (!swipeState) return;
+    const { stride, prevPeer, nextPeer } = swipeState;
+    photoFrame.style.transform = Math.abs(x) > 0.05 ? `translate3d(${x}px, 0, 0)` : "";
+    if (prevPeer) prevPeer.style.transform = `translate3d(${x - stride}px, 0, 0)`;
+    if (nextPeer) nextPeer.style.transform = `translate3d(${x + stride}px, 0, 0)`;
+  }
+
+  function cleanupSwipePeers() {
+    if (!swipeState) return;
+    swipeState.prevPeer?.remove();
+    swipeState.nextPeer?.remove();
+    swipeState = null;
+  }
+
+  function finishSwipe() {
+    swipeLoop.stop();
+    if (!swipeState) return;
+    const { commitDir } = swipeState;
+    cleanupSwipePeers();
+    photoFrame.style.transform = "";
+    if (commitDir !== 0) {
+      show(active + commitDir, 0, { fromSwipe: true });
+    }
+  }
+
+  const swipeLoop = createFrameLoop((dt) => {
+    if (!swipeState) return false;
+    const res = stepSpring(swipeState.offsetX, swipeState.vx, swipeState.targetX, dt, {
+      damping: 1.0,
+      response: 0.28,
+      epsPos: 0.5,
+      epsVel: 4,
+    });
+    swipeState.offsetX = res.pos;
+    swipeState.vx = res.vel;
+    applySwipeOffset(swipeState.offsetX);
+    if (!res.settled) return true;
+    finishSwipe();
+    return false;
+  });
+
+  function startSwipeSession() {
+    swipeLoop.stop();
+    cleanupSwipePeers();
+    const stageW = stage.clientWidth || window.innerWidth;
+    const slotScale = inspectorOpen && isMobileViewport() && sheetLiftCache?.scale ? sheetLiftCache.scale : 1;
+    const stride = (stageW + SWIPE_GAP) / slotScale;
+    const prevPeer = active > 0 ? createPeerFrame(items[active - 1], -stride) : null;
+    const nextPeer = active < items.length - 1 ? createPeerFrame(items[active + 1], stride) : null;
+    swipeState = { offsetX: 0, vx: 0, stride, slotScale, targetX: 0, commitDir: 0, prevPeer, nextPeer, animating: false };
+  }
+
+  function moveSwipeSession(offsetX) {
+    if (!swipeState) startSwipeSession();
+    if (!swipeState) return;
+    swipeState.offsetX = offsetX / swipeState.slotScale;
+    applySwipeOffset(swipeState.offsetX);
+  }
+
+  function endSwipeSession({ offsetX, velocityX, commitDir }) {
+    if (!swipeState) {
+      if (commitDir) show(active + commitDir, commitDir);
+      return;
+    }
+    const inv = 1 / swipeState.slotScale;
+    swipeState.offsetX = offsetX * inv;
+    swipeState.vx = velocityX * inv;
+    swipeState.commitDir = commitDir;
+    swipeState.targetX = commitDir ? -commitDir * swipeState.stride : 0;
+    swipeState.animating = true;
+    // Immediately update counter & filmstrip selection on swipe commit for snappy feedback.
+    if (commitDir !== 0) {
+      const nextIdx = active + commitDir;
+      if (nextIdx >= 0 && nextIdx < items.length) {
+        if (fields.counter) {
+          const pad = Math.max(2, String(items.length).length);
+          fields.counter.textContent = `${String(nextIdx + 1).padStart(pad, "0")} / ${String(items.length).padStart(pad, "0")}`;
+        }
+        syncStrip(nextIdx, true);
+      }
+    }
+    if (reducedMotion()) {
+      finishSwipe();
+    } else {
+      swipeLoop.start();
+    }
+  }
+
+  function cancelSwipeSession() {
+    swipeLoop.stop();
+    cleanupSwipePeers();
+    photoFrame.style.transform = "";
+  }
+
+  function interruptSwipeSession() {
+    if (!swipeState) return false;
+    if (swipeState.animating) {
+      finishSwipe();
+      return true;
+    }
+    cancelSwipeSession();
+    return false;
+  }
+
   function cancelAnims() {
     cancelAnimationFrame(enterFrame);
     enterFrame = 0;
+    swipeLoop.stop();
+    cleanupSwipePeers();
+    sheetLoop.stop();
     stepAnim?.cancel();
     stepAnim = null;
     flipAnim?.cancel();
@@ -786,15 +1066,6 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     clearTimeout(closeFallbackTimer);
     closeFallbackTimer = 0;
     setLoading(false);
-  }
-
-  function preloadIndex(index) {
-    const target = items[index];
-    if (!target?.src || preloaded.has(target.src)) return;
-    preloaded.add(target.src);
-    const img = new Image();
-    img.decoding = "async";
-    img.src = target.src;
   }
 
   function setChromeVisible(visible) {
@@ -805,8 +1076,8 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   function updateZoomUi(scale, interactive = false) {
     const zoomed = scale > 1.02;
     if (zoomed) {
-      if (isMobileViewport()) {
-        if (inspectorOpen) setInspector(false, { persist: false });
+      if (isMobileViewport() && interactive) {
+        if (inspectorOpen) setInspector(false, { persist: false, animate: true });
         if (chromeVisible) setChromeVisible(false);
       }
       stepAnim?.cancel();
@@ -832,8 +1103,13 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
 
   const zoom = attachViewerZoom(viewer, stage, photoFrame, {
     onZoomChange: updateZoomUi,
+    onSwipeStart: startSwipeSession,
+    onSwipeMove: moveSwipeSession,
+    onSwipeEnd: endSwipeSession,
+    onSwipeCancel: cancelSwipeSession,
+    onSwipeInterrupt: interruptSwipeSession,
     onSwipe: (dir) => show(active + dir, dir),
-    onDismiss: () => requestClose(),
+    onDismiss: (pullInfo) => requestClose(pullInfo),
     onTap: () => {
       if (!isMobileViewport()) return;
       if (inspectorOpen) {
@@ -848,19 +1124,19 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     onInspectorDragStart: (direction) => beginInspectorDrag(direction),
     onInspectorDragMove: (dy) => moveInspectorDrag(dy),
     onInspectorDragEnd: (dy, vy) => endInspectorDrag(dy, vy),
+    onInspectorDragCancel: () => cancelInspectorDrag(),
   });
 
   function fitPhoto() {
     const item = items[active];
     if (!viewer.open || !item) return;
-    const styles = getComputedStyle(stage);
-    const height = stage.clientHeight - Number.parseFloat(styles.paddingTop) - Number.parseFloat(styles.paddingBottom);
-    const ratio = item.ratio || 1;
-    const width = Math.min(stage.clientWidth, height * ratio);
+    const { width, height } = computePhotoBox(item);
     photoFrame.style.width = `${width}px`;
-    photoFrame.style.height = `${width / ratio}px`;
-    if (inspectorOpen && isMobileViewport() && !inspectorDragState) {
-      applyMobilePhotoLift(1);
+    photoFrame.style.height = `${height}px`;
+    if (inspectorOpen && isMobileViewport() && !inspectorDragState && !sheetLoop.isRunning()) {
+      sheetHeightCache = getMobileSheetHeight();
+      sheetLiftCache = computeMobilePhotoLift(sheetHeightCache);
+      applyMobilePhotoLift(1, sheetLiftCache);
     } else if (!isMobileViewport()) {
       clearMobilePhotoLift();
     }
@@ -974,7 +1250,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     return trigger?.isConnected ? trigger : null;
   }
 
-  function requestClose() {
+  function requestClose(pullInfo = null) {
     if (!viewer.open || closing) return;
     closing = true;
     cancelAnims();
@@ -985,11 +1261,11 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       return;
     }
 
-    const fromTransform = getComputedStyle(photoFrame).transform;
-    const viewerShadow = getComputedStyle(photoFrame).boxShadow || "none";
+    const fromTransform = pullInfo
+      ? `translate3d(${pullInfo.x}px, ${pullInfo.y}px, 0) scale(${pullInfo.scale})`
+      : getComputedStyle(photoFrame).transform;
     const targetEl = resolveReturnTarget();
     const targetRect = zoom.getScale() <= 1.05 && !(isMobileViewport() && inspectorOpen) ? visibleRectOf(targetEl) : null;
-    photoFrame.classList.remove("is-animating");
     photoFrame.style.transform = "";
     const baseRect = photoFrame.getBoundingClientRect();
     const startTransform = fromTransform && fromTransform !== "none" ? fromTransform : "translate3d(0, 0, 0) scale(1)";
@@ -1009,32 +1285,37 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       else syncSourceVisibility(null);
       const dx = targetRect.left + targetRect.width / 2 - (baseRect.left + baseRect.width / 2);
       const dy = targetRect.top + targetRect.height / 2 - (baseRect.top + baseRect.height / 2);
-      const scale = clamp(matched ? targetRect.width / baseRect.width : Math.min(targetRect.width / baseRect.width, targetRect.height / baseRect.height), 0.08, 2);
-      flipAnim = photoFrame.animate(
-        [
-          { transform: startTransform, boxShadow: viewerShadow, opacity: 1 },
-          { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`, boxShadow: "0 0 0 0 rgb(0 0 0 / 0)", opacity: matched ? 1 : 0 },
-        ],
-        { duration: 260, easing: EASE_FLIP_CLOSE, fill: "forwards" },
-      );
-      closeFallbackTimer = setTimeout(finish, 320);
-    } else {
-      syncSourceVisibility(null);
+      const s = clamp(matched ? targetRect.width / baseRect.width : Math.min(targetRect.width / baseRect.width, targetRect.height / baseRect.height), 0.08, 2);
+      // Compositor-only transform + opacity (zero box-shadow paint!).
       flipAnim = photoFrame.animate(
         [
           { transform: startTransform, opacity: 1 },
-          { transform: "translate3d(0, 10px, 0) scale(0.95)", opacity: 0 },
+          { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${s})`, opacity: matched ? 1 : 0 },
         ],
-        { duration: 180, easing: EASE_FLIP_CLOSE, fill: "forwards" },
+        { duration: pullInfo ? 230 : 250, easing: EASE_FLIP_CLOSE, fill: "forwards" },
+      );
+      closeFallbackTimer = setTimeout(finish, 300);
+    } else {
+      syncSourceVisibility(null);
+      const endX = pullInfo ? pullInfo.x + clamp(pullInfo.vx * 0.12, -160, 160) : 0;
+      const endY = pullInfo ? pullInfo.y + clamp(Math.max(120, pullInfo.vy * 0.15), 120, 340) : 14;
+      const endS = pullInfo ? Math.max(0.62, pullInfo.scale * 0.88) : 0.95;
+      flipAnim = photoFrame.animate(
+        [
+          { transform: startTransform, opacity: 1 },
+          { transform: `translate3d(${endX}px, ${endY}px, 0) scale(${endS})`, opacity: 0 },
+        ],
+        { duration: pullInfo ? 190 : 175, easing: EASE_FLIP_CLOSE, fill: "forwards" },
       );
       closeFallbackTimer = setTimeout(finish, 240);
     }
     flipAnim.onfinish = finish;
   }
 
-  function show(index, dir = 0) {
+  function show(index, dir = 0, { fromSwipe = false } = {}) {
     if (index < 0 || index >= items.length || closing) return;
     active = index;
+    const token = ++showToken;
     stepAnim?.cancel();
     stepAnim = null;
     if (flipAnim) {
@@ -1047,54 +1328,66 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     if (viewer.open) syncSourceVisibility(resolveReturnTarget());
     onShow?.(item);
 
-    if (backdropEl) {
-      backdropEl.style.backgroundImage = item.placeholder ? `url('${item.placeholder}')` : "none";
-    }
     if (item.placeholder) {
-      sampleAmbientColor(item.placeholder).then((color) => {
+      // Pre-blurred 32x32 ambient texture cached in JS => zero fullscreen CSS blur GPU pass!
+      getAmbientBackdrop(item.placeholder).then(({ color, blurUrl }) => {
         if (items[active] !== item) return;
+        if (backdropEl) backdropEl.style.backgroundImage = blurUrl ? `url('${blurUrl}')` : `url('${item.placeholder}')`;
         if (color) viewer.style.setProperty("--viewer-ambient", color);
         else viewer.style.removeProperty("--viewer-ambient");
       });
     } else {
+      if (backdropEl) backdropEl.style.backgroundImage = "none";
       viewer.style.removeProperty("--viewer-ambient");
     }
 
-    const preview = new Image();
-    preview.alt = item.title;
-    photoFrame.style.backgroundImage = item.placeholder ? `url('${item.placeholder}')` : "none";
-    photoFrame.style.backgroundSize = "cover";
-    photoFrame.style.backgroundPosition = "center";
-    preview.src = item.thumbSrc || item.gridThumb || EMPTY_GIF;
-    photoFrame.querySelector("img")?.remove();
-    photoFrame.prepend(preview);
+    const cached = decodedCache.get(item.src);
+    if (cached) {
+      setLoading(false);
+      const readyImg = cached.img.cloneNode(false);
+      readyImg.alt = item.title;
+      photoFrame.style.backgroundImage = "none";
+      photoFrame.querySelector("img")?.remove();
+      photoFrame.prepend(readyImg);
+      if (cached.ratio) item.ratio = cached.ratio;
+      onLoad?.(item, readyImg);
+    } else {
+      const preview = new Image();
+      preview.alt = item.title;
+      photoFrame.style.backgroundImage = item.placeholder ? `url('${item.placeholder}')` : "none";
+      photoFrame.style.backgroundSize = "cover";
+      photoFrame.style.backgroundPosition = "center";
+      preview.src = item.thumbSrc || item.gridThumb || EMPTY_GIF;
+      photoFrame.querySelector("img")?.remove();
+      photoFrame.prepend(preview);
 
-    const image = new Image();
-    image.alt = item.title;
-    image.decoding = "async";
-    setLoading(true);
-    image.onload = async () => {
-      try {
-        await image.decode();
-      } catch {
-        if (photoFrame.querySelector("img") === preview) setLoading(false);
-        return;
-      }
-      if (photoFrame.querySelector("img") === preview) {
-        setLoading(false);
-        preview.replaceWith(image);
-        photoFrame.style.backgroundImage = "none";
-        if (image.naturalWidth > 1 && image.naturalHeight > 1) {
-          item.ratio = image.naturalWidth / image.naturalHeight;
-          fitPhoto();
+      const image = new Image();
+      image.alt = item.title;
+      image.decoding = "async";
+      setLoading(true);
+      image.onload = async () => {
+        try { await image.decode(); } catch {
+          if (token === showToken && photoFrame.querySelector("img") === preview) setLoading(false);
+          return;
         }
-      }
-      onLoad?.(item, image);
-    };
-    image.onerror = () => {
-      if (photoFrame.querySelector("img") === preview) setLoading(false);
-    };
-    image.src = item.src;
+        const ratio = image.naturalWidth > 1 && image.naturalHeight > 1 ? image.naturalWidth / image.naturalHeight : 0;
+        if (ratio) cacheDecodedImage(item.src, image, ratio);
+        if (token === showToken && photoFrame.querySelector("img") === preview) {
+          setLoading(false);
+          preview.replaceWith(image);
+          photoFrame.style.backgroundImage = "none";
+          if (ratio) {
+            item.ratio = ratio;
+            fitPhoto();
+          }
+        }
+        onLoad?.(item, image);
+      };
+      image.onerror = () => {
+        if (token === showToken && photoFrame.querySelector("img") === preview) setLoading(false);
+      };
+      image.src = item.src;
+    }
 
     if (fields.title) fields.title.textContent = item.title;
     if (fields.meta) {
@@ -1143,21 +1436,28 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     if (nextEdge) nextEdge.disabled = atEnd;
     updateZoomUi(1);
     fitPhoto();
-    syncStrip(index, dir !== 0);
-    if (inspectorOpen) renderInspector(item);
+    syncStrip(index, dir !== 0 || fromSwipe);
+    if (inspectorOpen) renderInspector(item, { delayMapMs: 160 });
 
-    if (dir && viewer.open && !reducedMotion() && typeof photoFrame.animate === "function") {
+    if (dir && !fromSwipe && viewer.open && !reducedMotion() && typeof photoFrame.animate === "function") {
       stepAnim = photoFrame.animate(
         [
-          { opacity: 0.35, transform: `translate3d(${dir * 18}px, 0, 0)` },
+          { opacity: 0.4, transform: `translate3d(${dir * 22}px, 0, 0)` },
           { opacity: 1, transform: "translate3d(0, 0, 0)" },
         ],
-        { duration: 210, easing: EASE_OUT },
+        { duration: 200, easing: EASE_OUT },
       );
       stepAnim.onfinish = () => { stepAnim = null; };
     }
+
+    // Prioritize immediate neighbors, then look ahead ±2 on idle so fast swipes stay instant.
     preloadIndex(index + 1);
     preloadIndex(index - 1);
+    requestAnimationFrame(() => {
+      if (token !== showToken) return;
+      preloadIndex(index + 2);
+      preloadIndex(index - 2);
+    });
   }
 
   previousEdge?.addEventListener("click", () => show(active - 1, -1));
@@ -1165,7 +1465,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   zoomBadge?.addEventListener("click", () => zoom.reset(true));
   inspectorToggle?.addEventListener("click", () => setInspector(!inspectorOpen, { persist: true }));
   inspectorClose?.addEventListener("click", () => setInspector(false, { persist: true }));
-  closeBtn?.addEventListener("click", requestClose);
+  closeBtn?.addEventListener("click", () => requestClose());
 
   stage?.addEventListener("pointerdown", (event) => {
     if (event.pointerType === "touch" || event.target.closest("a, button")) {
@@ -1188,38 +1488,37 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     requestClose();
   });
 
-  function recordVerticalVelocity(state, clientY) {
-    const now = performance.now();
-    const stepY = clientY - state.lastY;
-    const dt = now - state.lastTime;
-    if (Math.abs(stepY) >= 0.5 && dt > 0) {
-      state.vy = stepY / dt;
-      state.lastY = clientY;
-      state.lastTime = now;
-    }
-  }
-
   // Mobile gesture 1: swipe up from the bottom filmstrip to summon the inspector sheet.
   if (strip && inspector) {
     let stripGesture = null;
+    const stripVel = createVelocityTracker(90);
+
     strip.addEventListener("touchstart", (event) => {
       if (!isMobileViewport() || inspectorOpen || event.touches.length !== 1) return;
       const t = event.touches[0];
-      stripGesture = { source: "touch", x: t.clientX, y: t.clientY, lastY: t.clientY, lastTime: performance.now(), vy: 0, locked: false, horizontal: false };
+      stripVel.reset();
+      stripVel.push(t.clientX, t.clientY);
+      stripGesture = { source: "touch", touchId: t.identifier, x: t.clientX, y: t.clientY, lockY: t.clientY, locked: false, horizontal: false };
     }, { passive: true });
     strip.addEventListener("touchmove", (event) => {
-      if (!stripGesture || stripGesture.source !== "touch" || event.touches.length !== 1) return;
-      const t = event.touches[0];
+      if (!stripGesture || stripGesture.source !== "touch") return;
+      if (event.touches.length > 1) {
+        if (stripGesture.locked) cancelInspectorDrag();
+        stripGesture = null;
+        return;
+      }
+      const t = findTouchById(event.touches, stripGesture.touchId);
+      if (!t) return;
       const dx = t.clientX - stripGesture.x;
       const dy = t.clientY - stripGesture.y;
       if (!stripGesture.locked && !stripGesture.horizontal) {
-        // Prevent early vertical scroll/bounce as soon as upward intent appears on 120Hz touchscreens.
         if (dy < -2 && -dy >= Math.abs(dx)) {
           if (event.cancelable) event.preventDefault();
         }
-        if (Math.hypot(dx, dy) < 5) return;
+        if (Math.hypot(dx, dy) < 6) return;
         if (dy < 0 && -dy > Math.abs(dx) * 1.05) {
           stripGesture.locked = true;
+          stripGesture.lockY = t.clientY;
           beginInspectorDrag("open");
         } else {
           stripGesture.horizontal = true;
@@ -1228,26 +1527,29 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       }
       if (!stripGesture.locked) return;
       if (event.cancelable) event.preventDefault();
-      recordVerticalVelocity(stripGesture, t.clientY);
-      moveInspectorDrag(dy);
+      stripVel.push(t.clientX, t.clientY);
+      moveInspectorDrag(t.clientY - stripGesture.lockY);
     }, { passive: false });
     const endStripTouch = (event) => {
       if (!stripGesture || stripGesture.source !== "touch") return;
+      const t = findTouchById(event.changedTouches, stripGesture.touchId);
+      if (!t) return;
       const g = stripGesture;
       stripGesture = null;
       if (!g.locked) return;
-      suppressStripClickUntil = Date.now() + 350;
-      const t = event.changedTouches?.[0];
-      const dy = t ? t.clientY - g.y : g.lastY - g.y;
-      endInspectorDrag(dy, g.vy);
+      suppressStripClickUntil = Date.now() + 360;
+      const { vy } = event.type === "touchend" ? stripVel.get() : { vy: 0 };
+      endInspectorDrag(t.clientY - g.lockY, vy);
     };
     strip.addEventListener("touchend", endStripTouch, { passive: true });
     strip.addEventListener("touchcancel", endStripTouch, { passive: true });
 
-    // Mouse/pen fallback on narrow viewports (<900px, e.g. responsive desktop / stylus)
+    // Mouse/pen fallback on narrow viewports (<900px)
     strip.addEventListener("pointerdown", (event) => {
       if (event.pointerType === "touch" || event.button !== 0 || !isMobileViewport() || inspectorOpen) return;
-      stripGesture = { source: "pointer", id: event.pointerId, x: event.clientX, y: event.clientY, lastY: event.clientY, lastTime: performance.now(), vy: 0, locked: false, horizontal: false };
+      stripVel.reset();
+      stripVel.push(event.clientX, event.clientY);
+      stripGesture = { source: "pointer", id: event.pointerId, x: event.clientX, y: event.clientY, lockY: event.clientY, locked: false, horizontal: false };
       strip.setPointerCapture?.(event.pointerId);
     });
     strip.addEventListener("pointermove", (event) => {
@@ -1258,6 +1560,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
         if (Math.hypot(dx, dy) < 6) return;
         if (dy < 0 && -dy > Math.abs(dx) * 1.05) {
           stripGesture.locked = true;
+          stripGesture.lockY = event.clientY;
           beginInspectorDrag("open");
         } else {
           stripGesture.horizontal = true;
@@ -1265,8 +1568,8 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
         }
       }
       if (!stripGesture.locked) return;
-      recordVerticalVelocity(stripGesture, event.clientY);
-      moveInspectorDrag(dy);
+      stripVel.push(event.clientX, event.clientY);
+      moveInspectorDrag(event.clientY - stripGesture.lockY);
     });
     const endStripPointer = (event) => {
       if (!stripGesture || stripGesture.source !== "pointer" || stripGesture.id !== event.pointerId) return;
@@ -1274,75 +1577,133 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       stripGesture = null;
       if (strip.hasPointerCapture?.(event.pointerId)) strip.releasePointerCapture(event.pointerId);
       if (!g.locked) return;
-      suppressStripClickUntil = Date.now() + 350;
-      endInspectorDrag(event.clientY - g.y, g.vy);
+      suppressStripClickUntil = Date.now() + 360;
+      const { vy } = event.type === "pointerup" ? stripVel.get() : { vy: 0 };
+      endInspectorDrag(event.clientY - g.lockY, vy);
     };
     strip.addEventListener("pointerup", endStripPointer);
     strip.addEventListener("pointercancel", endStripPointer);
   }
 
-  // Mobile gesture 2: swipe down on the inspector handle/header (or scrolled-to-top body) to dismiss it.
+  // Mobile gesture 2: swipe down on the inspector header or body (with seamless scroll-top handoff + mid-flight grab).
   if (inspector) {
     let sheetGesture = null;
+    const sheetVel = createVelocityTracker(90);
+
     inspector.addEventListener("touchstart", (event) => {
-      if (!isMobileViewport() || !inspectorOpen || event.touches.length !== 1) return;
+      if (!isMobileViewport() || inspector.hidden || event.touches.length !== 1) return;
       if (event.target.closest("a, button")) return;
       const t = event.touches[0];
       const inHeader = Boolean(inspectorHead?.contains(event.target));
-      const atTop = !inspectorBody || inspectorBody.scrollTop <= 1;
-      if (!inHeader && !atTop) return;
-      sheetGesture = { source: "touch", x: t.clientX, y: t.clientY, lastY: t.clientY, lastTime: performance.now(), vy: 0, inHeader, locked: false, rejected: false };
+      const midFlight = sheetLoop.isRunning();
+      sheetVel.reset();
+      sheetVel.push(t.clientX, t.clientY);
+      sheetGesture = {
+        source: "touch",
+        touchId: t.identifier,
+        x: t.clientX,
+        y: t.clientY,
+        lastY: t.clientY,
+        lockY: t.clientY,
+        inHeader,
+        midFlight,
+        locked: false,
+        rejected: false,
+      };
+      // Catch a closing/opening sheet immediately under the finger!
+      if (midFlight) {
+        sheetGesture.locked = true;
+        sheetGesture.lockY = t.clientY;
+        beginInspectorDrag("close");
+      }
     }, { passive: true });
+
     inspector.addEventListener("touchmove", (event) => {
-      if (!sheetGesture || sheetGesture.source !== "touch" || event.touches.length !== 1) return;
-      const t = event.touches[0];
+      if (!sheetGesture || sheetGesture.source !== "touch") return;
+      if (event.touches.length > 1) {
+        if (sheetGesture.locked) cancelInspectorDrag();
+        sheetGesture = null;
+        return;
+      }
+      const t = findTouchById(event.touches, sheetGesture.touchId);
+      if (!t) return;
       const dx = t.clientX - sheetGesture.x;
       const dy = t.clientY - sheetGesture.y;
+      const stepY = t.clientY - sheetGesture.lastY;
+      sheetGesture.lastY = t.clientY;
+
       if (!sheetGesture.locked && !sheetGesture.rejected) {
         const bodyAtTop = !inspectorBody || inspectorBody.scrollTop <= 1;
-        // On iOS Safari / Android Chrome, native overscroll locks on the very first unprevented touchmove.
-        // Prevent immediately when pulling downward at scrollTop <= 1 (or anywhere on handle/header).
-        if (dy > 0 && dy >= Math.abs(dx) && (sheetGesture.inHeader || bodyAtTop)) {
-          if (event.cancelable) event.preventDefault();
-          if (dy >= 4) {
+        if (sheetGesture.inHeader || bodyAtTop) {
+          if (dy > 0 && dy >= Math.abs(dx)) {
+            if (event.cancelable) event.preventDefault();
+            if (dy >= 4) {
+              sheetGesture.locked = true;
+              sheetGesture.lockY = t.clientY;
+              beginInspectorDrag("close");
+            } else {
+              return;
+            }
+          } else if (sheetGesture.inHeader && dy < -4 && -dy >= Math.abs(dx)) {
+            // Subtle upward rubber-band when tugging the header upward.
+            if (event.cancelable) event.preventDefault();
             sheetGesture.locked = true;
+            sheetGesture.lockY = t.clientY;
+            beginInspectorDrag("close");
+          } else if (dy < -3 || Math.abs(dx) > 8) {
+            sheetGesture.rejected = true;
+            return;
+          } else {
+            return;
+          }
+        } else {
+          // Body is currently scrolled down: allow native scroll, and seamlessly hand off if scrollTop reaches 0.
+          if (stepY > 0 && inspectorBody && inspectorBody.scrollTop <= 0 && event.cancelable) {
+            event.preventDefault();
+            sheetGesture.locked = true;
+            sheetGesture.lockY = t.clientY;
+            sheetVel.reset();
+            sheetVel.push(t.clientX, t.clientY);
             beginInspectorDrag("close");
           } else {
             return;
           }
-        } else if (dy < -2 || Math.abs(dx) > 6) {
-          sheetGesture.rejected = true;
-          return;
-        } else {
-          return;
         }
       }
       if (!sheetGesture.locked) return;
       if (event.cancelable) event.preventDefault();
-      recordVerticalVelocity(sheetGesture, t.clientY);
-      moveInspectorDrag(dy);
+      sheetVel.push(t.clientX, t.clientY);
+      moveInspectorDrag(t.clientY - sheetGesture.lockY);
     }, { passive: false });
+
     const endSheetTouch = (event) => {
       if (!sheetGesture || sheetGesture.source !== "touch") return;
+      const t = findTouchById(event.changedTouches, sheetGesture.touchId);
+      if (!t) return;
       const g = sheetGesture;
       sheetGesture = null;
       if (!g.locked) return;
-      const t = event.changedTouches?.[0];
-      const dy = t ? t.clientY - g.y : g.lastY - g.y;
-      endInspectorDrag(dy, g.vy);
+      const { vy } = event.type === "touchend" ? sheetVel.get() : { vy: 0 };
+      endInspectorDrag(t.clientY - g.lockY, vy);
     };
     inspector.addEventListener("touchend", endSheetTouch, { passive: true });
     inspector.addEventListener("touchcancel", endSheetTouch, { passive: true });
 
-    // Mouse/pen fallback on narrow viewports (<900px) via handle/header (or top of body)
+    // Mouse/pen fallback on narrow viewports (<900px)
     inspector.addEventListener("pointerdown", (event) => {
-      if (event.pointerType === "touch" || event.button !== 0 || !isMobileViewport() || !inspectorOpen) return;
+      if (event.pointerType === "touch" || event.button !== 0 || !isMobileViewport() || inspector.hidden) return;
       if (event.target.closest("a, button")) return;
       const inHeader = Boolean(inspectorHead?.contains(event.target));
       const atTop = !inspectorBody || inspectorBody.scrollTop <= 1;
-      if (!inHeader && !atTop) return;
-      sheetGesture = { source: "pointer", id: event.pointerId, x: event.clientX, y: event.clientY, lastY: event.clientY, lastTime: performance.now(), vy: 0, inHeader, locked: false, rejected: false };
+      if (!inHeader && !atTop && !sheetLoop.isRunning()) return;
+      sheetVel.reset();
+      sheetVel.push(event.clientX, event.clientY);
+      sheetGesture = { source: "pointer", id: event.pointerId, x: event.clientX, y: event.clientY, lockY: event.clientY, inHeader, locked: false, rejected: false };
       inspector.setPointerCapture?.(event.pointerId);
+      if (sheetLoop.isRunning()) {
+        sheetGesture.locked = true;
+        beginInspectorDrag("close");
+      }
     });
     inspector.addEventListener("pointermove", (event) => {
       if (!sheetGesture || sheetGesture.source !== "pointer" || sheetGesture.id !== event.pointerId) return;
@@ -1353,6 +1714,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
         const bodyAtTop = !inspectorBody || inspectorBody.scrollTop <= 1;
         if (dy > 0 && dy > Math.abs(dx) * 1.05 && (sheetGesture.inHeader || bodyAtTop)) {
           sheetGesture.locked = true;
+          sheetGesture.lockY = event.clientY;
           beginInspectorDrag("close");
         } else {
           sheetGesture.rejected = true;
@@ -1360,8 +1722,8 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
         }
       }
       if (!sheetGesture.locked) return;
-      recordVerticalVelocity(sheetGesture, event.clientY);
-      moveInspectorDrag(dy);
+      sheetVel.push(event.clientX, event.clientY);
+      moveInspectorDrag(event.clientY - sheetGesture.lockY);
     });
     const endSheetPointer = (event) => {
       if (!sheetGesture || sheetGesture.source !== "pointer" || sheetGesture.id !== event.pointerId) return;
@@ -1369,14 +1731,15 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       sheetGesture = null;
       if (inspector.hasPointerCapture?.(event.pointerId)) inspector.releasePointerCapture(event.pointerId);
       if (!g.locked) return;
-      endInspectorDrag(event.clientY - g.y, g.vy);
+      const { vy } = event.type === "pointerup" ? sheetVel.get() : { vy: 0 };
+      endInspectorDrag(event.clientY - g.lockY, vy);
     };
     inspector.addEventListener("pointerup", endSheetPointer);
     inspector.addEventListener("pointercancel", endSheetPointer);
   }
 
   window.visualViewport?.addEventListener("resize", () => {
-    if (viewer.open && inspectorOpen && isMobileViewport() && !inspectorDragState) {
+    if (viewer.open && inspectorOpen && isMobileViewport() && !inspectorDragState && !sheetLoop.isRunning()) {
       fitPhoto();
     }
   }, { passive: true });
@@ -1419,11 +1782,14 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     const shouldFocus = restoreFocusOnClose;
     restoreFocusOnClose = false;
     closing = false;
+    showToken += 1;
     cancelAnims();
-    clearTimeout(inspectorHideTimer);
-    inspectorHideTimer = 0;
     inspectorDragState = null;
     inspectorRenderedItem = null;
+    pendingHeavy = null;
+    sheetProgress = 0;
+    sheetVel = 0;
+    sheetTarget = 0;
     clearTimeout(zoomBadgeTimer);
     zoomBadge?.classList.remove("is-visible");
     syncSourceVisibility(null);
@@ -1483,16 +1849,16 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
         if (toRect.width > 1) {
           const matched = sameAspect(fromRect, toRect);
           if (matched) syncSourceVisibility(triggerEl);
-          const viewerShadow = getComputedStyle(photoFrame).boxShadow || "none";
           const dx = fromRect.left + fromRect.width / 2 - (toRect.left + toRect.width / 2);
           const dy = fromRect.top + fromRect.height / 2 - (toRect.top + toRect.height / 2);
-          const scale = clamp(matched ? fromRect.width / toRect.width : Math.min(fromRect.width / toRect.width, fromRect.height / toRect.height), 0.08, 2);
+          const s = clamp(matched ? fromRect.width / toRect.width : Math.min(fromRect.width / toRect.width, fromRect.height / toRect.height), 0.08, 2);
+          // Compositor-only transform + opacity (zero box-shadow paint!).
           flipAnim = photoFrame.animate(
             [
-              { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`, boxShadow: "0 0 0 0 rgb(0 0 0 / 0)", opacity: matched ? 1 : 0.45 },
-              { transform: "translate3d(0, 0, 0) scale(1)", boxShadow: viewerShadow, opacity: 1 },
+              { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${s})`, opacity: matched ? 1 : 0.45 },
+              { transform: "translate3d(0, 0, 0) scale(1)", opacity: 1 },
             ],
-            { duration: 320, easing: EASE_FLIP_OPEN },
+            { duration: 300, easing: EASE_FLIP_OPEN },
           );
           flipAnim.onfinish = () => {
             flipAnim = null;
