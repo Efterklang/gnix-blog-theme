@@ -38,29 +38,43 @@ module.exports = (hexo) => {
     page: loadLayoutConfig("page"),
   };
 
-  function stripConfig(source, reservedKeys) {
-    const localOnlyKeys = ["i18n"];
+  const RESERVED_SET = {
+    post: new Set([...POST_RESERVED_KEYS, "i18n"]),
+    page: new Set([...PAGE_RESERVED_KEYS, "i18n"]),
+  };
+
+  function stripConfig(source, reservedSet) {
     const result = {};
-    Object.keys(source)
-      .filter((key) => !key.startsWith("_") && !reservedKeys.includes(key) && !localOnlyKeys.includes(key) && typeof source[key] !== "function")
-      .forEach((key) => {
+    for (const key of Object.keys(source)) {
+      if (key.charCodeAt(0) !== 0x5f && !reservedSet.has(key) && typeof source[key] !== "function") {
         result[key] = source[key];
-      });
+      }
+    }
     return result;
   }
 
+  let cachedHelperEntries = null;
+  let cachedHelperCount = -1;
+
   hexo.extend.filter.register("template_locals", (locals) => {
     // inject helper functions
-    locals.helper = {};
-    const helpers = hexo.extend.helper.list();
-    for (const name in helpers) {
-      locals.helper[name] = helpers[name].bind(locals);
+    const helperMap = hexo.extend.helper.list();
+    const keys = Object.keys(helperMap);
+    if (!cachedHelperEntries || keys.length !== cachedHelperCount) {
+      cachedHelperEntries = keys.map((name) => [name, helperMap[name]]);
+      cachedHelperCount = keys.length;
     }
+    const helper = {};
+    for (let i = 0; i < cachedHelperEntries.length; i++) {
+      const [name, fn] = cachedHelperEntries[i];
+      helper[name] = fn.bind(locals);
+    }
+    locals.helper = helper;
     if (typeof locals.__ === "function") {
-      locals.helper.__ = locals.__;
+      helper.__ = locals.__;
     }
     if (typeof locals._p === "function") {
-      locals.helper._p = locals._p;
+      helper._p = locals._p;
     }
 
     const page = locals.page;
@@ -72,9 +86,9 @@ module.exports = (hexo) => {
       }
       // merge page configs
       if (page.__post === true) {
-        Object.assign(locals.config, stripConfig(page, RESERVED_KEYS.post));
+        Object.assign(locals.config, stripConfig(page, RESERVED_SET.post));
       } else if (page.__page === true) {
-        Object.assign(locals.config, stripConfig(page, RESERVED_KEYS.page));
+        Object.assign(locals.config, stripConfig(page, RESERVED_SET.page));
       }
     }
 

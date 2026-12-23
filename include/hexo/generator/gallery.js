@@ -128,14 +128,25 @@ function buildPhotosManifest(photos) {
   });
 }
 
-function relatedPost(topic, posts) {
-  let best = null;
-  let score = 0;
+function prepareDecodedPosts(posts) {
+  const prepared = [];
   for (const post of posts) {
     if (isEncrypted(post) || post.published === false) continue;
     let content = String(post._content || post.content || "");
+    if (!content.includes("photos/")) continue;
     try { content = decodeURIComponent(content); } catch { /* Keep unencoded Markdown. */ }
-    const mentions = content.split(`/${topic.sourcePath}`).length - 1;
+    prepared.push({ title: post.title, path: post.path, content });
+  }
+  return prepared;
+}
+
+function relatedPost(topic, decodedPosts) {
+  let best = null;
+  let score = 0;
+  const marker = `/${topic.sourcePath}`;
+  for (const post of decodedPosts) {
+    if (!post.content.includes(marker)) continue;
+    const mentions = post.content.split(marker).length - 1;
     if (mentions > score) {
       score = mentions;
       best = { title: post.title, path: post.path };
@@ -171,6 +182,7 @@ module.exports = (hexo) => {
       const prefix = key ? getLanguageBasePath(fullConfig, key) : "";
       const collection = key && locals.posts ? filterByLanguage(locals.posts, key, fullConfig) : locals.posts;
       const posts = collection?.toArray ? collection.toArray() : Array.isArray(collection) ? collection : [];
+      const decodedPosts = prepareDecodedPosts(posts);
       return routes.map(({ suffix, topic, location, mode }) => ({
         path: `${prefix}gallery/${suffix}index.html`,
         layout: ["gallery"],
@@ -187,7 +199,7 @@ module.exports = (hexo) => {
                   : "Gallery",
           topic,
           location,
-          relatedPost: topic ? relatedPost(topic, posts) : null,
+          relatedPost: topic ? relatedPost(topic, decodedPosts) : null,
           topics: gallery.topics,
           locations: allLocations,
           mappedCount: mapPhotos.length,

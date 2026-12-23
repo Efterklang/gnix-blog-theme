@@ -1,3 +1,7 @@
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { Component } = require("../../include/util/common");
 const MetaTags = require("../../layout/misc/meta");
 const OpenGraph = require("../../layout/misc/open_graph");
@@ -6,10 +10,40 @@ const Plugins = require("./plugins");
 const { getArticleFontInitScript } = require("../../include/util/article_font");
 const { getThemeInitScript } = require("../../include/util/theme");
 const { getDefaultLanguageKey, getLanguage, getPageLanguageKey, getPageLocale, isI18nEnabled, normalizeLocale } = require("../../include/util/i18n");
-const { transformSync } = require("esbuild");
 const { getPageAssets } = require("../../include/util/page_assets");
 
-const minifyInlineJs = (code) => transformSync(code, { loader: "js", minify: true }).code.trim();
+const HEAD_SCRIPT_CACHE_PATH = path.join(os.tmpdir(), "gnix-build-cache", "head-scripts-cache.json");
+let headScriptCache = null;
+
+function loadHeadScriptCache() {
+  if (headScriptCache) return headScriptCache;
+  try {
+    if (fs.existsSync(HEAD_SCRIPT_CACHE_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(HEAD_SCRIPT_CACHE_PATH, "utf8"));
+      if (parsed && typeof parsed === "object") {
+        headScriptCache = parsed;
+        return headScriptCache;
+      }
+    }
+  } catch {}
+  headScriptCache = {};
+  return headScriptCache;
+}
+
+function minifyInlineJs(code) {
+  const cache = loadHeadScriptCache();
+  const key = crypto.createHash("sha256").update(code).digest("base64url");
+  if (typeof cache[key] === "string") return cache[key];
+  const { transformSync } = require("esbuild");
+  const out = transformSync(code, { loader: "js", minify: true }).code.trim();
+  cache[key] = out;
+  try {
+    fs.mkdirSync(path.dirname(HEAD_SCRIPT_CACHE_PATH), { recursive: true });
+    fs.writeFileSync(HEAD_SCRIPT_CACHE_PATH, JSON.stringify(cache));
+  } catch {}
+  return out;
+}
+
 const MINIFIED_THEME_INIT = minifyInlineJs(getThemeInitScript());
 const MINIFIED_FONT_INIT = minifyInlineJs(getArticleFontInitScript());
 
@@ -343,6 +377,9 @@ module.exports = class extends Component {
           <link rel="modulepreload" href={url_for(href)} />
         ))}
         <Plugins site={site} config={config} helper={helper} page={page} head={true} />
+        {config.feed?.enable !== false && config.feed?.autodiscovery !== false ? (
+          <link rel="alternate" href={url_for(config.feed?.path || "atom.xml")} title={config.title} type="application/atom+xml" />
+        ) : null}
       </head>
     );
   }

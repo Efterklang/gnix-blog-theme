@@ -2,9 +2,6 @@ const { createHash } = require("node:crypto");
 const { existsSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { dirname, join } = require("node:path");
-const { codeToHtml } = require("shiki");
-const t = require("@shikijs/transformers");
-const { transformerColorizedBrackets } = require("@shikijs/colorized-brackets");
 const { monoDark, monoLight } = require("./shiki-mono");
 
 const THEMES = {
@@ -19,25 +16,34 @@ const THEMES = {
   "mono-light": monoLight,
 };
 
-const TRANSFORMERS = [
-  t.transformerCompactLineOptions(),
-  t.transformerMetaHighlight(),
-  t.transformerMetaWordHighlight(),
-  t.transformerNotationDiff(),
-  t.transformerNotationErrorLevel(),
-  t.transformerNotationFocus(),
-  t.transformerNotationHighlight(),
-  t.transformerNotationWordHighlight(),
-  t.transformerRemoveLineBreak(),
-  t.transformerRemoveNotationEscape(),
-  t.transformerRenderWhitespace(),
-  transformerColorizedBrackets({
-    themes: {
-      [monoDark.name]: ["#90bce9", "#e4a0bf", "#e9b082", "#ef958e"],
-      [monoLight.name]: ["#32618e", "#8a4066", "#925a25", "#9a3936"],
-    },
-  }),
-];
+let shikiRuntime = null;
+function getShikiRuntime() {
+  if (shikiRuntime) return shikiRuntime;
+  const { codeToHtml } = require("shiki");
+  const t = require("@shikijs/transformers");
+  const { transformerColorizedBrackets } = require("@shikijs/colorized-brackets");
+  const transformers = [
+    t.transformerCompactLineOptions(),
+    t.transformerMetaHighlight(),
+    t.transformerMetaWordHighlight(),
+    t.transformerNotationDiff(),
+    t.transformerNotationErrorLevel(),
+    t.transformerNotationFocus(),
+    t.transformerNotationHighlight(),
+    t.transformerNotationWordHighlight(),
+    t.transformerRemoveLineBreak(),
+    t.transformerRemoveNotationEscape(),
+    t.transformerRenderWhitespace(),
+    transformerColorizedBrackets({
+      themes: {
+        [monoDark.name]: ["#90bce9", "#e4a0bf", "#e9b082", "#ef958e"],
+        [monoLight.name]: ["#32618e", "#8a4066", "#925a25", "#9a3936"],
+      },
+    }),
+  ];
+  shikiRuntime = { codeToHtml, transformers };
+  return shikiRuntime;
+}
 
 const SVG_WRAP =
   '<label class="toggle-wrap" title="Toggle Wrap" aria-label="Toggle word wrap"><input type="checkbox" hidden><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m16 16-3 3 3 3"/><path d="M3 12h14.5a1 1 0 0 1 0 7H13"/><path d="M3 19h6"/><path d="M3 5h18"/></svg></label>';
@@ -144,17 +150,13 @@ function computeCollapseAttributes(cfg, codeHtml) {
 function parseConfig(renderOptions) {
   const options = renderOptions || {};
   const { toolbar_items: ti = {} } = options;
-  const enabledTransformers =
-    !options.transformers || options.transformers.includes("all")
-      ? [...TRANSFORMERS]
-      : options.transformers.map((name) => TRANSFORMERS.find((tr) => tr.name === name)).filter(Boolean);
   const maxLines = options.code_collapse != null ? options.code_collapse : 30;
   return {
     themes: THEMES,
     excludes: options.exclude_languages || ["mermaid"],
     aliases: options.language_aliases || {},
     collapseConfig: { enable: maxLines > 0, maxLines },
-    transformers: enabledTransformers,
+    transformerNames: !options.transformers || options.transformers.includes("all") ? null : options.transformers,
     toolbarItems: {
       lang: ti.lang != null ? ti.lang : true,
       title: ti.title != null ? ti.title : true,
@@ -162,6 +164,12 @@ function parseConfig(renderOptions) {
       copyButton: ti.copyButton != null ? ti.copyButton : true,
     },
   };
+}
+
+function resolveTransformers(names) {
+  const { transformers } = getShikiRuntime();
+  if (!names) return transformers;
+  return names.map((name) => transformers.find((tr) => tr.name === name)).filter(Boolean);
 }
 
 async function highlightCached(code, lang, opts) {
@@ -172,12 +180,14 @@ async function highlightCached(code, lang, opts) {
   const hit = cache.entries[key];
   if (hit) return hit;
 
+  const { codeToHtml } = getShikiRuntime();
+  const transformers = opts.structure === "inline" ? undefined : resolveTransformers(opts.transformerNames);
   let raw;
   try {
-    raw = await codeToHtml(code, { lang, themes: opts.themes, transformers: opts.transformers, structure: opts.structure });
+    raw = await codeToHtml(code, { lang, themes: opts.themes, transformers, structure: opts.structure });
   } catch {
     console.warn(`[shiki] Language \`${lang}\` is not supported, falling back to \`txt\`.`);
-    raw = await codeToHtml(code, { lang: "txt", themes: opts.themes, transformers: opts.transformers, structure: opts.structure });
+    raw = await codeToHtml(code, { lang: "txt", themes: opts.themes, transformers, structure: opts.structure });
   }
   const html = extractTokenClasses(raw);
   cache.entries[key] = html;
@@ -203,7 +213,7 @@ function renderCode(md, renderOptions) {
     const mappedLang = cfg.aliases[lang] || lang;
     let codeHtml = await highlightCached(normalizedCode, mappedLang, {
       themes: cfg.themes,
-      transformers: cfg.transformers,
+      transformerNames: cfg.transformerNames,
     });
     codeHtml = codeHtml.replace(/<pre[^>]*>/, (match) => match.replace(/\s*style\s*=\s*"[^"]*"\s*tabindex="0"/, ""));
 

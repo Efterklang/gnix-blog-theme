@@ -1,10 +1,6 @@
 const { extname } = require("node:path");
-const { generateAtomFeed } = require("feedsmith");
-const { encodeURL, fullUrlFor, urlFor } = require("../util/text");
+const { encodeURL, fullUrlFor } = require("../util/text");
 const { isEncrypted } = require("./encrypt");
-
-const EXISTING_FEED_LINK_RE = /type=['|"]?application\/atom\+xml['|"]?/i;
-const HEAD_RE = /<head>(?!<\/head>).+?<\/head>/s;
 
 module.exports = (hexo) => {
   hexo.config.feed = Object.assign(
@@ -140,6 +136,7 @@ module.exports = (hexo) => {
   }
 
   function generateAtom(feed, items) {
+    const { generateAtomFeed } = require("feedsmith");
     const siteUrl = encodeURL(feed.url);
     const links = [{ href: siteUrl, rel: "alternate" }, ...composeFeedLinks(feed.feedUrl, feed.hub)];
 
@@ -180,16 +177,4 @@ module.exports = (hexo) => {
   });
 
   if (typeof config.autodiscovery !== "boolean") config.autodiscovery = true;
-
-  if (config.autodiscovery === true) {
-    hexo.extend.filter.register("after_render:html", function (data) {
-      if (EXISTING_FEED_LINK_RE.test(data) || hexo.config.feed.autodiscovery === false) {
-        return data;
-      }
-
-      const autodiscoveryTag = `<link rel="alternate" href="${urlFor(config.path)}" title="${hexo.config.title}" type="application/atom+xml">\n`;
-
-      return data.replace(HEAD_RE, (str) => str.replace("</head>", `${autodiscoveryTag}</head>`));
-    });
-  }
 };

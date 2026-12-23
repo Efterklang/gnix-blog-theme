@@ -138,12 +138,24 @@ function buildLocations(photos) {
   }).sort((a, b) => b.count - a.count);
 }
 
+const galleryIndexCache = new WeakMap();
+
+function getGalleryIndex(gallery) {
+  let index = galleryIndexCache.get(gallery);
+  if (index) return index;
+  index = {
+    byId: new Map(gallery.topics.map((topic) => [topic.id, topic])),
+    byName: new Map(gallery.topics.map((topic) => [topic.sourcePath.slice(7, -1), topic])),
+    photos: new Map(gallery.photos.map((photo) => [photo.id, photo])),
+  };
+  galleryIndexCache.set(gallery, index);
+  return index;
+}
+
 // Existing Markdown gallery links become native internal links with on-demand previews.
 function enhanceGalleryLinks(content, gallery, helper) {
-  if (!gallery?.topics?.length || !content) return content;
-  const byId = new Map(gallery.topics.map((topic) => [topic.id, topic]));
-  const byName = new Map(gallery.topics.map((topic) => [topic.sourcePath.slice(7, -1), topic]));
-  const photos = new Map(gallery.photos.map((photo) => [photo.id, photo]));
+  if (!gallery?.topics?.length || !content || (!content.includes("gallery.vluv.space") && !content.includes("/gallery/"))) return content;
+  const { byId, byName, photos } = getGalleryIndex(gallery);
   return content.replace(/<a\b([^>]*?)href=("|')([^"']+)\2([^>]*)>([\s\S]*?)<\/a>/gi, (match, before, quote, rawHref, after, text) => {
     let url;
     try { url = new URL(unescapeHTML(rawHref), "https://vluv.space"); } catch { return match; }
@@ -165,8 +177,38 @@ function enhanceGalleryLinks(content, gallery, helper) {
   });
 }
 
+const topicMatchersCache = new WeakMap();
+const postAlbumsCache = new WeakMap();
+
+function getTopicMatchers(gallery) {
+  let matchers = topicMatchersCache.get(gallery);
+  if (matchers) return matchers;
+  matchers = gallery.topics
+    .filter((topic) => topic?.id && topic.sourcePath)
+    .map((topic) => {
+      const folder = topic.sourcePath.slice(7, -1);
+      const escapedId = topic.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return {
+        topic,
+        folder,
+        sourceMarker: `/${topic.sourcePath}`,
+        pathRe: new RegExp(`/gallery/${escapedId}(?:/|["')\\s?#]|$)`),
+      };
+    });
+  topicMatchersCache.set(gallery, matchers);
+  return matchers;
+}
+
 function getPostAlbums(post, gallery, helper, page = post) {
   if (!post || !gallery?.topics?.length) return [];
+  const langKey = typeof helper?.language_key === "function" ? helper.language_key(page) : null;
+  const locale = typeof helper?.language_locale === "function" ? helper.language_locale(page) : page?.lang || "";
+  const chinese = String(locale).toLowerCase().startsWith("zh");
+  const cacheKey = `${langKey || ""}:${chinese ? 1 : 0}`;
+
+  let byPost = postAlbumsCache.get(post);
+  if (byPost?.has(cacheKey)) return byPost.get(cacheKey);
+
   let content = String(post._content || post.content || "");
   if (post.cover) content += `\n${post.cover}`;
   let decoded = content;
@@ -175,18 +217,12 @@ function getPostAlbums(post, gallery, helper, page = post) {
   } catch {
     /* Keep raw Markdown when malformed escapes appear. */
   }
-  const langKey = typeof helper?.language_key === "function" ? helper.language_key(page) : null;
-  const locale = typeof helper?.language_locale === "function" ? helper.language_locale(page) : page?.lang || "";
-  const chinese = String(locale).toLowerCase().startsWith("zh");
   const tagLists = [...decoded.matchAll(/[?&]tags=([^&"'()\s<>]+)/gi)].map((m) => m[1].split(",").map((part) => part.trim()));
 
   const matched = [];
-  for (const topic of gallery.topics) {
-    if (!topic?.id || !topic.sourcePath) continue;
-    const folder = topic.sourcePath.slice(7, -1);
-    const mentions = decoded.split(`/${topic.sourcePath}`).length - 1;
-    const escapedId = topic.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const pathMatch = new RegExp(`/gallery/${escapedId}(?:/|["')\\s?#]|$)`).test(content);
+  for (const { topic, folder, sourceMarker, pathRe } of getTopicMatchers(gallery)) {
+    const mentions = decoded.split(sourceMarker).length - 1;
+    const pathMatch = pathRe.test(content);
     const tagMatch = tagLists.some((list) => list.includes(folder));
     const linked = pathMatch || tagMatch;
     if (!linked && (topic.id === "misc" || mentions === 0)) continue;
@@ -201,9 +237,16 @@ function getPostAlbums(post, gallery, helper, page = post) {
       mentions,
     });
   }
-  return matched
+  const result = matched
     .sort((a, b) => Number(b.linked) - Number(a.linked) || b.mentions - a.mentions)
     .map(({ id, title, url, count }) => ({ id, title, url, count }));
+
+  if (!byPost) {
+    byPost = new Map();
+    postAlbumsCache.set(post, byPost);
+  }
+  byPost.set(cacheKey, result);
+  return result;
 }
 
 module.exports = { topicFromPath, locationFromExif, enrichGps, buildTopics, buildLocations, enhanceGalleryLinks, getPostAlbums, displayUrl, thumbUrl, placeId };

@@ -5,10 +5,45 @@
  * @module hexo/encrypt
  */
 const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 
 const ITERATIONS = 100_000;
 const SALT_BYTES = 16;
 const IV_BYTES = 12;
+const CACHE_PATH = path.join(os.tmpdir(), "gnix-build-cache", "encrypt-cache.json");
+
+let diskCache = null;
+let cacheDirty = false;
+
+function loadEncryptCache() {
+  if (diskCache) return diskCache;
+  try {
+    if (fs.existsSync(CACHE_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(CACHE_PATH, "utf8"));
+      if (parsed && parsed.v === 1 && parsed.entries && typeof parsed.entries === "object") {
+        diskCache = parsed;
+        return diskCache;
+      }
+    }
+  } catch {
+    // Ignore corrupt cache and rebuild cleanly.
+  }
+  diskCache = { v: 1, entries: {} };
+  return diskCache;
+}
+
+function saveEncryptCache() {
+  if (!cacheDirty || !diskCache) return;
+  try {
+    fs.mkdirSync(path.dirname(CACHE_PATH), { recursive: true });
+    fs.writeFileSync(CACHE_PATH, JSON.stringify(diskCache));
+    cacheDirty = false;
+  } catch {
+    // Best-effort cache write.
+  }
+}
 
 // 已加密正文的哨兵：同一进程里二次渲染（hexo s 热更新、重复 generate）时据此跳过，
 // 否则会把占位表单再加密一层
@@ -40,14 +75,28 @@ function encryptPayload(plaintext, passphrase) {
   return Buffer.concat([salt, iv, body, cipher.getAuthTag()]).toString("base64");
 }
 
+/** 按 (passphrase, plaintext) 的 SHA-256 复用密文（不落明文与密码），避免 270+ 标签页重复跑 PBKDF2 */
+function encryptPayloadCached(plaintext, passphrase) {
+  const cache = loadEncryptCache();
+  const key = crypto.createHash("sha256").update(`${ITERATIONS}\0${passphrase}\0${plaintext}`).digest("base64url");
+  if (typeof cache.entries[key] === "string") return cache.entries[key];
+  const ciphertext = encryptPayload(plaintext, passphrase);
+  cache.entries[key] = ciphertext;
+  cacheDirty = true;
+  return ciphertext;
+}
+
 module.exports = (hexo) => {
   // 「秘密花园」的文章清单在构建期整体加密后随页面下发：解锁前页面源码里只有密文，
   // 标题与链接都不外泄；解不开就是密码不对，不必再存一份校验值
   hexo.extend.helper.register("encrypt_payload", (plaintext) => {
     const password = getPassword(hexo);
     if (!password || typeof plaintext !== "string" || !plaintext) return null;
-    return encryptPayload(plaintext, password);
+    return encryptPayloadCached(plaintext, password);
   });
+
+  hexo.extend.filter.register("after_generate", saveEncryptCache);
+  hexo.extend.filter.register("before_exit", saveEncryptCache);
 
   hexo.extend.filter.register(
     "after_post_render",
@@ -68,7 +117,7 @@ module.exports = (hexo) => {
         return data;
       }
 
-      const base64 = encryptPayload(data.content, password);
+      const base64 = encryptPayloadCached(data.content, password);
 
       // 门禁表单与归档页「秘密花园」共用 default.css 的 .gate 语汇：无边框、mono 标记 + 强调色
       data.content = `

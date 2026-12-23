@@ -90,9 +90,68 @@ function groupPostsBySeason(posts) {
   }, []);
 }
 
-function getTopicTags(siteTags, page, config, helper) {
+const siteArchiveCache = new WeakMap();
+
+function getSiteArchiveStats(site, langKey, config, helper) {
+  if (!site) return null;
+  let perLang = siteArchiveCache.get(site);
+  if (!perLang) {
+    perLang = new Map();
+    siteArchiveCache.set(site, perLang);
+  }
+  const cacheKey = langKey || "";
+  if (perLang.has(cacheKey)) return perLang.get(cacheKey);
+
+  const i18nEnabled = helper.is_i18n_enabled();
+  const sitePosts = collectPosts(i18nEnabled ? filterByLanguage(site.posts, langKey, config || {}) : site.posts);
+  const publicPostCount = sitePosts.filter((post) => !isEncrypted(post)).length;
+
+  const baseTopicTags = collectTags(site.tags)
+    .map((tag) => {
+      if (!tag?.length) return null;
+      const posts = i18nEnabled ? filterByLanguage(tag.posts, langKey, config || {}) : tag.posts;
+      const count = posts?.length || 0;
+      if (!count) return null;
+      return {
+        name: tag.name,
+        count,
+        url: helper.localized_tag_url(tag, langKey),
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+
+  let sharedGarden = perLang.get("__garden__");
+  if (!sharedGarden) {
+    const gardenPosts = collectPosts(i18nEnabled ? filterByLanguage(site.posts, getDefaultLanguageKey(config), config || {}) : site.posts)
+      .filter((post) => isEncrypted(post))
+      .sort((a, b) => b.date.valueOf() - a.date.valueOf());
+    const gardenBlob = gardenPosts.length
+      ? helper.encrypt_payload(
+          JSON.stringify(
+            gardenPosts.map((post) => {
+              const parts = getPostDateParts(post.date, helper.date_xml, helper.date);
+              return { title: post.title, url: helper.url_for(post.link || post.path), date: `${parts.label}, ${post.date.year()}`, dateXml: parts.xml };
+            }),
+          ),
+        )
+      : null;
+    sharedGarden = { gardenCount: gardenPosts.length, gardenBlob };
+    perLang.set("__garden__", sharedGarden);
+  }
+
+  const entry = { publicPostCount, baseTopicTags, ...sharedGarden };
+  perLang.set(cacheKey, entry);
+  return entry;
+}
+
+function getTopicTags(siteTags, page, config, helper, site) {
   const langKey = helper.language_key(page);
   const currentTag = page.tag;
+  const cached = getSiteArchiveStats(site, langKey, config, helper);
+  if (cached) {
+    return cached.baseTopicTags.map((tag) => ({ ...tag, current: currentTag === tag.name }));
+  }
 
   return collectTags(siteTags)
     .map((tag) => {
@@ -344,15 +403,13 @@ module.exports = class extends Component {
     const visiblePosts = collectPosts(page.posts).filter((post) => !isEncrypted(post));
     const totalVisiblePosts = visiblePosts.length;
 
-    const sitePosts = collectPosts(helper.is_i18n_enabled() ? filterByLanguage(site?.posts, langKey, config || {}) : site?.posts);
-    const publicPostCount = sitePosts.filter((post) => !isEncrypted(post)).length;
-
-    const gardenPosts = collectPosts(helper.is_i18n_enabled() ? filterByLanguage(site?.posts, getDefaultLanguageKey(config), config || {}) : site?.posts)
-      .filter((post) => isEncrypted(post))
-      .sort((a, b) => b.date.valueOf() - a.date.valueOf());
+    const stats = getSiteArchiveStats(site, langKey, config, helper);
+    const publicPostCount = stats ? stats.publicPostCount : 0;
+    const gardenCount = stats ? stats.gardenCount : 0;
+    const gardenBlob = stats ? stats.gardenBlob : null;
 
     const groups = groupPostsBySeason(visiblePosts);
-    const topicTags = getTopicTags(site?.tags, page, config, helper);
+    const topicTags = getTopicTags(site?.tags, page, config, helper, site);
 
     const yearCounts = new Map();
     for (const post of visiblePosts) yearCounts.set(post.date.year(), (yearCounts.get(post.date.year()) || 0) + 1);
@@ -364,7 +421,7 @@ module.exports = class extends Component {
     const hasYearSwitcher = !isTagPage && archiveYears.length > 1;
 
     const writingsWord = totalVisiblePosts === 1 ? "writing" : "writings";
-    const gardenCountLabel = `${gardenPosts.length} ${gardenPosts.length === 1 ? "writing" : "writings"}`;
+    const gardenCountLabel = `${gardenCount} ${gardenCount === 1 ? "writing" : "writings"}`;
     const formatReadTime = (minutes) => `${minutes} min`;
 
     const coverInfo = (cover) => {
@@ -377,17 +434,6 @@ module.exports = class extends Component {
       if (canResize) return { src, bleed: withImageParams(raw, { w: 48, q: 35 }), soft: true };
       return { src, bleed: src, soft: true };
     };
-
-    const gardenBlob = gardenPosts.length
-      ? helper.encrypt_payload(
-          JSON.stringify(
-            gardenPosts.map((post) => {
-              const parts = getPostDateParts(post.date, date_xml, date);
-              return { title: post.title, url: url_for(post.link || post.path), date: `${parts.label}, ${post.date.year()}`, dateXml: parts.xml };
-            }),
-          ),
-        )
-      : null;
 
     const articleList = groups.map((group) =>
       renderSeasonGroup({

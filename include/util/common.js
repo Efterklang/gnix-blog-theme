@@ -3,17 +3,13 @@
  */
 const { Component, Fragment } = require("inferno");
 const view = require("../hexo/view");
-const crypto = require("node:crypto");
 const { createElement } = require("inferno-create-element");
 
-const cache = {};
+const cache = new Map();
+const componentCache = new Map();
 
 // 列表日期的英文缩写月（Oct）：与扉页日期一样固定英文，不随站点语言切换
 const shortMonthFormatter = new Intl.DateTimeFormat("en", { month: "short" });
-
-function computeHash(props) {
-  return crypto.createHash("md5").update(JSON.stringify(props)).digest("hex");
-}
 
 function cacheComponent(type, prefix, transform) {
   return (props) => {
@@ -21,11 +17,13 @@ function cacheComponent(type, prefix, transform) {
     if (targetProps === null || typeof targetProps !== "object") {
       return null;
     }
-    const cacheId = `${prefix}-${computeHash(targetProps)}`;
-    if (!cache[cacheId]) {
-      cache[cacheId] = createElement(type, targetProps);
+    const cacheId = `${prefix}:${JSON.stringify(targetProps)}`;
+    let element = cache.get(cacheId);
+    if (!element) {
+      element = createElement(type, targetProps);
+      cache.set(cacheId, element);
     }
-    return cache[cacheId];
+    return element;
   };
 }
 
@@ -38,17 +36,23 @@ module.exports = {
 
   // dev 热更新用：缓存元素引用着旧组件类，清 require 缓存时须一并清空
   clearComponentCache: () => {
-    for (const key of Object.keys(cache)) {
-      delete cache[key];
-    }
+    cache.clear();
+    componentCache.clear();
   },
 
-  // 通用的组件加载函数
+  // 通用的组件加载函数（缓存模块解析，避免每页重复 require.resolve）
   loadComponent: (componentPath, fallback = null) => {
+    if (componentCache.has(componentPath)) {
+      const cached = componentCache.get(componentPath);
+      return cached === undefined ? fallback : cached;
+    }
     try {
       const Widget = view.require(componentPath);
-      return Widget.Cacheable ? Widget.Cacheable : Widget;
+      const resolved = Widget.Cacheable ? Widget.Cacheable : Widget;
+      componentCache.set(componentPath, resolved);
+      return resolved;
     } catch (_) {
+      componentCache.set(componentPath, undefined);
       return fallback;
     }
   },
