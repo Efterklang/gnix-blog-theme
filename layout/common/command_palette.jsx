@@ -5,9 +5,12 @@
  * 语言切换项随页面变化（依赖 front-matter 的 i18n 映射），故不走 cacheComponent
  * @module view/common/command_palette
  */
+const { renderToStaticMarkup } = require("inferno-server");
 const { Component } = require("../../include/util/common");
 const { getLanguageOptions } = require("../../include/util/i18n");
 const { Icon } = require("../../include/util/lucide");
+
+const paletteShellCache = new Map();
 
 function translate(helper, key, fallback) {
   const value = helper.__(key);
@@ -126,41 +129,48 @@ module.exports = class extends Component {
       navigate: translate(helper, "palette.navigate", "Go to"),
     };
 
+    const shellKey = `${langKey || ""}|${title}|${translation.hint}`;
+    let shellHtml = paletteShellCache.get(shellKey);
+    if (!shellHtml) {
+      shellHtml = renderToStaticMarkup(
+        <div class="command-palette-container">
+          <div class="command-palette-input-container">
+            <span class="command-palette-input-icon" aria-hidden="true">
+              <Icon name="search" size={18} />
+            </span>
+            <input
+              type="text"
+              name="command-palette-input"
+              class="command-palette-input"
+              placeholder={translation.hint}
+              autofocus
+              autocomplete="off"
+              spellcheck="false"
+              role="combobox"
+              aria-haspopup="listbox"
+              aria-autocomplete="list"
+              aria-controls="command-palette-results"
+              aria-expanded="false"
+              aria-label={title}
+            />
+          </div>
+          <div class="command-palette-body" id="command-palette-results" role="listbox" aria-label={title}></div>
+          <div class="command-palette-footer" aria-hidden="true">
+            {KEY_HINTS.map(([key, labelKey, fallback]) => (
+              <span>
+                <kbd class="command-palette-key">{Array.isArray(key) ? key.map((name) => <Icon name={name} size={12} strokeWidth={2} />) : key}</kbd>
+                {translate(helper, labelKey, fallback)}
+              </span>
+            ))}
+          </div>
+        </div>,
+      );
+      paletteShellCache.set(shellKey, shellHtml);
+    }
+
     return (
       <>
-        <div class="command-palette" id="command-palette" popover="auto" role="dialog" aria-label={title}>
-          <div class="command-palette-container">
-            <div class="command-palette-input-container">
-              <span class="command-palette-input-icon" aria-hidden="true">
-                <Icon name="search" size={18} />
-              </span>
-              <input
-                type="text"
-                name="command-palette-input"
-                class="command-palette-input"
-                placeholder={translation.hint}
-                autofocus
-                autocomplete="off"
-                spellcheck="false"
-                role="combobox"
-                aria-haspopup="listbox"
-                aria-autocomplete="list"
-                aria-controls="command-palette-results"
-                aria-expanded="false"
-                aria-label={title}
-              />
-            </div>
-            <div class="command-palette-body" id="command-palette-results" role="listbox" aria-label={title}></div>
-            <div class="command-palette-footer" aria-hidden="true">
-              {KEY_HINTS.map(([key, labelKey, fallback]) => (
-                <span>
-                  <kbd class="command-palette-key">{Array.isArray(key) ? key.map((name) => <Icon name={name} size={12} strokeWidth={2} />) : key}</kbd>
-                  {translate(helper, labelKey, fallback)}
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
+        <div class="command-palette" id="command-palette" popover="auto" role="dialog" aria-label={title} dangerouslySetInnerHTML={{ __html: shellHtml }}></div>
         <script type="application/json" id="gnix-palette-config" dangerouslySetInnerHTML={{ __html: stringifyForScript({ config: paletteConfig, translation }) }}></script>
       </>
     );

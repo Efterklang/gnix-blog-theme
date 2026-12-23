@@ -1,4 +1,6 @@
+const { renderToStaticMarkup } = require("inferno-server");
 const { Component, isValidDate, parseISO, formatMonthDay } = require("../include/util/common");
+const { escapeHTML } = require("../include/util/text");
 const ArticleMedia = require("./common/article_media");
 const { Icon } = require("../include/util/lucide");
 const { filterByLanguage, getDefaultLanguageKey } = require("../include/util/i18n");
@@ -249,7 +251,7 @@ function renderTopicItem(tag, { variant = "row" } = {}) {
   );
 }
 
-function renderTopicPicker({ tags: allTags, allPosts, topicListLabel, closeLabel, filterLabel, emptyLabel, commonLabel, cityLabel, restLabel }) {
+function renderTopicPickerShell({ tags: allTags, allPosts, topicListLabel, closeLabel, filterLabel, emptyLabel, commonLabel, cityLabel, restLabel }) {
   const cities = allTags.filter((tag) => isCityTag(tag.name)).sort((a, b) => b.count - a.count || String(a.name).localeCompare(String(b.name)));
   const tags = allTags.filter((tag) => !isCityTag(tag.name));
   const byCount = [...tags].sort((a, b) => b.count - a.count || String(a.name).localeCompare(String(b.name)));
@@ -259,111 +261,146 @@ function renderTopicPicker({ tags: allTags, allPosts, topicListLabel, closeLabel
   let bandIndex = 0;
 
   return (
-    <div id="archive-topic-picker" class="archive-topic-picker" popover="auto" role="dialog" tabindex="-1" aria-label={topicListLabel}>
-      <div class="archive-topic-picker__shell">
-        <header class="archive-topic-picker__head">
-          <div class="archive-topic-picker__heading">
-            <h2 class="archive-topic-picker__title">{topicListLabel}</h2>
-            <span class="archive-topic-picker__tally" data-topic-tally data-total={String(allTags.length)}>
-              {allTags.length}
-            </span>
-          </div>
-          <div class="archive-topic-picker__actions">
-            {allPosts ? (
-              <a class="archive-topic-picker__all" href={allPosts.url} aria-current={allPosts.current ? "page" : null}>
-                <span>{allPosts.name}</span>
-                <span class="archive-topic__count">{allPosts.count}</span>
-              </a>
-            ) : null}
-            <button
-              type="button"
-              class="archive-topic-picker__close"
-              popovertarget="archive-topic-picker"
-              popovertargetaction="hide"
-              aria-label={closeLabel}
-            >
-              <Icon name="x" size={18} />
-            </button>
-          </div>
-        </header>
-
-        <div class="archive-topic-picker__filter">
-          <Icon name="search" size={15} class="archive-topic-picker__search-icon" />
-          <input
-            type="search"
-            class="archive-topic-picker__search"
-            data-topic-search
-            placeholder={filterLabel}
-            aria-label={filterLabel}
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <button type="button" class="archive-topic-picker__clear" data-topic-clear aria-label={closeLabel} hidden>
-            <Icon name="x" size={14} />
+    <div class="archive-topic-picker__shell">
+      <header class="archive-topic-picker__head">
+        <div class="archive-topic-picker__heading">
+          <h2 class="archive-topic-picker__title">{topicListLabel}</h2>
+          <span class="archive-topic-picker__tally" data-topic-tally data-total={String(allTags.length)}>
+            {allTags.length}
+          </span>
+        </div>
+        <div class="archive-topic-picker__actions">
+          {allPosts ? (
+            <a class="archive-topic-picker__all" href={allPosts.url} aria-current={allPosts.current ? "page" : null}>
+              <span>{allPosts.name}</span>
+              <span class="archive-topic__count">{allPosts.count}</span>
+            </a>
+          ) : null}
+          <button
+            type="button"
+            class="archive-topic-picker__close"
+            popovertarget="archive-topic-picker"
+            popovertargetaction="hide"
+            aria-label={closeLabel}
+          >
+            <Icon name="x" size={18} />
           </button>
         </div>
+      </header>
 
-        <nav class="archive-topic-picker__body" aria-label={topicListLabel}>
-          {common.length ? (
-            <section
-              class="archive-topic-picker__section archive-topic-picker__section--primary"
-              style={`--band:${bandIndex++}`}
-              data-topic-group
-              aria-label={commonLabel}
-            >
-              <header class="archive-topic-picker__section-head">
-                <h3 class="archive-topic-picker__label">{commonLabel}</h3>
-                <span class="archive-topic-picker__section-count" data-topic-group-count>
-                  {String(common.length).padStart(2, "0")}
-                </span>
-              </header>
-              <div class="archive-topic-picker__grid archive-topic-picker__grid--primary">
-                {common.map((tag) => renderTopicItem(tag, { variant: "primary" }))}
-              </div>
-            </section>
-          ) : null}
-
-          {cities.length ? (
-            <section
-              class="archive-topic-picker__section archive-topic-picker__section--cities"
-              style={`--band:${bandIndex++}`}
-              data-topic-group
-              aria-label={cityLabel}
-            >
-              <header class="archive-topic-picker__section-head">
-                <h3 class="archive-topic-picker__label">{cityLabel}</h3>
-                <span class="archive-topic-picker__section-count" data-topic-group-count>
-                  {String(cities.length).padStart(2, "0")}
-                </span>
-              </header>
-              <div class="archive-topic-picker__chips">{cities.map((tag) => renderTopicItem(tag, { variant: "chip" }))}</div>
-            </section>
-          ) : null}
-
-          {rest.length ? (
-            <section
-              class="archive-topic-picker__section archive-topic-picker__section--rest"
-              style={`--band:${bandIndex++}`}
-              data-topic-group
-              aria-label={restLabel}
-            >
-              <header class="archive-topic-picker__section-head">
-                <h3 class="archive-topic-picker__label">{restLabel}</h3>
-                <span class="archive-topic-picker__section-count" data-topic-group-count>
-                  {String(rest.length).padStart(2, "0")}
-                </span>
-              </header>
-              <div class="archive-topic-picker__grid archive-topic-picker__grid--compact">
-                {rest.map((tag) => renderTopicItem(tag, { variant: "row" }))}
-              </div>
-            </section>
-          ) : null}
-
-          <p class="archive-topic-picker__empty" data-topic-empty hidden>
-            {emptyLabel}
-          </p>
-        </nav>
+      <div class="archive-topic-picker__filter">
+        <Icon name="search" size={15} class="archive-topic-picker__search-icon" />
+        <input
+          type="search"
+          class="archive-topic-picker__search"
+          data-topic-search
+          placeholder={filterLabel}
+          aria-label={filterLabel}
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button type="button" class="archive-topic-picker__clear" data-topic-clear aria-label={closeLabel} hidden>
+          <Icon name="x" size={14} />
+        </button>
       </div>
+
+      <nav class="archive-topic-picker__body" aria-label={topicListLabel}>
+        {common.length ? (
+          <section
+            class="archive-topic-picker__section archive-topic-picker__section--primary"
+            style={`--band:${bandIndex++}`}
+            data-topic-group
+            aria-label={commonLabel}
+          >
+            <header class="archive-topic-picker__section-head">
+              <h3 class="archive-topic-picker__label">{commonLabel}</h3>
+              <span class="archive-topic-picker__section-count" data-topic-group-count>
+                {String(common.length).padStart(2, "0")}
+              </span>
+            </header>
+            <div class="archive-topic-picker__grid archive-topic-picker__grid--primary">
+              {common.map((tag) => renderTopicItem(tag, { variant: "primary" }))}
+            </div>
+          </section>
+        ) : null}
+
+        {cities.length ? (
+          <section
+            class="archive-topic-picker__section archive-topic-picker__section--cities"
+            style={`--band:${bandIndex++}`}
+            data-topic-group
+            aria-label={cityLabel}
+          >
+            <header class="archive-topic-picker__section-head">
+              <h3 class="archive-topic-picker__label">{cityLabel}</h3>
+              <span class="archive-topic-picker__section-count" data-topic-group-count>
+                {String(cities.length).padStart(2, "0")}
+              </span>
+            </header>
+            <div class="archive-topic-picker__chips">{cities.map((tag) => renderTopicItem(tag, { variant: "chip" }))}</div>
+          </section>
+        ) : null}
+
+        {rest.length ? (
+          <section
+            class="archive-topic-picker__section archive-topic-picker__section--rest"
+            style={`--band:${bandIndex++}`}
+            data-topic-group
+            aria-label={restLabel}
+          >
+            <header class="archive-topic-picker__section-head">
+              <h3 class="archive-topic-picker__label">{restLabel}</h3>
+              <span class="archive-topic-picker__section-count" data-topic-group-count>
+                {String(rest.length).padStart(2, "0")}
+              </span>
+            </header>
+            <div class="archive-topic-picker__grid archive-topic-picker__grid--compact">
+              {rest.map((tag) => renderTopicItem(tag, { variant: "row" }))}
+            </div>
+          </section>
+        ) : null}
+
+        <p class="archive-topic-picker__empty" data-topic-empty hidden>
+          {emptyLabel}
+        </p>
+      </nav>
+    </div>
+  );
+}
+
+function renderTopicPicker(opts, stats, currentTag) {
+  if (stats) {
+    if (!stats.topicPickerBaseHtml) {
+      stats.topicPickerBaseHtml = renderToStaticMarkup(
+        renderTopicPickerShell({
+          ...opts,
+          tags: stats.baseTopicTags,
+          allPosts: opts.allPosts ? { ...opts.allPosts, current: false } : null,
+        }),
+      );
+    }
+    let html = stats.topicPickerBaseHtml;
+    if (!currentTag) {
+      html = html.replace('class="archive-topic-picker__all"', 'class="archive-topic-picker__all" aria-current="page"');
+    } else {
+      const marker = `data-topic-name="${escapeHTML(String(currentTag).toLowerCase())}"`;
+      html = html.replace(marker, `${marker} aria-current="page"`);
+    }
+    return (
+      <div
+        id="archive-topic-picker"
+        class="archive-topic-picker"
+        popover="auto"
+        role="dialog"
+        tabindex="-1"
+        aria-label={opts.topicListLabel}
+        dangerouslySetInnerHTML={{ __html: html }}
+      ></div>
+    );
+  }
+  return (
+    <div id="archive-topic-picker" class="archive-topic-picker" popover="auto" role="dialog" tabindex="-1" aria-label={opts.topicListLabel}>
+      {renderTopicPickerShell(opts)}
     </div>
   );
 }
@@ -547,22 +584,26 @@ module.exports = class extends Component {
           </div>
         ) : null}
 
-        {renderTopicPicker({
-          tags: topicTags,
-          allPosts: {
-            name: "All Posts",
-            count: publicPostCount,
-            url: helper.localized_url_for(config.archive_generator?.path || "archives"),
-            current: !isTagPage,
+        {renderTopicPicker(
+          {
+            tags: topicTags,
+            allPosts: {
+              name: "All Posts",
+              count: publicPostCount,
+              url: helper.localized_url_for(config.archive_generator?.path || "archives"),
+              current: !isTagPage,
+            },
+            topicListLabel: "Topics",
+            closeLabel: "Close",
+            filterLabel: "Filter…",
+            emptyLabel: "No results",
+            commonLabel: "Most used",
+            cityLabel: "Cities",
+            restLabel: "All topics",
           },
-          topicListLabel: "Topics",
-          closeLabel: "Close",
-          filterLabel: "Filter…",
-          emptyLabel: "No results",
-          commonLabel: "Most used",
-          cityLabel: "Cities",
-          restLabel: "All topics",
-        })}
+          stats,
+          page.tag,
+        )}
 
         {gardenBlob
           ? renderGarden({

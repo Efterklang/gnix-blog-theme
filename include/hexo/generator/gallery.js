@@ -133,7 +133,7 @@ function prepareDecodedPosts(posts) {
   for (const post of posts) {
     if (isEncrypted(post) || post.published === false) continue;
     let content = String(post._content || post.content || "");
-    if (!content.includes("photos/")) continue;
+    if (!content.includes("photos")) continue;
     try { content = decodeURIComponent(content); } catch { /* Keep unencoded Markdown. */ }
     prepared.push({ title: post.title, path: post.path, content });
   }
