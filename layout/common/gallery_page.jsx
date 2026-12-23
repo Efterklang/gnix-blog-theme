@@ -35,7 +35,6 @@ const LABELS = {
   mapError: "Map unavailable",
   photosUnit: "photos",
   albumsUnit: "albums",
-  filmstrip: "Photographs",
   removeFilter: "Remove filter",
   noAlbums: "No matching albums",
   sortNewest: "Newest first",
@@ -465,7 +464,6 @@ module.exports = class extends Component {
             data-maplibre-css={helper.url_for("/css/vendor/maplibre-gl.min.css")}
             aria-labelledby="gallery-viewer-title"
           >
-            <div class="gallery-viewer-backdrop" data-viewer-backdrop aria-hidden="true"></div>
             <h2 id="gallery-viewer-title" class="gallery-viewer-sr-title" data-viewer-title>{LABELS.view}</h2>
             <div class="gallery-viewer-body">
               <div class="gallery-viewer-main">
@@ -500,7 +498,6 @@ module.exports = class extends Component {
                     <Icon name="chevron-right" size={20} />
                   </button>
                 </div>
-                <div class="gallery-viewer-strip" data-viewer-strip role="listbox" aria-label={LABELS.filmstrip} hidden></div>
               </div>
 
               <aside id="gallery-viewer-inspector" class="gallery-viewer-inspector" data-viewer-inspector aria-label={LABELS.details} hidden>
