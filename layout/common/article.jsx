@@ -92,18 +92,19 @@ module.exports = class extends Component {
       <dl class="article-dateline">
         {dateline.map(([label, value]) => (
           <div key={label} class="article-dateline__item">
-            <dt class="article-dateline__label">{label}</dt>
-            <dd class="article-dateline__value">{value}</dd>
+            <dt class="article-dateline__label text-xs">{label}</dt>
+            <dd class="article-dateline__value text-xs">{value}</dd>
           </div>
         ))}
       </dl>
     ) : null;
 
+    const isLongTitle = titleMeasure(page.title) > 44;
     const articleClass = [
       "article",
       isPost ? "article--post" : "article--page",
       cover ? "article--cover" : "article--plain",
-      titleMeasure(page.title) > 44 ? "article--long-title" : null,
+      isLongTitle ? "article--long-title" : null,
       "direction" in page ? page.direction : null,
     ]
       .filter(Boolean)
@@ -117,8 +118,8 @@ module.exports = class extends Component {
         <article class={articleClass}>
           <header class="article-opening">
             <div class="article-opening__main">
-              {page.title !== "" ? <h1 class="article-title">{page.title}</h1> : null}
-              {page.excerpt && <div class="article-lead" dangerouslySetInnerHTML={{ __html: page.excerpt }}></div>}
+              {page.title !== "" ? <h1 class={`article-title ${isLongTitle ? "text-2xl" : "text-3xl"}`}>{page.title}</h1> : null}
+              {page.excerpt && <div class="article-lead text-base" dangerouslySetInnerHTML={{ __html: page.excerpt }}></div>}
               {cover ? datelineList : null}
             </div>
             {cover ? (
@@ -127,7 +128,7 @@ module.exports = class extends Component {
               </div>
             ) : dateline.length ? (
               <div class="article-opening__side article-opening__sheet">
-                <span class="article-opening__sheet-label">Metadata</span>
+                <span class="article-opening__sheet-label text-xs">Metadata</span>
                 {datelineList}
               </div>
             ) : null}
@@ -147,24 +148,24 @@ module.exports = class extends Component {
           {isPost && (
             <footer class="article-end" lang="en">
               <div class="article-end__closing">
-                <p class="article-end__thanks">Thanks for reading.</p>
-                <a class="article-end__action article-end__action--archive" href={archiveUrl}>
+                <p class="article-end__thanks text-sm">Thanks for reading.</p>
+                <a class="article-end__action article-end__action--archive text-xs" href={archiveUrl}>
                   <Icon name="arrow-left" size={16} />
                   Back to archive
                 </a>
-                <button type="button" class="article-end__action article-end__action--top" data-action="scroll-top">
+                <button type="button" class="article-end__action article-end__action--top text-xs" data-action="scroll-top">
                   Back to top
                   <Icon name="arrow-up" size={16} />
                 </button>
               </div>
               <nav class="article-end__actions" aria-label="After reading">
                 {hasComment && (
-                  <button type="button" class="article-end__action article-end__action--comments" popovertarget="article-comment-popover">
+                  <button type="button" class="article-end__action article-end__action--comments text-xs" popovertarget="article-comment-popover">
                     <Icon name="message-circle" size={16} />
                     Comments
                   </button>
                 )}
-                <a class="article-end__action article-end__action--email" href={mailto}>
+                <a class="article-end__action article-end__action--email text-xs" href={mailto}>
                   <Icon name="mail" size={16} />
                   Send me an email
                 </a>
@@ -179,7 +180,7 @@ module.exports = class extends Component {
             <div class="article-popover-body article-comment-popover-body surface">
               <header class="article-comment-header">
                 <div>
-                  <h2 id="article-comments-title">{helper.__("article.comments")}</h2>
+                  <h2 id="article-comments-title" class="text-lg">{helper.__("article.comments")}</h2>
                 </div>
                 <button type="button" class="article-comment-close" data-comment-close popovertarget="article-comment-popover" popovertargetaction="hide" aria-label={closeLabel}>
                   <Icon name="x" size={20} />

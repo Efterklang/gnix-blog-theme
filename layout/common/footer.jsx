@@ -12,7 +12,7 @@ class Footer extends Component {
     const { copyright, ICPRecord, statusUrl } = this.props;
 
     return (
-      <footer class="footer">
+      <footer class="footer text-xs">
         <div class="footer-brand">
           <p class="footer-credit">
             <a class="footer-author" href={statusUrl}>

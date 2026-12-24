@@ -196,7 +196,7 @@ function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, 
   return (
     <section id={sectionId} class={`archive-group ${marker}`} data-years={years} aria-labelledby={`${sectionId}-title`}>
       <h2 id={`${sectionId}-title`} class="archive-group__header">
-        <a class="archive-group__link archive-folio" href={`#${sectionId}`} aria-label={`${title} ${yearLabel}`}>
+        <a class="archive-group__link archive-folio text-xs" href={`#${sectionId}`} aria-label={`${title} ${yearLabel}`}>
           <span class="archive-folio__title">{title}</span>
           <span class="archive-folio__year">{yearLabel}</span>
           <span class="archive-folio__sep">/</span>
@@ -233,10 +233,11 @@ function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, 
 }
 
 function renderTopicItem(tag, { variant = "row" } = {}) {
+  const sizeClass = variant === "primary" ? "text-base" : "text-sm";
   return (
     <a
       key={tag.url}
-      class={`archive-topic__item archive-topic__item--${variant}`}
+      class={`archive-topic__item archive-topic__item--${variant} ${sizeClass}`}
       data-topic-item
       data-topic-name={String(tag.name).toLowerCase()}
       href={tag.url}
@@ -246,7 +247,7 @@ function renderTopicItem(tag, { variant = "row" } = {}) {
         <span class="archive-topic__dot" aria-hidden="true"></span>
         <span class="archive-topic__name">{tag.name}</span>
       </span>
-      <span class="archive-topic__count">{tag.count}</span>
+      <span class="archive-topic__count text-xs">{tag.count}</span>
     </a>
   );
 }
@@ -264,16 +265,16 @@ function renderTopicPickerShell({ tags: allTags, allPosts, topicListLabel, close
     <div class="archive-topic-picker__shell">
       <header class="archive-topic-picker__head">
         <div class="archive-topic-picker__heading">
-          <h2 class="archive-topic-picker__title">{topicListLabel}</h2>
-          <span class="archive-topic-picker__tally" data-topic-tally data-total={String(allTags.length)}>
+          <h2 class="archive-topic-picker__title text-2xl">{topicListLabel}</h2>
+          <span class="archive-topic-picker__tally text-xs" data-topic-tally data-total={String(allTags.length)}>
             {allTags.length}
           </span>
         </div>
         <div class="archive-topic-picker__actions">
           {allPosts ? (
-            <a class="archive-topic-picker__all" href={allPosts.url} aria-current={allPosts.current ? "page" : null}>
+            <a class="archive-topic-picker__all text-xs" href={allPosts.url} aria-current={allPosts.current ? "page" : null}>
               <span>{allPosts.name}</span>
-              <span class="archive-topic__count">{allPosts.count}</span>
+              <span class="archive-topic__count text-xs">{allPosts.count}</span>
             </a>
           ) : null}
           <button
@@ -292,7 +293,7 @@ function renderTopicPickerShell({ tags: allTags, allPosts, topicListLabel, close
         <Icon name="search" size={15} class="archive-topic-picker__search-icon" />
         <input
           type="search"
-          class="archive-topic-picker__search"
+          class="archive-topic-picker__search text-lg"
           data-topic-search
           placeholder={filterLabel}
           aria-label={filterLabel}
@@ -313,8 +314,8 @@ function renderTopicPickerShell({ tags: allTags, allPosts, topicListLabel, close
             aria-label={commonLabel}
           >
             <header class="archive-topic-picker__section-head">
-              <h3 class="archive-topic-picker__label">{commonLabel}</h3>
-              <span class="archive-topic-picker__section-count" data-topic-group-count>
+              <h3 class="archive-topic-picker__label text-xs">{commonLabel}</h3>
+              <span class="archive-topic-picker__section-count text-xs" data-topic-group-count>
                 {String(common.length).padStart(2, "0")}
               </span>
             </header>
@@ -332,8 +333,8 @@ function renderTopicPickerShell({ tags: allTags, allPosts, topicListLabel, close
             aria-label={cityLabel}
           >
             <header class="archive-topic-picker__section-head">
-              <h3 class="archive-topic-picker__label">{cityLabel}</h3>
-              <span class="archive-topic-picker__section-count" data-topic-group-count>
+              <h3 class="archive-topic-picker__label text-xs">{cityLabel}</h3>
+              <span class="archive-topic-picker__section-count text-xs" data-topic-group-count>
                 {String(cities.length).padStart(2, "0")}
               </span>
             </header>
@@ -349,8 +350,8 @@ function renderTopicPickerShell({ tags: allTags, allPosts, topicListLabel, close
             aria-label={restLabel}
           >
             <header class="archive-topic-picker__section-head">
-              <h3 class="archive-topic-picker__label">{restLabel}</h3>
-              <span class="archive-topic-picker__section-count" data-topic-group-count>
+              <h3 class="archive-topic-picker__label text-xs">{restLabel}</h3>
+              <span class="archive-topic-picker__section-count text-xs" data-topic-group-count>
                 {String(rest.length).padStart(2, "0")}
               </span>
             </header>
@@ -360,7 +361,7 @@ function renderTopicPickerShell({ tags: allTags, allPosts, topicListLabel, close
           </section>
         ) : null}
 
-        <p class="archive-topic-picker__empty" data-topic-empty hidden>
+        <p class="archive-topic-picker__empty text-sm" data-topic-empty hidden>
           {emptyLabel}
         </p>
       </nav>
@@ -381,7 +382,7 @@ function renderTopicPicker(opts, stats, currentTag) {
     }
     let html = stats.topicPickerBaseHtml;
     if (!currentTag) {
-      html = html.replace('class="archive-topic-picker__all"', 'class="archive-topic-picker__all" aria-current="page"');
+      html = html.replace('class="archive-topic-picker__all text-xs"', 'class="archive-topic-picker__all text-xs" aria-current="page"');
     } else {
       const marker = `data-topic-name="${escapeHTML(String(currentTag).toLowerCase())}"`;
       html = html.replace(marker, `${marker} aria-current="page"`);
@@ -410,15 +411,15 @@ function renderGarden({ title, placeholder, unlockLabel, errorLabel, blob }) {
     <section id="archive-garden" class="archive-garden" data-state="locked" aria-label={title}>
       <form class="gate archive-garden__gate" autocomplete="off">
         <div class="gate__field">
-          <span class="gate__mark" aria-hidden="true">
+          <span class="gate__mark text-xs" aria-hidden="true">
             ✳
           </span>
-          <input class="gate__input" type="password" name="password" placeholder={placeholder} aria-label={placeholder} enterkeyhint="done" autocomplete="current-password" required />
-          <button class="gate__submit" type="submit">
+          <input class="gate__input text-base" type="password" name="password" placeholder={placeholder} aria-label={placeholder} enterkeyhint="done" autocomplete="current-password" required />
+          <button class="gate__submit text-xs" type="submit">
             {unlockLabel}
           </button>
         </div>
-        <p class="gate__error" role="alert">
+        <p class="gate__error text-xs" role="alert">
           {errorLabel}
         </p>
       </form>
@@ -494,17 +495,17 @@ module.exports = class extends Component {
       <main class="archive-page" data-view="archive" data-garden-unlocked="false" data-year={hasYearSwitcher ? defaultYear : "all"}>
         <div class="archive-hero">
           <div class="archive-hero__title">
-            <h1 id="archive-title" class="archive-watermark" data-garden-title="Secret Archive">
+            <h1 id="archive-title" class="archive-watermark text-3xl" data-garden-title="Secret Archive">
               <span class="archive-watermark__word">{ARCHIVE_TITLE}</span>
               {gardenBlob ? (
-                <span class="archive-watermark__mark" aria-hidden="true">
+                <span class="archive-watermark__mark text-base" aria-hidden="true">
                   ✳
                 </span>
               ) : null}
               {hasYearSwitcher ? (
                 <button
                   type="button"
-                  class="archive-year"
+                  class="archive-year text-lg"
                   data-year-counts={archiveYears.map(({ year, count }) => `${year}:${count}`).join(" ")}
                   data-total-count={String(totalVisiblePosts)}
                   data-switch-label={helper.__("archive.year_switch")}
@@ -519,7 +520,7 @@ module.exports = class extends Component {
             </h1>
 
             {/* 刊头注记：公开归档与秘密归档共用同一基线与右侧操作区 */}
-            <div class="archive-masthead">
+            <div class="archive-masthead text-sm">
               <p class="archive-masthead__col archive-masthead__stat archive-masthead__stat--public">
                 {isTagPage ? <span class="archive-masthead__subject">{page.tag} </span> : null}
                 <span class="archive-masthead__count">
@@ -531,7 +532,7 @@ module.exports = class extends Component {
                 <div class="archive-masthead__controls">
                   <button
                     type="button"
-                    class="archive-garden-action archive-garden-action--lock"
+                    class="archive-garden-action archive-garden-action--lock text-sm"
                     data-garden-lock
                     title={helper.__("encrypt.garden_lock")}
                     aria-label={helper.__("encrypt.garden_lock")}
@@ -542,7 +543,7 @@ module.exports = class extends Component {
                   </button>
                   <button
                     type="button"
-                    class="archive-garden-action archive-garden-action--back"
+                    class="archive-garden-action archive-garden-action--back text-sm"
                     data-garden-exit
                     title={ARCHIVE_TITLE}
                     aria-label={ARCHIVE_TITLE}
@@ -562,24 +563,24 @@ module.exports = class extends Component {
               <button
                 key={String(year)}
                 type="button"
-                class="archive-year-picker__item"
+                class="archive-year-picker__item text-sm"
                 role="option"
                 data-year-option={String(year)}
                 aria-selected={String(year) === defaultYear ? "true" : "false"}
               >
                 <span class="archive-year-picker__label">{year}</span>
-                <span class="archive-year-picker__count">{count}</span>
+                <span class="archive-year-picker__count text-xs">{count}</span>
               </button>
             ))}
             <button
               type="button"
-              class="archive-year-picker__item archive-year-picker__item--all"
+              class="archive-year-picker__item archive-year-picker__item--all text-sm"
               role="option"
               data-year-option="all"
               aria-selected="false"
             >
               <span class="archive-year-picker__label">All</span>
-              <span class="archive-year-picker__count">{totalVisiblePosts}</span>
+              <span class="archive-year-picker__count text-xs">{totalVisiblePosts}</span>
             </button>
           </div>
         ) : null}
@@ -637,7 +638,7 @@ module.exports = class extends Component {
           </div>
 
           <header class="archive-preview__bar">
-            <span class="archive-preview__counter" data-preview-counter></span>
+            <span class="archive-preview__counter text-xs" data-preview-counter></span>
           </header>
 
           <div class="archive-preview__stage" data-preview-stage>
@@ -650,21 +651,17 @@ module.exports = class extends Component {
               </a>
               <div class="archive-preview__copy">
                 <div class="archive-preview__copy-main">
-                  <div class="archive-preview__dateline">
+                  <div class="archive-preview__dateline text-xs">
                     <time class="archive-preview__date"></time>
                     <span class="archive-preview__sep" data-read-sep aria-hidden="true" hidden>
                       ·
                     </span>
                     <span class="archive-preview__read" hidden></span>
                   </div>
-                  <h2 class="archive-preview__title">
+                  <h2 class="archive-preview__title text-xl">
                     <a class="archive-preview__title-link"></a>
                   </h2>
-                  <div class="archive-preview__excerpt"></div>
-                  <a class="archive-preview__read-inline" data-preview-read>
-                    <span>Read</span>
-                    <Icon name="arrow-up-right" size={14} />
-                  </a>
+                  <div class="archive-preview__excerpt text-base"></div>
                 </div>
                 <dl class="archive-preview__meta" hidden></dl>
               </div>
@@ -673,19 +670,15 @@ module.exports = class extends Component {
 
           <footer class="archive-preview__foot">
             <div class="archive-preview__nav">
-              <button type="button" class="archive-preview__step archive-preview__step--prev" data-preview-prev aria-label="Previous writing">
+              <button type="button" class="archive-preview__step archive-preview__step--prev text-sm" data-preview-prev aria-label="Previous writing">
                 <Icon name="arrow-left" size={15} />
                 <span class="archive-preview__step-label" data-preview-prev-label></span>
               </button>
-              <button type="button" class="archive-preview__step archive-preview__step--next" data-preview-next aria-label="Next writing">
+              <button type="button" class="archive-preview__step archive-preview__step--next text-sm" data-preview-next aria-label="Next writing">
                 <span class="archive-preview__step-label" data-preview-next-label></span>
                 <Icon name="arrow-right" size={15} />
               </button>
             </div>
-            <a class="archive-preview__read-btn archive-preview__read-btn--foot" data-preview-read>
-              <span>Read</span>
-              <Icon name="arrow-up-right" size={14} />
-            </a>
           </footer>
         </div>
       </main>

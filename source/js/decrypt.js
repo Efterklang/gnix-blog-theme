@@ -53,7 +53,7 @@ function showError(container) {
   let el = form.querySelector(".gate__error");
   if (!el) {
     el = document.createElement("p");
-    el.className = "gate__error";
+    el.className = "gate__error text-xs";
     el.setAttribute("role", "alert");
     form.appendChild(el);
   }

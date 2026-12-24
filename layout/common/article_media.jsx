@@ -28,10 +28,10 @@ module.exports = class extends Component {
         data-bleed={coverBleed || null}
         data-bleed-soft={coverBleedSoft ? "" : null}
       >
-        <a class="archive-title" href={url}>
+        <a class="archive-title text-base" href={url}>
           {/* 两列：标题贴左缘占前六栏，日期落在第七栏；话题与时长只在检视面板里 */}
           <span class="archive-title__text">{title}</span>
-          <time class="archive-title__date" dateTime={dateXml || null}>
+          <time class="archive-title__date text-xs" dateTime={dateXml || null}>
             {formattedDate}
           </time>
         </a>

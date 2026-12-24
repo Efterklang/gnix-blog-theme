@@ -28,7 +28,7 @@ module.exports = function footnoteTooltip(md) {
     // async path and return a Promise — markdown-it-ts's renderAsync awaits it
     env.footnoteTooltipNested = true;
     return Promise.all(footnote.tooltipTokens.map((t) => self.renderInlineAsync(t.children, options, env)))
-      .then((parts) => rendered.replace(/<\/sup>$/, `<span class="footnote-tooltip" role="tooltip">${parts.join("<br>")}</span></sup>`))
+      .then((parts) => rendered.replace(/<\/sup>$/, `<span class="footnote-tooltip text-xs" role="tooltip">${parts.join("<br>")}</span></sup>`))
       .finally(() => {
         env.footnoteTooltipNested = false;
       });

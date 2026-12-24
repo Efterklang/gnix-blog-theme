@@ -15,7 +15,8 @@ module.exports = class SegmentedControl extends Component {
           ? items.map((item) => {
               const { key, label, content, className: cellClass, data = {}, active = false, disabled = false, title, lang } = item;
               const dataAttrs = Object.fromEntries(Object.entries(data).map(([k, v]) => [`data-${k}`, v]));
-              const cellClasses = ["segmented__cell", cellClass, active ? "is-active" : null].filter(Boolean).join(" ");
+              const hasTextSize = /\btext-(?:xs|sm|base|lg|xl|2xl|3xl)\b/.test(cellClass || "");
+              const cellClasses = ["segmented__cell", hasTextSize ? null : "text-sm", cellClass, active ? "is-active" : null].filter(Boolean).join(" ");
               return (
                 <button
                   key={key || label}

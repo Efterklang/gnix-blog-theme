@@ -44,7 +44,7 @@ module.exports = class extends Component {
             </div>
 
             {languageOptions ? (
-              <div class="preference-quick__lang" role="group" aria-label={translate(helper, "preferences.language", "Language")}>
+              <div class="preference-quick__lang text-xs" role="group" aria-label={translate(helper, "preferences.language", "Language")}>
                 {languageOptions.map((item, index) => {
                   const code = String(item.key || item.locale || "")
                     .split("-")[0]
@@ -82,7 +82,7 @@ module.exports = class extends Component {
                 <button
                   key={value}
                   type="button"
-                  class="preference-quick__item font-type-btn"
+                  class="preference-quick__item font-type-btn text-sm"
                   data-font={value}
                   aria-pressed="false"
                 >
@@ -90,7 +90,7 @@ module.exports = class extends Component {
                     <span class="preference-quick__dot" aria-hidden="true"></span>
                     <span class="preference-quick__item-label">{label}</span>
                   </span>
-                  <span class="font-type-preview preference-quick__sample" aria-hidden="true">
+                  <span class="font-type-preview preference-quick__sample text-base" aria-hidden="true">
                     Aa
                   </span>
                 </button>
@@ -98,7 +98,7 @@ module.exports = class extends Component {
             })}
           </div>
 
-          <a class="preference-quick__link" href={settingsUrl}>
+          <a class="preference-quick__link text-xs" href={settingsUrl}>
             <span>More settings</span>
             <Icon name="arrow-up-right" size={13} />
           </a>

@@ -97,16 +97,16 @@ function createPhotoElement(entry) {
   img.decoding = "async";
   link.append(img);
 
-  const cap = el("figcaption", "gallery-caption");
+  const cap = el("figcaption", "gallery-caption text-sm");
   const head = el("div", "gallery-caption-head");
-  head.append(el("span", "gallery-caption-title", entry.title));
-  if (entry.topicTitle) head.append(el("span", "gallery-caption-tag", entry.topicTitle));
+  head.append(el("span", "gallery-caption-title text-base", entry.title));
+  if (entry.topicTitle) head.append(el("span", "gallery-caption-tag text-xs", entry.topicTitle));
   const note = entry.city || entry.date;
-  if (note) head.append(el("span", "gallery-caption-date", note));
+  if (note) head.append(el("span", "gallery-caption-date text-xs", note));
   cap.append(head);
 
   const specs = [entry.format, entry.dimensions, formatByteSize(entry.size)].filter(Boolean).join(" · ");
-  if (specs) cap.append(el("span", "gallery-caption-specs", specs));
+  if (specs) cap.append(el("span", "gallery-caption-specs text-xs", specs));
 
   const ex = entry.exif || {};
   const chips = [
@@ -118,7 +118,7 @@ function createPhotoElement(entry) {
   if (chips.length) {
     const exifGrid = el("div", "gallery-caption-exif");
     for (const [kind, val] of chips) {
-      const chip = el("span", "gallery-caption-chip");
+      const chip = el("span", "gallery-caption-chip text-xs");
       const iconWrap = el("span", "gallery-caption-chip__icon");
       const svg = createExifIcon(kind);
       if (svg) iconWrap.append(svg);
@@ -249,7 +249,7 @@ function initGallery() {
     const chips = activeFilterEntries(state);
     chipsList.replaceChildren(
       ...chips.map((c) => {
-        const btn = el("button", "gallery-chip");
+        const btn = el("button", "gallery-chip text-sm");
         btn.type = "button";
         btn.dataset.removeKey = c.key;
         btn.dataset.removeValue = c.value;

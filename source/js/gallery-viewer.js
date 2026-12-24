@@ -357,7 +357,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
 
   function createRow(label, value) {
     const row = document.createElement("div");
-    row.className = "gallery-viewer-ledger__row";
+    row.className = "gallery-viewer-ledger__row text-xs";
     const dt = document.createElement("dt");
     dt.textContent = label;
     const dd = document.createElement("dd");
@@ -372,7 +372,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     sec.className = "gallery-viewer-inspector__section";
     if (titleText) {
       const h = document.createElement("h4");
-      h.className = "gallery-viewer-inspector__heading";
+      h.className = "gallery-viewer-inspector__heading text-xs";
       h.textContent = titleText;
       sec.append(h);
     }
@@ -453,7 +453,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
         const svg = createExifIcon(kind);
         if (svg) iconWrap.append(svg);
         const v = document.createElement("span");
-        v.className = "gallery-viewer-param__value";
+        v.className = "gallery-viewer-param__value text-sm";
         v.textContent = String(val);
         pill.append(iconWrap, v);
         pGrid.append(pill);
@@ -466,7 +466,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     if (item.albumUrl && item.albumTitle) {
       const aSec = createSection("Album");
       const chip = document.createElement("a");
-      chip.className = "gallery-viewer-inspector__tag";
+      chip.className = "gallery-viewer-inspector__tag text-xs";
       chip.href = item.albumUrl;
       chip.textContent = `${item.albumTitle} ↗`;
       aSec.append(chip);
@@ -491,7 +491,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
         ["Highlight Ratio", `${Math.round((tone.highlightRatio || 0) * 100)}%`],
       ]) {
         const cell = document.createElement("div");
-        cell.className = "gallery-viewer-tone__cell";
+        cell.className = "gallery-viewer-tone__cell text-xs";
         const k = document.createElement("span");
         k.textContent = lbl;
         const v = document.createElement("strong");
@@ -585,7 +585,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
         lSec.append(mapLink);
 
         const actions = document.createElement("div");
-        actions.className = "gallery-viewer-inspector__links";
+        actions.className = "gallery-viewer-inspector__links text-xs";
         if (mapBase && item.id) {
           const siteMap = document.createElement("a");
           siteMap.href = `${mapBase.replace(/\/?$/, "/")}?photo=${encodeURIComponent(item.id)}`;

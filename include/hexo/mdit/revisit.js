@@ -248,8 +248,8 @@ function revisitPlugin(md) {
         const paraHtml = (await Promise.all(paragraphs.map((p) => renderInline(p))))
           .map((html) => `<span class="revisit-entry__p">${html}</span>`)
           .join("");
-        const dateHtml = date ? `<time class="revisit-entry__date">${escapeHTML(date)}</time>` : "";
-        return `<span class="revisit-entry">${dateHtml}<span class="revisit-entry__body">${paraHtml}</span></span>`;
+        const dateHtml = date ? `<time class="revisit-entry__date text-xs">${escapeHTML(date)}</time>` : "";
+        return `<span class="revisit-entry">${dateHtml}<span class="revisit-entry__body text-sm">${paraHtml}</span></span>`;
       }),
     );
 
@@ -260,9 +260,9 @@ function revisitPlugin(md) {
       `<span class="revisit-trigger__text">${labelHtml}</span>` +
       `<sup class="revisit-mark" aria-hidden="true">${mark}</sup>` +
       `</button>` +
-      `<span class="revisit-popover" role="dialog" aria-label="${escapedLabel}">` +
+      `<span class="revisit-popover text-sm" role="dialog" aria-label="${escapedLabel}">` +
       `<span class="revisit-popover__head">` +
-      `<span class="revisit-popover__quote">${escapedLabel}</span>` +
+      `<span class="revisit-popover__quote text-xs">${escapedLabel}</span>` +
       `<button type="button" class="revisit-popover__close" aria-label="Close">${CLOSE_ICON_SVG}</button>` +
       `</span>` +
       `<span class="revisit-popover__list">${renderedEntries.join("")}</span>` +

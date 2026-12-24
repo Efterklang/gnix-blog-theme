@@ -18,7 +18,7 @@
 @media (max-width: 768px) {
   .main-content:has(> .preference-standalone) { padding: 1rem var(--page-margin) 2.5rem; }
 }
-.preference-standalone { width: min(100%, 44rem); margin-inline: auto; padding: 0; }
+.preference-standalone { width: min(100%, var(--article-max-width)); margin-inline: auto; padding: 0; }
 .preference-shell { display: grid; width: 100%; min-width: 0; margin: 0 auto; }
 .preference-page-header {
   display: grid;
@@ -29,7 +29,7 @@
   min-width: 0;
   padding-bottom: var(--editorial-header-gap);
   border-bottom: 0.5px solid var(--preference-line);
-  h1 { margin: 0; color: var(--title-text-color); font-family: var(--font-sans-serif); font-size: var(--type-editorial-size); font-weight: var(--font-weight-semibold); line-height: var(--type-editorial-leading); letter-spacing: var(--type-editorial-tracking); }
+  h1 { margin: 0; color: var(--title-text-color); font-family: var(--font-sans-serif); font-weight: var(--font-weight-semibold); }
 }
 .preference-page-heading { grid-area: title; min-width: 0; }
 .preference-header-actions { grid-area: action; justify-self: end; display: flex; align-items: center; gap: 0.5rem; min-width: 0; padding-bottom: 0.2rem; }
@@ -45,7 +45,8 @@
   border-radius: 4px;
   color: var(--sub-text-color);
   background: transparent;
-  font: var(--type-13-medium);
+  font-family: var(--font-sans-serif);
+  font-weight: var(--font-weight-medium);
   text-decoration: none;
   cursor: pointer;
   transition: color 140ms ease;
@@ -60,7 +61,7 @@
   display: block;
   min-width: 0;
   padding: 0 0 0.875rem;
-  h2 { margin: 0; color: var(--sub-text-color); font-family: var(--font-mono); font-size: var(--type-12-size); font-weight: var(--font-weight-medium); line-height: var(--type-12-leading); letter-spacing: 0.08em; text-transform: uppercase; }
+  h2 { margin: 0; color: var(--sub-text-color); font-family: var(--font-mono); font-weight: var(--font-weight-medium); letter-spacing: 0.08em; text-transform: uppercase; }
 }
 .preference-row { display: grid; grid-template-columns: minmax(9rem, 0.72fr) minmax(0, 1.28fr); gap: clamp(1rem, 3vw, 1.8rem); align-items: center; min-width: 0; padding: 0.9rem 0; }
 .preference-row + .preference-row { border-top: 0.5px solid var(--preference-line); }
@@ -71,9 +72,10 @@
   gap: 0.25rem;
   min-width: 0;
   color: var(--title-text-color);
-  font: var(--type-14-medium);
+  font-family: var(--font-sans-serif);
+  font-weight: var(--font-weight-medium);
   label { cursor: pointer; }
-  small { color: var(--sub-text-color); font: var(--type-12-size) / 1.5 var(--font-sans-serif); font-weight: var(--font-weight-regular); }
+  small { color: var(--sub-text-color); font-family: var(--font-sans-serif); font-weight: var(--font-weight-regular); }
 }
 .preference-row > .segmented { justify-self: end; width: min(100%, var(--preference-control-width)); }
 .preference-page .segmented__cell {
@@ -81,8 +83,8 @@
   transition: color 140ms ease, transform 120ms var(--ease-out);
   &:active:not(:disabled) { transform: scale(0.96); }
 }
-.preference-page .font-type-preview { font-size: 0.9375rem; line-height: 1; }
-.preference-width-btn { font-family: var(--font-mono); font-size: var(--type-12-size); letter-spacing: 0.03em; }
+.preference-page .font-type-preview { line-height: 1; }
+.preference-width-btn { font-family: var(--font-mono); letter-spacing: 0.03em; }
 .theme-scheme-select-shell { position: relative; display: block; justify-self: end; width: min(100%, var(--preference-control-width)); min-width: 0; }
 .theme-scheme-select {
   appearance: none;
@@ -96,7 +98,8 @@
   box-shadow: 0 0 0 0.5px var(--preference-border);
   color: var(--title-text-color);
   background: transparent;
-  font: var(--type-13-medium);
+  font-family: var(--font-sans-serif);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
   transition: box-shadow 120ms ease, background-color 120ms ease;
   &:hover { background: var(--hover-fill); box-shadow: 0 0 0 0.5px var(--preference-border-hover); }
@@ -116,7 +119,8 @@
     min-height: 2.25rem;
     padding: 0.25rem 0;
     color: var(--title-text-color);
-    font: var(--type-14-medium);
+    font-family: var(--font-sans-serif);
+    font-weight: var(--font-weight-medium);
     list-style: none;
     cursor: pointer;
     transition: color 120ms ease;
@@ -143,8 +147,8 @@
   &:last-child { border-bottom-color: transparent; }
 }
 .font-preset-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.625rem; min-width: 0; }
-.font-preset-name { color: var(--title-text-color); font: var(--type-14-medium); overflow-wrap: anywhere; }
-.font-preset-type { color: var(--sub-text-color); font-family: var(--font-mono); font-size: var(--type-12-size); opacity: 0.68; white-space: nowrap; }
+.font-preset-name { color: var(--title-text-color); font-family: var(--font-sans-serif); font-weight: var(--font-weight-medium); overflow-wrap: anywhere; }
+.font-preset-type { color: var(--sub-text-color); font-family: var(--font-mono); opacity: 0.68; white-space: nowrap; }
 .font-preset-actions { display: inline-flex; flex: none; align-items: center; gap: 0.5rem; }
 .font-preset-apply {
   display: inline-flex;
@@ -155,8 +159,9 @@
   border-radius: 999px;
   background: transparent;
   color: var(--title-text-color);
-  font: var(--type-12-size) / 1 var(--font-sans-serif);
+  font-family: var(--font-sans-serif);
   font-weight: var(--font-weight-medium);
+  line-height: 1;
   cursor: pointer;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
   &[hidden] { display: none; }
@@ -180,7 +185,6 @@
   border-radius: 999px;
   color: var(--sub-text-color);
   font-family: var(--font-mono);
-  font-size: var(--type-12-size);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   transition: color 140ms ease, background-color 140ms ease;
@@ -233,8 +237,9 @@
   gap: 0.375rem;
   min-width: 0;
   color: var(--title-text-color);
-  font: var(--type-13-medium);
-  small { color: var(--sub-text-color); font: var(--type-12-size) / 1.5 var(--font-sans-serif); font-weight: var(--font-weight-regular); }
+  font-family: var(--font-sans-serif);
+  font-weight: var(--font-weight-medium);
+  small { color: var(--sub-text-color); font-family: var(--font-sans-serif); font-weight: var(--font-weight-regular); }
 }
 .font-custom-field :is(input, textarea) {
   width: 100%;
@@ -246,7 +251,7 @@
   box-shadow: 0 0 0 0.5px var(--preference-border);
   color: var(--title-text-color);
   background: transparent;
-  font: var(--type-13-size) / 1.45 var(--font-mono);
+  font-family: var(--font-mono);
   letter-spacing: 0;
   text-transform: none;
   outline: none;
@@ -265,7 +270,8 @@
   border: 0;
   background: transparent;
   color: var(--sub-text-color);
-  font: var(--type-13-regular);
+  font-family: var(--font-sans-serif);
+  font-weight: var(--font-weight-regular);
   text-decoration: underline;
   text-underline-offset: 0.25em;
   text-decoration-color: color-mix(in oklab, var(--title-text-color) 28%, transparent);
@@ -274,13 +280,15 @@
   &:hover { color: var(--title-text-color); text-decoration-color: var(--title-text-color); }
 }
 .font-preview { display: grid; gap: 0.75rem; padding: 0.125rem 0 0.125rem 1.25rem; border-left: 1.5px solid var(--preference-border); }
-.preference-preview-label { color: var(--sub-text-color); font-family: var(--font-mono); font-size: var(--type-12-size); font-weight: var(--font-weight-medium); letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.72; }
+.preference-preview-label { color: var(--sub-text-color); font-family: var(--font-mono); font-weight: var(--font-weight-medium); letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.72; }
 .font-preview-copy {
   width: 100%;
   max-width: 100%;
   color: var(--sub-text-color);
-  font: var(--type-paragraph-font);
-  .font-preview-title { margin: 0; color: var(--title-text-color); font-size: var(--prose-h3-size); line-height: var(--type-subtitle-leading); font-weight: var(--font-weight-semibold); }
+  font-family: var(--article-font-family);
+  font-weight: var(--article-font-weight);
+  line-height: var(--prose-leading);
+  .font-preview-title { margin: 0; color: var(--title-text-color); font-weight: var(--font-weight-semibold); }
   .font-preview-title + .font-preview-excerpt { margin-block-start: var(--prose-heading-after); }
   .font-preview-excerpt { margin: var(--prose-gap) 0 0; color: var(--sub-text-color); line-height: inherit; }
 }

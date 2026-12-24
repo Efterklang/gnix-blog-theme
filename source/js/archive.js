@@ -201,13 +201,13 @@ function initArchiveGarden() {
       li.className = "archive-garden__item";
       li.style.setProperty("--i", String(i));
       const a = document.createElement("a");
-      a.className = "archive-title";
+      a.className = "archive-title text-base";
       a.href = post.url;
       const text = document.createElement("span");
       text.className = "archive-title__text";
       text.textContent = post.title;
       const time = document.createElement("time");
-      time.className = "archive-title__date";
+      time.className = "archive-title__date text-xs";
       if (post.dateXml) time.dateTime = post.dateXml;
       time.textContent = post.date;
       a.append(text, time);
@@ -313,7 +313,7 @@ function initArchivePreview() {
   const pTitleLink = preview.querySelector(".archive-preview__title-link");
   const pExcerpt = preview.querySelector(".archive-preview__excerpt");
   const pMeta = preview.querySelector(".archive-preview__meta");
-  const pReadBtns = [...preview.querySelectorAll("[data-preview-read]")];
+  const pFoot = preview.querySelector(".archive-preview__foot");
   const pNav = preview.querySelector(".archive-preview__nav");
   const pPrev = preview.querySelector("[data-preview-prev]");
   const pPrevLabel = preview.querySelector("[data-preview-prev-label]");
@@ -445,6 +445,7 @@ function initArchivePreview() {
 
     const prevItem = idx > 0 ? visible[idx - 1] : null;
     const nextItem = idx >= 0 && idx < total - 1 ? visible[idx + 1] : null;
+    if (pFoot) pFoot.hidden = total <= 1;
     if (pNav) pNav.hidden = total <= 1;
     if (pPrev) {
       pPrev.disabled = !prevItem;
@@ -534,7 +535,6 @@ function initArchivePreview() {
       pTitleLink.textContent = text;
       pTitleLink.href = readHref;
     }
-    for (const btn of pReadBtns) btn.href = readHref;
 
     const data = item.querySelector(".archive-item__data");
     const body = data?.querySelector(".archive-item__excerpt");
@@ -560,12 +560,13 @@ function initArchivePreview() {
       const group = document.createElement("div");
       group.className = "archive-preview__meta-group";
       const dt = document.createElement("dt");
+      dt.className = "text-xs";
       dt.textContent = "Tags";
       const dd = document.createElement("dd");
       dd.className = "archive-preview__tags";
       tags.forEach((tag) => {
         const link = tag.cloneNode(true);
-        link.className = "archive-preview__tag";
+        link.className = "archive-preview__tag text-xs";
         dd.append(link);
       });
       group.append(dt, dd);
@@ -575,12 +576,13 @@ function initArchivePreview() {
       const group = document.createElement("div");
       group.className = "archive-preview__meta-group";
       const dt = document.createElement("dt");
+      dt.className = "text-xs";
       dt.textContent = albums.length > 1 ? "Albums" : "Album";
       const dd = document.createElement("dd");
       dd.className = "archive-preview__albums";
       albums.forEach((album) => {
         const link = document.createElement("a");
-        link.className = "archive-preview__album";
+        link.className = "archive-preview__album text-xs";
         link.href = album.getAttribute("href") || "";
         const label = document.createElement("span");
         label.textContent = album.textContent.trim();
@@ -648,7 +650,7 @@ function initArchivePreview() {
       setBackgroundInert(false);
       return;
     }
-    if (e.target.closest?.("[data-preview-content], .archive-preview__nav, [data-preview-read]")) return;
+    if (e.target.closest?.("[data-preview-content], .archive-preview__nav")) return;
     preview.hidePopover();
   });
 

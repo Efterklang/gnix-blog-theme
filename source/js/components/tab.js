@@ -86,7 +86,7 @@ class Tabs extends HTMLElement {
         background: transparent;
         color: var(--tabs-tab-color, var(--sub-text-color));
         font-family: var(--font-sans-serif, inherit);
-        font-size: var(--tabs-font-size, var(--type-ui-size, 0.8125rem));
+        font-size: var(--tabs-font-size, var(--text-sm, 0.8125rem));
         font-weight: var(--font-weight-medium, 500);
         line-height: 1.25;
         letter-spacing: 0.005em;

@@ -110,7 +110,7 @@ module.exports = (hexo) => {
       if (!password) {
         // 标了加密却没配密码：失败要往「关」的方向倒——正文只留一句提示，绝不原样输出
         hexo.log.error("[gnix] %s 标记了加密，但主题配置缺少 encrypt.password，正文已置为占位内容", data.source);
-        data.content = `<div class="encrypted-content"><p class="gate__message">${__("encrypt.unconfigured")}</p></div>`;
+        data.content = `<div class="encrypted-content"><p class="gate__message text-base">${__("encrypt.unconfigured")}</p></div>`;
         // 摘要不覆盖：加密文章也带着自己 front-matter 里写的 excerpt
         data.more = "";
         data.encrypt = true;
@@ -124,11 +124,11 @@ module.exports = (hexo) => {
 <div class="encrypted-content" id="encrypted-article" data-error-message="${escapeAttribute(__("encrypt.error"))}">
   <div class="encrypted-data" style="display:none">${base64}</div>
   <form class="gate" id="encrypt-form" autocomplete="off">
-    <p class="gate__message">${__("encrypt.message")}</p>
+    <p class="gate__message text-base">${__("encrypt.message")}</p>
     <div class="gate__field">
-      <span class="gate__mark" aria-hidden="true">✳</span>
-      <input class="gate__input" type="password" id="encrypt-pass" name="password" placeholder="${escapeAttribute(__("encrypt.placeholder"))}" aria-label="${escapeAttribute(__("encrypt.placeholder"))}" enterkeyhint="done" autocomplete="current-password" required />
-      <button class="gate__submit" type="submit">${__("encrypt.unlock")}</button>
+      <span class="gate__mark text-xs" aria-hidden="true">✳</span>
+      <input class="gate__input text-base" type="password" id="encrypt-pass" name="password" placeholder="${escapeAttribute(__("encrypt.placeholder"))}" aria-label="${escapeAttribute(__("encrypt.placeholder"))}" enterkeyhint="done" autocomplete="current-password" required />
+      <button class="gate__submit text-xs" type="submit">${__("encrypt.unlock")}</button>
     </div>
   </form>
 </div>`;

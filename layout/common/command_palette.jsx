@@ -133,7 +133,7 @@ module.exports = class extends Component {
     let shellHtml = paletteShellCache.get(shellKey);
     if (!shellHtml) {
       shellHtml = renderToStaticMarkup(
-        <div class="command-palette-container">
+        <div class="command-palette-container text-sm">
           <div class="command-palette-input-container">
             <span class="command-palette-input-icon" aria-hidden="true">
               <Icon name="search" size={18} />
@@ -141,7 +141,7 @@ module.exports = class extends Component {
             <input
               type="text"
               name="command-palette-input"
-              class="command-palette-input"
+              class="command-palette-input text-sm"
               placeholder={translation.hint}
               autofocus
               autocomplete="off"
@@ -155,7 +155,7 @@ module.exports = class extends Component {
             />
           </div>
           <div class="command-palette-body" id="command-palette-results" role="listbox" aria-label={title}></div>
-          <div class="command-palette-footer" aria-hidden="true">
+          <div class="command-palette-footer text-xs" aria-hidden="true">
             {KEY_HINTS.map(([key, labelKey, fallback]) => (
               <span>
                 <kbd class="command-palette-key">{Array.isArray(key) ? key.map((name) => <Icon name={name} size={12} strokeWidth={2} />) : key}</kbd>

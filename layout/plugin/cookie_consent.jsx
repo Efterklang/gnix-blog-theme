@@ -20,7 +20,7 @@ const COOKIE_CONSENT_STYLE = `
   background: var(--popup-surface, var(--surface-elevated, var(--base)));
   box-shadow: var(--popup-shadow, var(--shadow-soft));
   color: var(--sub-text-color);
-  font: var(--type-ui-font, 0.8125rem/1.4 var(--font-sans-serif));
+  font-family: var(--font-sans-serif);
   opacity: 0;
   transform: translate3d(0, 8px, 0) scale(0.985);
   transition: opacity 200ms var(--ease-out, ease-out), transform 220ms var(--ease-out, ease-out);
@@ -83,7 +83,9 @@ const COOKIE_CONSENT_STYLE = `
   background: var(--title-text-color);
   color: var(--base);
   cursor: pointer;
-  font: var(--font-weight-medium, 500) var(--type-ui-size, 0.8125rem)/1 var(--font-sans-serif);
+  font-family: var(--font-sans-serif);
+  font-weight: var(--font-weight-medium, 500);
+  line-height: 1;
   transition: opacity 120ms ease, transform 120ms var(--ease-out, ease-out);
 }
 
@@ -173,7 +175,7 @@ class CookieConsent extends Component {
             function createButton(label, action) {
               var button = document.createElement("button");
               button.type = "button";
-              button.className = "gnix-cookie-consent__button";
+              button.className = "gnix-cookie-consent__button text-sm";
               button.textContent = label;
               button.setAttribute("data-cookie-consent-action", action);
               return button;
@@ -196,7 +198,7 @@ class CookieConsent extends Component {
               if (readStoredConsent() || document.querySelector(rootSelector)) return;
 
               var root = document.createElement("aside");
-              root.className = "gnix-cookie-consent" + (options.isStatic ? " is-static" : "");
+              root.className = "gnix-cookie-consent text-sm" + (options.isStatic ? " is-static" : "");
               root.setAttribute("data-gnix-cookie-consent", "");
               root.setAttribute("role", "region");
               root.setAttribute("aria-label", "Cookie notice");

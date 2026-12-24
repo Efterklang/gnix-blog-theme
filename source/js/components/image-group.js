@@ -79,7 +79,7 @@ const styles = `
     background: linear-gradient(transparent, rgb(0 0 0 / 0.64));
     font-family: var(--font-serif, serif);
     font-style: italic;
-    font-size: var(--type-caption-size, 0.875rem);
+    font-size: var(--text-xs, 0.75rem);
     line-height: 1.5;
     text-align: center;
     overflow: auto;

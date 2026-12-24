@@ -4,7 +4,7 @@ export function initWikiLinkPreview() {
 
   const preview = document.createElement("div");
   preview.id = "gnix-wiki-preview";
-  preview.className = "wiki-link-preview";
+  preview.className = "wiki-link-preview text-base";
   preview.setAttribute("popover", "manual");
   preview.setAttribute("role", "tooltip");
   document.body.appendChild(preview);
@@ -14,7 +14,7 @@ export function initWikiLinkPreview() {
   let timer;
   let request;
   const title = document.createElement("p");
-  title.className = "wiki-link-preview__title";
+  title.className = "wiki-link-preview__title text-lg";
   const excerpt = document.createElement("p");
   excerpt.className = "wiki-link-preview__excerpt";
   preview.append(title, excerpt);

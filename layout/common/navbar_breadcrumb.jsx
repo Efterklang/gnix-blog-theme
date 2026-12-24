@@ -11,7 +11,7 @@ module.exports = class NavbarBreadcrumb extends Component {
     return (
       <Fragment>
         <span
-          class="navbar-lead__sep"
+          class="navbar-lead__sep text-xs"
           aria-hidden="true"
           data-archive-topic-separator={kind === "archive" ? "" : undefined}
         >
@@ -19,7 +19,7 @@ module.exports = class NavbarBreadcrumb extends Component {
         </span>
         <button
           type="button"
-          class="navbar-breadcrumb"
+          class="navbar-breadcrumb text-sm"
           popovertarget={target}
           aria-haspopup="dialog"
           aria-controls={target}
@@ -31,7 +31,7 @@ module.exports = class NavbarBreadcrumb extends Component {
         >
           {meta ? (
             <span
-              class={`navbar-breadcrumb__meta${metaModifier ? ` navbar-breadcrumb__meta--${metaModifier}` : ""}`}
+              class={`navbar-breadcrumb__meta text-sm${metaModifier ? ` navbar-breadcrumb__meta--${metaModifier}` : ""}`}
               data-navbar-meta=""
               data-default={meta}
             >

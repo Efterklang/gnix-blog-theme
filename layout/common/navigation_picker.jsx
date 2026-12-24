@@ -12,7 +12,7 @@ module.exports = class NavigationPicker extends Component {
       <div id={id} class={`navigation-picker ${className}`} popover="auto" role="dialog" aria-label={title}>
         <div class="navigation-picker__body">
           <header class="navigation-picker__head">
-            <h2 class="navigation-picker__title">{title}</h2>
+            <h2 class="navigation-picker__title text-lg">{title}</h2>
             <button type="button" class="navigation-picker__close" popovertarget={id} popovertargetaction="hide" aria-label={closeLabel}>
               <Icon name="x" size={18} />
             </button>

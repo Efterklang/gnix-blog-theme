@@ -261,7 +261,7 @@ module.exports = class extends Component {
         <section class="home-hero">
           <div class="home-hero__top">
             <div class="home-hero__brand" style={`--i:${order++}`}>
-              <h1 class="home-hero__title">
+              <h1 class="home-hero__title text-3xl">
                 <button
                   type="button"
                   class="home-brand-trigger"
@@ -279,7 +279,7 @@ module.exports = class extends Component {
                     {renderSketchArrow(item.id)}
                     <a class="home-sketch__link" title={item.title || null} {...linkAttrs(item.href, helper, langKey)}>
                       {renderSketchIcon(item.id)}
-                      <span class="home-sketch__label">{item.label}</span>
+                      <span class="home-sketch__label text-lg">{item.label}</span>
                     </a>
                   </div>
                 ))}
@@ -287,7 +287,7 @@ module.exports = class extends Component {
             </div>
 
             <div class="home-hero__about" style={`--i:${order++}`}>
-              <div class="home-hero__lead">
+              <div class="home-hero__lead text-base">
                 <p class="home-hero__intro">
                   I was born in{" "}
                   <a
@@ -324,7 +324,7 @@ module.exports = class extends Component {
 
           {recentPosts.length ? (
             <section class="home-recent" aria-label="Recent writings" style={`--i:${order++}`}>
-              <header class="home-recent__head">
+              <header class="home-recent__head text-xs">
                 <span class="home-recent__label">Recent</span>
                 <a class="home-recent__all" href={archiveUrl} aria-label="All writings" title="All writings">
                   <Icon name="arrow-up-right" size={14} />
@@ -334,8 +334,8 @@ module.exports = class extends Component {
                 {recentPosts.map((post) => (
                   <li key={post.key} class="home-recent__item">
                     <a class="home-recent__row" href={post.url}>
-                      <span class="home-recent__title">{post.title}</span>
-                      <time class="home-recent__date" dateTime={post.dateXml || null}>
+                      <span class="home-recent__title text-base">{post.title}</span>
+                      <time class="home-recent__date text-xs" dateTime={post.dateXml || null}>
                         {post.date}
                       </time>
                     </a>
@@ -350,9 +350,9 @@ module.exports = class extends Component {
               {secondaryLinks.map(([label, href, kind]) => (
                 <li key={label} class="home-hero__link-item">
                   <a class="home-hero__link" {...linkAttrs(href, helper, langKey)}>
-                    <span class="home-hero__link-text">{label}</span>
+                    <span class="home-hero__link-text text-sm">{label}</span>
                     {kind === "external" ? (
-                      <span class="home-hero__link-mark home-hero__link-mark--external" aria-hidden="true">
+                      <span class="home-hero__link-mark home-hero__link-mark--external text-xs" aria-hidden="true">
                         ↗
                       </span>
                     ) : null}
@@ -373,9 +373,9 @@ module.exports = class extends Component {
           data-home-card="archives"
         >
           <header class="home-fan__sheet-head">
-            <div class="home-fan__sheet-title">
+            <div class="home-fan__sheet-title text-base">
               <span>Archive</span>
-              <span class="home-fan__sheet-meta">{totalWritingsLabel}</span>
+              <span class="home-fan__sheet-meta text-xs">{totalWritingsLabel}</span>
             </div>
             <button type="button" class="home-sheet-close" data-home-close aria-label="Close">
               <Icon name="x" size={18} />
@@ -390,26 +390,26 @@ module.exports = class extends Component {
                 style={`--slot:${index}`}
                 aria-label={leaf.kind === "years" ? "Years" : "Places"}
               >
-                <div class="home-leaf__head">
+                <div class="home-leaf__head text-xs">
                   <span class="home-leaf__date">{leaf.meta}</span>
                 </div>
                 {leaf.kind === "years" ? (
-                  <a class="home-leaf__title home-leaf__title--link" href={leaf.url}>
+                  <a class="home-leaf__title home-leaf__title--link text-xl" href={leaf.url}>
                     <span>Archive</span>
-                    <span class="home-leaf__arrow" aria-hidden="true">
+                    <span class="home-leaf__arrow text-xs" aria-hidden="true">
                       ↗
                     </span>
                   </a>
                 ) : (
-                  <span class="home-leaf__title">Places</span>
+                  <span class="home-leaf__title text-xl">Places</span>
                 )}
                 <div class="home-leaf__body home-leaf__body--ledger">
                   <ul class="home-leaf__ledger">
                     {leaf.rows.map((row) => (
                       <li key={row.key}>
                         <a class="home-leaf__ledger-row" href={row.url}>
-                          <span class="home-leaf__ledger-label">{row.label}</span>
-                          <span class="home-leaf__ledger-count">{row.count}</span>
+                          <span class="home-leaf__ledger-label text-base">{row.label}</span>
+                          <span class="home-leaf__ledger-count text-xs">{row.count}</span>
                         </a>
                       </li>
                     ))}
@@ -419,7 +419,7 @@ module.exports = class extends Component {
             ))}
           </div>
 
-          <a class="home-fan__more" href={archiveUrl}>
+          <a class="home-fan__more text-sm" href={archiveUrl}>
             <span>All writings</span>
             <span aria-hidden="true">↗</span>
           </a>
@@ -435,9 +435,9 @@ module.exports = class extends Component {
           data-home-card="qingdao"
         >
           <header class="home-fan__sheet-head">
-            <div class="home-fan__sheet-title">
+            <div class="home-fan__sheet-title text-base">
               <span>Qingdao</span>
-              <span class="home-fan__sheet-meta">Shandong</span>
+              <span class="home-fan__sheet-meta text-xs">Shandong</span>
             </div>
             <button type="button" class="home-sheet-close" data-home-close aria-label="Close">
               <Icon name="x" size={18} />
@@ -466,14 +466,14 @@ module.exports = class extends Component {
                   />
                 </span>
                 <span class="home-polaroid__caption">
-                  <span class="home-polaroid__title">{photo.title}</span>
-                  <span class="home-polaroid__date">{photo.date}</span>
+                  <span class="home-polaroid__title text-base">{photo.title}</span>
+                  <span class="home-polaroid__date text-xs">{photo.date}</span>
                 </span>
               </a>
             ))}
           </div>
 
-          <a class="home-fan__more" href={qingdaoGalleryUrl}>
+          <a class="home-fan__more text-sm" href={qingdaoGalleryUrl}>
             <span>Qingdao in Gallery</span>
             <span aria-hidden="true">↗</span>
           </a>

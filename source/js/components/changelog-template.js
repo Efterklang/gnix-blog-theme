@@ -64,25 +64,25 @@ const ChangelogTemplate = (() => {
     const shortMonth = (month) => shortMonthFmt.format(monthDate(month));
     const dayLabel = (item) => `${shortMonth(item.month)} ${String(item.dayNum).padStart(2, "0")}`;
 
-    const yearButtons = `<div class="changelog-popover__years" role="group" aria-label="${ui.years}"><button type="button" class="changelog-popover__chip" data-year-btn="all" aria-pressed="true" disabled>${ui.all}</button>${years
-      .map((year) => `<button type="button" class="changelog-popover__chip" data-year-btn="${year}" aria-pressed="false" disabled>${year}</button>`)
+    const yearButtons = `<div class="changelog-popover__years" role="group" aria-label="${ui.years}"><button type="button" class="changelog-popover__chip text-xs" data-year-btn="all" aria-pressed="true" disabled>${ui.all}</button>${years
+      .map((year) => `<button type="button" class="changelog-popover__chip text-xs" data-year-btn="${year}" aria-pressed="false" disabled>${year}</button>`)
       .join("")}</div>`;
 
-    const filterButtons = `<div class="changelog-popover__filters" role="group" aria-label="${ui.categories}"><button type="button" class="changelog-popover__chip" data-filter="all" aria-pressed="true" disabled>${ui.all}</button>${categories
+    const filterButtons = `<div class="changelog-popover__filters" role="group" aria-label="${ui.categories}"><button type="button" class="changelog-popover__chip text-xs" data-filter="all" aria-pressed="true" disabled>${ui.all}</button>${categories
       .map(
         (category) =>
-          `<button type="button" class="changelog-popover__chip" data-filter="${category}" aria-pressed="false" disabled><i data-kind="${category}" aria-hidden="true"></i>${typeNames[category]}<span data-category-count="${category}">${items.filter((item) => item.category === category).length}</span></button>`,
+          `<button type="button" class="changelog-popover__chip text-xs" data-filter="${category}" aria-pressed="false" disabled><i data-kind="${category}" aria-hidden="true"></i>${typeNames[category]}<span class="text-xs" data-category-count="${category}">${items.filter((item) => item.category === category).length}</span></button>`,
       )
       .join("")}</div>`;
 
     const monthLinks = years
       .map(
         (year) =>
-          `<div class="changelog-popover__year-group" data-nav-year="${year}"><span class="changelog-popover__year-label">${year}</span><div class="changelog-popover__months">${months
+          `<div class="changelog-popover__year-group" data-nav-year="${year}"><span class="changelog-popover__year-label text-xs">${year}</span><div class="changelog-popover__months">${months
             .filter((month) => month.startsWith(year))
             .map(
               (month) =>
-                `<a class="changelog-popover__month" href="#month-${month}" data-month-link="${month}"><span>${shortMonth(month)}</span><span data-month-count="${month}">${items.filter((item) => item.month === month).length}</span></a>`,
+                `<a class="changelog-popover__month text-sm" href="#month-${month}" data-month-link="${month}"><span>${shortMonth(month)}</span><span class="text-xs" data-month-count="${month}">${items.filter((item) => item.month === month).length}</span></a>`,
             )
             .join("")}</div></div>`,
       )
@@ -101,23 +101,23 @@ const ChangelogTemplate = (() => {
         const countStr = String(group.length).padStart(2, "0");
         const daysHtml = days
           .map(
-            (day) => `<div class="changelog-day" id="day-${day.iso}" data-day="${day.iso}"><div class="changelog-day__rail"><a class="changelog-day__date" href="#day-${day.iso}" aria-label="${day.iso}"><time datetime="${day.iso}">${day.label}</time></a><span class="changelog-day__node" aria-hidden="true"></span></div><div class="changelog-day__items">${day.items
+            (day) => `<div class="changelog-day" id="day-${day.iso}" data-day="${day.iso}"><div class="changelog-day__rail"><a class="changelog-day__date text-xs" href="#day-${day.iso}" aria-label="${day.iso}"><time datetime="${day.iso}">${day.label}</time></a><span class="changelog-day__node" aria-hidden="true"></span></div><div class="changelog-day__items">${day.items
               .map((item) => {
                 const content = item[lang] || item.cn || [];
                 const title = item.title?.[lang];
                 const hasTitle = Boolean(title);
                 const headParagraphs = content.length > 3 ? content.slice(0, 3) : content;
                 const tailParagraphs = content.length > 3 ? content.slice(3) : [];
-                const bodyClass = hasTitle ? "changelog-body" : "changelog-body changelog-body--lead";
+                const bodyClass = hasTitle ? "changelog-body text-base" : "changelog-body changelog-body--lead text-base";
                 const renderParas = (paras) =>
                   paras.length > 1
                     ? `<ul class="changelog-list">${paras.map((p) => `<li>${p}</li>`).join("")}</ul>`
                     : paras.map((p) => `<p>${p}</p>`).join("");
-                return `<article class="changelog-entry" id="${item.id}" data-category="${escapeHtml(item.category)}"><span class="changelog-kind" data-kind="${escapeHtml(item.category)}"><i aria-hidden="true"></i>${typeNames[item.category]}</span>${
-                  hasTitle ? `<h3 class="changelog-entry-title">${escapeHtml(title)}</h3>` : ""
+                return `<article class="changelog-entry" id="${item.id}" data-category="${escapeHtml(item.category)}"><span class="changelog-kind text-xs" data-kind="${escapeHtml(item.category)}"><i aria-hidden="true"></i>${typeNames[item.category]}</span>${
+                  hasTitle ? `<h3 class="changelog-entry-title text-base">${escapeHtml(title)}</h3>` : ""
                 }<div class="${bodyClass}">${renderParas(headParagraphs)}</div>${
                   tailParagraphs.length
-                    ? `<details class="changelog-more"><summary>${ui.more(tailParagraphs.length)}</summary><div class="${bodyClass}">${renderParas(tailParagraphs)}</div></details>`
+                    ? `<details class="changelog-more"><summary class="text-xs">${ui.more(tailParagraphs.length)}</summary><div class="${bodyClass}">${renderParas(tailParagraphs)}</div></details>`
                     : ""
                 }</article>`;
               })
@@ -125,17 +125,17 @@ const ChangelogTemplate = (() => {
           )
           .join("");
 
-        return `<section class="changelog-month" id="month-${month}" data-month="${month}" data-month-label="${shortMonth(month)} ${year}" data-year="${year}" aria-labelledby="heading-${month}"><header class="changelog-month__head"><h2 id="heading-${month}" class="changelog-month__title"><span class="changelog-month__name">${monthName(month)}</span><span class="changelog-month__year">${year}</span></h2><span class="changelog-month__count" data-group-count>${countStr}</span></header><div class="changelog-days">${daysHtml}</div></section>`;
+        return `<section class="changelog-month" id="month-${month}" data-month="${month}" data-month-label="${shortMonth(month)} ${year}" data-year="${year}" aria-labelledby="heading-${month}"><header class="changelog-month__head"><h2 id="heading-${month}" class="changelog-month__title"><span class="changelog-month__name text-2xl">${monthName(month)}</span><span class="changelog-month__year text-xs">${year}</span></h2><span class="changelog-month__count text-xs" data-group-count>${countStr}</span></header><div class="changelog-days">${daysHtml}</div></section>`;
       })
       .join("");
 
     return `
       <header class="changelog-header">
         <div class="changelog-header__title">
-          <h1>${ui.title}</h1>
+          <h1 class="text-3xl">${ui.title}</h1>
           <div class="changelog-header__meta">
-            <output class="changelog-total" aria-live="polite" aria-atomic="true">${ui.count(items.length)}</output>
-            <button type="button" class="changelog-reset" data-clear hidden>${ui.reset}</button>
+            <output class="changelog-total text-sm" aria-live="polite" aria-atomic="true">${ui.count(items.length)}</output>
+            <button type="button" class="changelog-reset text-xs" data-clear hidden>${ui.reset}</button>
           </div>
         </div>
       </header>
@@ -146,7 +146,7 @@ const ChangelogTemplate = (() => {
       </div>
       <div class="changelog-timeline">
         ${feed}
-        <div class="changelog-empty" hidden><p>${ui.empty}</p><button type="button" data-clear>${ui.clear}</button></div>
+        <div class="changelog-empty text-base" hidden><p>${ui.empty}</p><button type="button" data-clear>${ui.clear}</button></div>
       </div>`;
   }
   return { render, ui, categories, typeNames };

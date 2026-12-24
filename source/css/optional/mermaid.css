@@ -30,7 +30,7 @@ dialog.mermaid-preview { position: fixed; inset: 0; width: 100%; height: 100dvh;
 .mermaid-preview[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .mermaid-preview::backdrop { background: var(--mantle); }
 .mermaid-preview-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: max(0.75rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) 0.75rem max(1rem, env(safe-area-inset-left)); border-bottom: 1px solid var(--surface0); }
-.mermaid-preview .mermaid-preview-title { margin: 0; font-size: 1rem; font-weight: 500; line-height: 1.5; color: var(--title-text-color); }
+.mermaid-preview .mermaid-preview-title { margin: 0; font-weight: var(--font-weight-medium); color: var(--title-text-color); }
 .mermaid-preview .mermaid-container { min-height: 0; margin: 0; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .mermaid-preview .mermaid-wrapper { height: 100%; max-height: none; border: none; border-radius: 0; }
 .mermaid-preview .mermaid-view-container { min-height: 0; max-height: none; }

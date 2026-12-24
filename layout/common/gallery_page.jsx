@@ -140,17 +140,17 @@ function PhotoFigure({ photo, index }) {
       <a class="gallery-image-link" href={displayUrl(photo)} aria-label={`${LABELS.view} · ${photo.title}`} aria-haspopup="dialog" data-original={displayUrl(photo)} style={placeholderStyle(photo)}>
         <GalleryImage src={thumbUrl(photo)} width={photo.width} height={photo.height} alt={photo.title} first={index === 0} />
       </a>
-      <figcaption class="gallery-caption">
+      <figcaption class="gallery-caption text-sm">
         <div class="gallery-caption-head">
-          <span class="gallery-caption-title">{photo.title}</span>
-          {topicTitle ? <span class="gallery-caption-tag">{topicTitle}</span> : null}
-          {captionNote ? <span class="gallery-caption-date">{captionNote}</span> : null}
+          <span class="gallery-caption-title text-base">{photo.title}</span>
+          {topicTitle ? <span class="gallery-caption-tag text-xs">{topicTitle}</span> : null}
+          {captionNote ? <span class="gallery-caption-date text-xs">{captionNote}</span> : null}
         </div>
-        {specs ? <span class="gallery-caption-specs">{specs}</span> : null}
+        {specs ? <span class="gallery-caption-specs text-xs">{specs}</span> : null}
         {exifChips.length ? (
           <div class="gallery-caption-exif">
             {exifChips.map(([kind, val]) => (
-              <span key={kind} class="gallery-caption-chip">
+              <span key={kind} class="gallery-caption-chip text-xs">
                 <span class="gallery-caption-chip__icon">
                   <Icon name={EXIF_ICON_NAME[kind]} size={13} />
                 </span>
@@ -225,12 +225,12 @@ module.exports = class extends Component {
 
         <header class="gallery-header">
           <div class="gallery-header__lead">
-            <h1 class="gallery-title">{title}</h1>
+            <h1 class="gallery-title text-3xl">{title}</h1>
           </div>
 
           <div class="gallery-header__actions">
             {page.relatedPost ? (
-              <a class="gallery-story-link" href={helper.url_for(page.relatedPost.path)} title={page.relatedPost.title}>
+              <a class="gallery-story-link text-sm" href={helper.url_for(page.relatedPost.path)} title={page.relatedPost.title}>
                 <span>{LABELS.story}</span>
                 <Icon name="arrow-up-right" size={14} />
               </a>
@@ -280,7 +280,7 @@ module.exports = class extends Component {
 
         <div class="gallery-chips" data-gallery-chips hidden>
           <div class="gallery-chips__list" data-gallery-chips-list></div>
-          <button type="button" class="gallery-chips__reset" data-gallery-clear>
+          <button type="button" class="gallery-chips__reset text-xs" data-gallery-clear>
             {LABELS.reset}
           </button>
         </div>
@@ -289,10 +289,10 @@ module.exports = class extends Component {
           <div class="gallery-sheet__handle" aria-hidden="true"></div>
           {years.length ? (
             <section class="gallery-sheet__row">
-              <h3 class="gallery-sheet__label">{LABELS.year}</h3>
+              <h3 class="gallery-sheet__label text-xs">{LABELS.year}</h3>
               <div class="gallery-sheet__years">
                 {years.map((year) => (
-                  <button key={year} type="button" class="gallery-sheet__year" data-gallery-year={year} aria-pressed="false">
+                  <button key={year} type="button" class="gallery-sheet__year text-sm" data-gallery-year={year} aria-pressed="false">
                     {year}
                   </button>
                 ))}
@@ -302,12 +302,12 @@ module.exports = class extends Component {
 
           {showPlaceFilter ? (
             <section class="gallery-sheet__section">
-              <h3 class="gallery-sheet__label">{LABELS.location}</h3>
+              <h3 class="gallery-sheet__label text-xs">{LABELS.location}</h3>
               <div class="gallery-sheet__places">
                 {locationsList.map((place) => (
-                  <button key={place.id} type="button" class="gallery-sheet__cell" data-gallery-place-filter={place.id} aria-pressed="false">
+                  <button key={place.id} type="button" class="gallery-sheet__cell text-sm" data-gallery-place-filter={place.id} aria-pressed="false">
                     <span class="gallery-sheet__cell-name">{place.titleEn || place.title}</span>
-                    <span class="gallery-sheet__cell-count">{place.count}</span>
+                    <span class="gallery-sheet__cell-count text-xs">{place.count}</span>
                   </button>
                 ))}
               </div>
@@ -317,33 +317,33 @@ module.exports = class extends Component {
           {showTopicFilter ? (
             <section class="gallery-sheet__section gallery-sheet__section--albums">
               <div class="gallery-sheet__section-head">
-                <h3 class="gallery-sheet__label">{LABELS.album}</h3>
+                <h3 class="gallery-sheet__label text-xs">{LABELS.album}</h3>
                 <div class="gallery-sheet__search-box">
                   <Icon name="search" size={13} class="gallery-sheet__search-icon" />
-                  <input type="search" class="gallery-sheet__search" data-gallery-topic-search placeholder={LABELS.searchAlbums} aria-label={LABELS.searchAlbums} />
+                  <input type="search" class="gallery-sheet__search text-sm" data-gallery-topic-search placeholder={LABELS.searchAlbums} aria-label={LABELS.searchAlbums} />
                 </div>
               </div>
               <div class="gallery-sheet__albums" data-gallery-album-list>
                 {topics.map((item) => (
-                  <button key={item.id} type="button" class="gallery-sheet__cell" data-gallery-topic-filter={item.id} aria-pressed="false">
+                  <button key={item.id} type="button" class="gallery-sheet__cell text-sm" data-gallery-topic-filter={item.id} aria-pressed="false">
                     <span class="gallery-sheet__cell-name">{item.titleEn || item.title}</span>
-                    <span class="gallery-sheet__cell-count">{item.count}</span>
+                    <span class="gallery-sheet__cell-count text-xs">{item.count}</span>
                   </button>
                 ))}
               </div>
-              <p class="gallery-sheet__empty" data-gallery-album-empty hidden>
+              <p class="gallery-sheet__empty text-xs" data-gallery-album-empty hidden>
                 {LABELS.noAlbums}
               </p>
             </section>
           ) : null}
 
           <footer class="gallery-sheet__footer" data-sheet-footer>
-            <span class="gallery-sheet__status" data-sheet-status></span>
+            <span class="gallery-sheet__status text-xs" data-sheet-status></span>
             <div class="gallery-sheet__footer-actions">
-              <button type="button" class="gallery-sheet__reset" data-gallery-clear hidden>
+              <button type="button" class="gallery-sheet__reset text-sm" data-gallery-clear hidden>
                 {LABELS.reset}
               </button>
-              <button type="button" class="gallery-sheet__done" popovertarget="gallery-filter-sheet" popovertargetaction="hide">
+              <button type="button" class="gallery-sheet__done text-sm" popovertarget="gallery-filter-sheet" popovertargetaction="hide">
                 {LABELS.done}
               </button>
             </div>
@@ -365,7 +365,7 @@ module.exports = class extends Component {
             data-album-base={viewUrls.albumBase}
           >
             <div class="gallery-map__canvas" data-gallery-map-canvas></div>
-            <div class="gallery-map__badge" data-map-badge hidden>
+            <div class="gallery-map__badge text-xs" data-map-badge hidden>
               <span class="gallery-map__badge-dot" aria-hidden="true"></span>
               <span data-map-badge-text></span>
             </div>
@@ -383,8 +383,8 @@ module.exports = class extends Component {
             <aside class="gallery-map__panel" data-gallery-map-panel hidden aria-label={LABELS.mapSelection}>
               <header class="gallery-map__panel-head">
                 <div class="gallery-map__panel-meta">
-                  <h2 class="gallery-map__panel-title" data-map-panel-title>{LABELS.mapSelection}</h2>
-                  <span class="gallery-map__panel-sub" data-map-panel-sub></span>
+                  <h2 class="gallery-map__panel-title text-base" data-map-panel-title>{LABELS.mapSelection}</h2>
+                  <span class="gallery-map__panel-sub text-xs" data-map-panel-sub></span>
                 </div>
                 <button type="button" class="gallery-map__panel-close" data-map-panel-close aria-label={LABELS.close}>
                   <Icon name="x" size={16} />
@@ -392,7 +392,7 @@ module.exports = class extends Component {
               </header>
               <div class="gallery-map__panel-body" data-map-panel-body></div>
             </aside>
-            <p class="gallery-map__status" data-gallery-map-status>
+            <p class="gallery-map__status text-xs" data-gallery-map-status>
               {LABELS.mapLoading}
             </p>
           </section>
@@ -427,10 +427,10 @@ module.exports = class extends Component {
                     </div>
                     <div class="gallery-album__meta">
                       <div class="gallery-album__head">
-                        <span class="gallery-album__title">{cardTitle}</span>
-                        <span class="gallery-album__count">{item.count}</span>
+                        <span class="gallery-album__title text-base">{cardTitle}</span>
+                        <span class="gallery-album__count text-xs">{item.count}</span>
                       </div>
-                      {cardSub ? <span class="gallery-album__sub">{cardSub}</span> : null}
+                      {cardSub ? <span class="gallery-album__sub text-xs">{cardSub}</span> : null}
                     </div>
                   </a>
                 );
@@ -449,8 +449,8 @@ module.exports = class extends Component {
 
         {!isMap ? (
           <div class="gallery-empty" data-gallery-empty hidden>
-            <p class="gallery-empty__text">{overview ? LABELS.noAlbums : LABELS.empty}</p>
-            <button type="button" class="gallery-empty__reset" data-gallery-clear hidden>
+            <p class="gallery-empty__text text-xs">{overview ? LABELS.noAlbums : LABELS.empty}</p>
+            <button type="button" class="gallery-empty__reset text-sm" data-gallery-clear hidden>
               {LABELS.reset}
             </button>
           </div>
@@ -469,8 +469,8 @@ module.exports = class extends Component {
               <div class="gallery-viewer-main">
                 <div class="gallery-viewer-stage" data-viewer-stage>
                   <div class="gallery-viewer-toolbar">
-                    <span class="gallery-viewer-counter" data-viewer-counter aria-live="polite"></span>
-                    <button type="button" class="gallery-viewer-zoom-badge" data-viewer-zoom-badge aria-label={LABELS.resetZoom} title={LABELS.resetZoom}></button>
+                    <span class="gallery-viewer-counter text-xs" data-viewer-counter aria-live="polite"></span>
+                    <button type="button" class="gallery-viewer-zoom-badge text-xs" data-viewer-zoom-badge aria-label={LABELS.resetZoom} title={LABELS.resetZoom}></button>
                     <div class="gallery-viewer-controls">
                       <button
                         type="button"
@@ -502,7 +502,7 @@ module.exports = class extends Component {
 
               <aside id="gallery-viewer-inspector" class="gallery-viewer-inspector" data-viewer-inspector aria-label={LABELS.details} hidden>
                 <header class="gallery-viewer-inspector__head">
-                  <h3 class="gallery-viewer-inspector__title">{LABELS.details}</h3>
+                  <h3 class="gallery-viewer-inspector__title text-lg">{LABELS.details}</h3>
                   <button type="button" class="gallery-viewer-inspector__close" data-viewer-inspector-close aria-label={LABELS.close}>
                     <Icon name="x" size={16} />
                   </button>

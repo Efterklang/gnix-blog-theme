@@ -32,7 +32,7 @@ function translate(helper, key, fallback) {
 function renderPanelHeader(titleId, title) {
   return (
     <header class="preference-panel__header">
-      <h2 id={titleId}>{title}</h2>
+      <h2 id={titleId} class="text-xs">{title}</h2>
     </header>
   );
 }
@@ -41,9 +41,9 @@ function renderPanelHeader(titleId, title) {
 function renderRow(label, control, { note, labelFor, modifier } = {}) {
   return (
     <div class={`preference-row${modifier ? ` preference-row--${modifier}` : ""}`}>
-      <div class="preference-row__label">
+      <div class="preference-row__label text-base">
         {labelFor ? <label for={labelFor}>{label}</label> : <span>{label}</span>}
-        {note && <small>{note}</small>}
+        {note && <small class="text-xs">{note}</small>}
       </div>
       {control}
     </div>
@@ -79,7 +79,7 @@ function renderThemeSchemeRow(helper, kind, themes, idPrefix) {
   return renderRow(
     title,
     <span class="theme-scheme-select-shell">
-      <select id={selectId} class="theme-scheme-select" data-theme-scheme-kind={kind} aria-label={selectLabel}>
+      <select id={selectId} class="theme-scheme-select text-sm" data-theme-scheme-kind={kind} aria-label={selectLabel}>
         {themes.map((theme) => (
           <option value={theme.value} selected={theme.value === DEFAULT_PREFERENCES[kind]}>
             {theme.name}
@@ -111,14 +111,14 @@ module.exports = class extends Component {
         <div class="preference-shell">
           <header class="preference-page-header">
             <div class="preference-page-heading">
-              <h1 id={`${idPrefix}-title`}>{t("preferences.title", "Preferences")}</h1>
+              <h1 id={`${idPrefix}-title`} class="text-3xl">{t("preferences.title", "Preferences")}</h1>
             </div>
             <div class="preference-header-actions">
-              <button type="button" class="preference-reset-action" aria-label={resetLabel} title={resetLabel} data-preference-reset-all>
+              <button type="button" class="preference-reset-action text-sm" aria-label={resetLabel} title={resetLabel} data-preference-reset-all>
                 <Icon name="rotate-ccw" size={14} />
                 <span>{resetLabel}</span>
               </button>
-              <button type="button" class="preference-back-link" aria-label={backLabel} title={backLabel} data-preference-back data-home-url={homeUrl}>
+              <button type="button" class="preference-back-link text-sm" aria-label={backLabel} title={backLabel} data-preference-back data-home-url={homeUrl}>
                 <Icon name="arrow-left" size={14} />
                 <span>{backLabel}</span>
               </button>
@@ -141,7 +141,7 @@ module.exports = class extends Component {
               renderSegmented(helper, t("preferences.typeface", "Typeface"), FONT_TYPE_OPTIONS, {
                 hookClass: "font-type-btn",
                 dataKey: "font",
-                renderCell: () => <span class="font-type-preview">Aa</span>,
+                renderCell: () => <span class="font-type-preview text-base">Aa</span>,
               }),
             )}
 
@@ -154,9 +154,9 @@ module.exports = class extends Component {
             )}
 
             {renderRow(
-              t("preferences.content_width", "Article Width"),
-              renderSegmented(helper, t("preferences.content_width", "Article Width"), ARTICLE_WIDTH_OPTIONS, {
-                hookClass: "font-width-btn preference-width-btn",
+              t("preferences.content_width", "Content Width"),
+              renderSegmented(helper, t("preferences.content_width", "Content Width"), ARTICLE_WIDTH_OPTIONS, {
+                hookClass: "font-width-btn preference-width-btn text-xs",
                 dataKey: "width",
                 renderCell: (option, label) => WIDTH_SHORT_LABELS[option.value] || label,
               }),
@@ -165,7 +165,7 @@ module.exports = class extends Component {
             <div class="preference-row preference-row--stacked">
               <form class="font-custom-form">
                 <details class="font-custom-details font-preset-details">
-                  <summary>{t("preferences.font_presets", "Recommended Fonts")}</summary>
+                  <summary class="text-base">{t("preferences.font_presets", "Recommended Fonts")}</summary>
                   <div class="font-custom-details__body">
                     <fieldset class="font-preset-group">
                       <legend class="preference-sr-only">{t("preferences.font_presets", "Recommended Fonts")}</legend>
@@ -175,11 +175,11 @@ module.exports = class extends Component {
                           return (
                             <div key={preset.id} class="font-preset-row" data-font-preset-row={preset.id} data-state="idle">
                               <div class="font-preset-info">
-                                <strong class="font-preset-name" id={`font-preset-name-${preset.id}`}>{preset.name}</strong>
-                                <span class="font-preset-type">{t(key, fallback)}</span>
+                                <strong class="font-preset-name text-base" id={`font-preset-name-${preset.id}`}>{preset.name}</strong>
+                                <span class="font-preset-type text-xs">{t(key, fallback)}</span>
                               </div>
                               <div class="font-preset-actions">
-                                <button type="button" class="font-preset-apply" data-font-preset-apply={preset.id} hidden>
+                                <button type="button" class="font-preset-apply text-xs" data-font-preset-apply={preset.id} hidden>
                                   {t("preferences.apply", "Apply")}
                                 </button>
                                 <label class="font-preset-toggle">
@@ -190,7 +190,7 @@ module.exports = class extends Component {
                                     aria-labelledby={`font-preset-name-${preset.id}`}
                                     aria-describedby={`font-preset-status-${preset.id}`}
                                   />
-                                  <span class="font-preset-status" id={`font-preset-status-${preset.id}`} data-font-preset-state={preset.id} data-state="idle" aria-live="polite">
+                                  <span class="font-preset-status text-xs" id={`font-preset-status-${preset.id}`} data-font-preset-state={preset.id} data-state="idle" aria-live="polite">
                                     {t("preferences.font_preset_idle", "Check to download")}
                                   </span>
                                 </label>
@@ -216,13 +216,13 @@ module.exports = class extends Component {
                   </div>
                 </details>
                 <details class="font-custom-details">
-                  <summary>{t("preferences.custom_fonts", "Custom Fonts")}</summary>
+                  <summary class="text-base">{t("preferences.custom_fonts", "Custom Fonts")}</summary>
                   <div class="font-custom-details__body">
-                    <label class="font-custom-field">
+                    <label class="font-custom-field text-sm">
                       <span>{t("preferences.web_font_css", "Web Font CSS URL")}</span>
-                      <small>{t("preferences.font_css_help", "Paste one web font CSS URL per line. Each URL can load one or more font families.")}</small>
+                      <small class="text-xs">{t("preferences.font_css_help", "Paste one web font CSS URL per line. Each URL can load one or more font families.")}</small>
                       <textarea
-                        class="font-custom-imports"
+                        class="font-custom-imports text-sm"
                         name="font-custom-imports"
                         rows="3"
                         placeholder="https://fonts.googleapis.com/css2?family=..."
@@ -231,10 +231,10 @@ module.exports = class extends Component {
                     </label>
                     <div class="font-custom-family-grid">
                       {FONT_TYPE_OPTIONS.map(({ value, key, fallback }) => (
-                        <label class="font-custom-field">
+                        <label class="font-custom-field text-sm">
                           <span>{t(key, fallback)}</span>
                           <input
-                            class="font-custom-family-input"
+                            class="font-custom-family-input text-sm"
                             name={`font-custom-family-${value}`}
                             type="text"
                             data-font-family={value}
@@ -244,7 +244,7 @@ module.exports = class extends Component {
                         </label>
                       ))}
                     </div>
-                    <button type="button" class="font-custom-reset">
+                    <button type="button" class="font-custom-reset text-sm">
                       {t("preferences.reset_fonts", "Reset Fonts")}
                     </button>
                   </div>
@@ -254,9 +254,9 @@ module.exports = class extends Component {
 
             <div class="preference-row preference-row--preview">
               <div class="font-preview">
-                <span class="preference-preview-label">{t("preferences.live_preview", "Live Preview")}</span>
-                <div class="font-preview-copy">
-                  <p class="font-preview-title">Lorem Ipsum</p>
+                <span class="preference-preview-label text-xs">{t("preferences.live_preview", "Live Preview")}</span>
+                <div class="font-preview-copy text-base">
+                  <p class="font-preview-title text-lg">Lorem Ipsum</p>
                   <p class="font-preview-excerpt">{LOREM_IPSUM}</p>
                 </div>
               </div>

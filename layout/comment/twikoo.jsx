@@ -5,11 +5,11 @@ class Twikoo extends Component {
     const { envId, region, lang, jsUrl, cssUrl, loadingLabel, errorLabel, retryLabel } = this.props;
     return (
       <Fragment>
-        <div class="comment-load-status" data-comment-load-status data-loading-label={loadingLabel} data-error-label={errorLabel}>
+        <div class="comment-load-status text-sm" data-comment-load-status data-loading-label={loadingLabel} data-error-label={errorLabel}>
           <p data-comment-load-message role="status" aria-live="polite">
             {loadingLabel}
           </p>
-          <button type="button" class="comment-load-retry" data-comment-load-retry hidden>
+          <button type="button" class="comment-load-retry text-sm" data-comment-load-retry hidden>
             {retryLabel}
           </button>
         </div>

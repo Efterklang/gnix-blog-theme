@@ -102,7 +102,7 @@
       const header = document.createElement("div");
       header.className = "mermaid-preview-header";
       const title = document.createElement("h2");
-      title.className = "mermaid-preview-title";
+      title.className = "mermaid-preview-title text-lg";
       title.textContent = getUiText("previewTitle");
       const close = previewButton(getUiText("closePreview"), "m4 4 8 8M12 4l-8 8");
       close.autofocus = true;

@@ -420,7 +420,7 @@ function openImageZoom(img) {
   const stage = document.createElement("div");
   stage.className = "image-zoom-stage";
   const caption = document.createElement("p");
-  caption.className = "image-zoom-caption";
+  caption.className = "image-zoom-caption text-xs";
   caption.dir = "auto";
   const toolbar = document.createElement("div");
   toolbar.className = "image-zoom-toolbar surface";
@@ -432,7 +432,7 @@ function openImageZoom(img) {
   close.classList.add("image-zoom-close");
   close.autofocus = true;
   const counter = document.createElement("span");
-  counter.className = "image-zoom-counter";
+  counter.className = "image-zoom-counter text-xs";
   counter.setAttribute("role", "status");
   counter.setAttribute("aria-atomic", "true");
   toolbar.append(previous, counter, next, close);

@@ -46,10 +46,7 @@
   margin: 0;
   color: var(--title-text-color);
   font-family: var(--font-sans-serif);
-  font-size: var(--type-h3-size);
   font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: 1.2;
 }
 .navigation-picker__close {
   display: inline-grid;

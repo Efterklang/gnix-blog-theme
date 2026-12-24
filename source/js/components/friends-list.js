@@ -148,13 +148,13 @@ function injectFriendsListStyles() {
     h3.friend-name {
       font-family: var(--font-serif);
       font-style: italic;
-      font-size: var(--type-subtitle-size);
+      font-size: var(--text-lg);
       font-weight: var(--font-weight-semibold);
       color: var(--title-text-color);
       display: flex;
       align-items: center;
       gap: 0.5rem;
-      line-height: var(--type-subtitle-leading);
+      line-height: var(--text-lg-leading);
       margin: 0;
     }
 
@@ -169,7 +169,7 @@ function injectFriendsListStyles() {
       transition: color 0.2s ease, border-color 0.2s ease;
       border: 1px solid var(--surface0);
       border-radius: 50%;
-      font-size: var(--type-caption-size);
+      font-size: var(--text-xs);
       position: relative;
       z-index: 3;
       flex: 0 0 auto;
@@ -182,7 +182,7 @@ function injectFriendsListStyles() {
 
     .friend-url {
       font-family: var(--font-mono);
-      font-size: var(--type-caption-size);
+      font-size: var(--text-xs);
       font-weight: 400;
       color: var(--sub-text-color);
       transition: color 0.2s ease;
@@ -198,8 +198,8 @@ function injectFriendsListStyles() {
 
     .friend-desc {
       font-family: var(--font-sans-serif);
-      font-size: var(--type-ui-size);
-      line-height: var(--type-ui-leading);
+      font-size: var(--text-sm);
+      line-height: var(--text-sm-leading);
       text-wrap: pretty;
       color: var(--sub-text-color);
       margin: 0.5rem 0 0;

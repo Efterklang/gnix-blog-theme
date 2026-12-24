@@ -1,4 +1,4 @@
-.code-lang, .code-title { min-width: 0; font-family: var(--font-mono); font-size: var(--type-label-size); line-height: 1; color: color-mix(in oklab, var(--sub-text-color) 72%, transparent); }
+.code-lang, .code-title { min-width: 0; font-family: var(--font-mono); font-size: var(--text-xs); line-height: 1; color: color-mix(in oklab, var(--sub-text-color) 72%, transparent); }
 .code-lang { flex-shrink: 0; letter-spacing: 0.08em; text-transform: uppercase; }
 .code-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 code span { font-style: var(--shiki-light-font-style); font-weight: var(--shiki-light-font-weight); }
@@ -50,7 +50,7 @@ figure.shiki:is(:hover, :focus-within) .shiki-tools > .right { opacity: 1; }
   translate: 6px -50%;
   white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: var(--type-label-size);
+  font-size: var(--text-xs);
   line-height: 1;
   letter-spacing: 0.06em;
   text-transform: uppercase;

@@ -14,7 +14,7 @@ module.exports = class extends Component {
     })();
 
     return (
-      <div class="article-comment-panel" id="comments">
+      <div class="article-comment-panel text-base" id="comments">
         {content}
       </div>
     );

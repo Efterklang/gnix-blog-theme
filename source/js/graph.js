@@ -262,14 +262,14 @@ function initGraph() {
     })
     .then((data) => {
       if (!data?.nodes?.length) {
-        container.innerHTML = '<p class="graph-caption">No linked writings yet.</p>';
+        container.innerHTML = '<p class="graph-caption text-xs">No linked writings yet.</p>';
         return;
       }
       createGraph(container, data);
     })
     .catch((error) => {
       console.warn(error);
-      container.innerHTML = '<p class="graph-caption">The graph could not be loaded.</p>';
+      container.innerHTML = '<p class="graph-caption text-xs">The graph could not be loaded.</p>';
     });
 }
 

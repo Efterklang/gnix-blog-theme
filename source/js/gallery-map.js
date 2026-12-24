@@ -184,7 +184,7 @@ function initGalleryMap() {
     btn.append(createThumbImg(photo, true));
     btn.addEventListener("click", () => openViewer(filteredPhotos, Math.max(filteredPhotos.findIndex((x) => x.id === photo.id), 0), btn));
     const footer = document.createElement("div");
-    footer.className = "gallery-map__single-footer";
+    footer.className = "gallery-map__single-footer text-xs";
     const coords = document.createElement("a");
     coords.className = "gallery-map__coords";
     coords.href = `https://maps.apple.com/?ll=${photo.lat},${photo.lng}`;
@@ -245,10 +245,10 @@ function initGalleryMap() {
       more.className = "gallery-map__cluster-more";
       more.setAttribute("aria-label", `View ${remaining} more photographs`);
       const num = document.createElement("span");
-      num.className = "gallery-map__cluster-more-num";
+      num.className = "gallery-map__cluster-more-num text-lg";
       num.textContent = `+${remaining}`;
       const lbl = document.createElement("span");
-      lbl.className = "gallery-map__cluster-more-label";
+      lbl.className = "gallery-map__cluster-more-label text-xs";
       lbl.textContent = "More";
       more.append(num, lbl);
       more.addEventListener("click", () => {
@@ -267,7 +267,7 @@ function initGalleryMap() {
     const lead = group[0];
     if (lead) {
       const coordRow = document.createElement("a");
-      coordRow.className = "gallery-map__cluster-meta-row gallery-map__coords";
+      coordRow.className = "gallery-map__cluster-meta-row gallery-map__coords text-xs";
       coordRow.href = `https://maps.apple.com/?ll=${lead.lat},${lead.lng}`;
       coordRow.target = "_blank";
       coordRow.rel = "noopener noreferrer";
@@ -277,7 +277,7 @@ function initGalleryMap() {
     const dates = group.map((p) => p.date).filter(Boolean).sort();
     if (dates.length) {
       const dateRow = document.createElement("span");
-      dateRow.className = "gallery-map__cluster-meta-row";
+      dateRow.className = "gallery-map__cluster-meta-row text-xs";
       dateRow.textContent = dates[0] === dates.at(-1)
         ? formatPrettyDate(dates[0])
         : `${formatPrettyDate(dates[0])} – ${formatPrettyDate(dates.at(-1))}`;
@@ -340,7 +340,7 @@ function initGalleryMap() {
       btn.append(frame);
       if (isCluster) {
         const badge = document.createElement("span");
-        badge.className = "gallery-map__pin-badge";
+        badge.className = "gallery-map__pin-badge text-xs";
         badge.textContent = String(cluster.photos.length);
         btn.append(badge);
       }

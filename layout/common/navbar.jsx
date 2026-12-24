@@ -34,7 +34,7 @@ class Navbar extends Component {
             {names.length ? (
               <button
                 type="button"
-                class="navbar-brand navbar-menu-toggle"
+                class="navbar-brand navbar-menu-toggle text-xs"
                 data-navbar-menu-trigger
                 popovertarget="navbar-menu"
                 aria-haspopup="dialog"
@@ -45,7 +45,7 @@ class Navbar extends Component {
                 {renderBrand(brand)}
               </button>
             ) : (
-              <a class="navbar-brand" href={brandUrl} aria-label={brand}>
+              <a class="navbar-brand text-xs" href={brandUrl} aria-label={brand}>
                 {renderBrand(brand)}
               </a>
             )}
@@ -67,7 +67,7 @@ class Navbar extends Component {
         {names.length ? (
           <div class="navbar-menu" id="navbar-menu" popover="auto" role="dialog" tabindex="-1" aria-label={menuTitle}>
             <div class="navbar-menu__bar">
-              <button type="button" class="navbar-menu__exit navbar-menu-toggle" popovertarget="navbar-menu" popovertargetaction="hide" aria-label={closeTitle}>
+              <button type="button" class="navbar-menu__exit navbar-menu-toggle text-xs" popovertarget="navbar-menu" popovertargetaction="hide" aria-label={closeTitle}>
                 Exit
               </button>
             </div>

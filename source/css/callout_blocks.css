@@ -10,7 +10,7 @@
   padding: 10px 15px;
   svg { color: var(--callout-color); }
 }
-.callout-title { align-items: center; color: var(--title-text-color); display: flex; font-size: inherit; font-weight: var(--font-weight-medium); gap: 7px; line-height: var(--type-subtitle-leading); padding: 0; list-style: none; }
+.callout-title { align-items: center; color: var(--title-text-color); display: flex; font-size: inherit; font-weight: var(--font-weight-medium); gap: 7px; line-height: var(--text-lg-leading); padding: 0; list-style: none; }
 .callout-title::-webkit-details-marker, .callout-title::marker { display: none; }
 details.callout > .callout-title { cursor: pointer; user-select: none; }
 .callout-icon, .callout-title-icon {
