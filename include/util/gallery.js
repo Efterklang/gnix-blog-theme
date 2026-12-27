@@ -44,6 +44,7 @@ const TOPICS = {
   市南: ["shinan", "Shinan"],
   深蓝之光: ["deep-blue", "Deep Blue"],
   海军公园: ["navy-park", "Navy Park"],
+  青西郊野公园: ["qingxi-country-park", "Qingxi Country Park"],
 };
 const CITIES = [
   ["成都", "Chengdu", 30.66, 104.06, 85],
