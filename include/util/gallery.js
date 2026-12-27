@@ -69,8 +69,10 @@ function resolveNearbyCity(latitude, longitude) {
     .sort((a, b) => a.distance - b.distance)[0];
 }
 
-function enrichGps(gps) {
+function enrichGps(gps, topic) {
   if (!gps || !Number.isFinite(gps.latitude) || !Number.isFinite(gps.longitude)) return gps;
+  // Qingxi is in Shanghai even when Suzhou's city center is nearer.
+  if (topic?.id === "qingxi-country-park") return { ...gps, city: "上海", cityEn: "Shanghai" };
   if (gps.city) return gps;
   const nearby = resolveNearbyCity(gps.latitude, gps.longitude);
   if (!nearby) return gps;
@@ -83,15 +85,14 @@ function topicFromPath(sourcePath) {
   return { id, title: folder === "MISC" ? "随拍" : folder, titleEn, sourcePath: `photos/${folder}/` };
 }
 
-function locationFromExif(exif = {}) {
+function locationFromExif(exif = {}, topic) {
   let latitude = Number(exif.GPSLatitude);
   let longitude = Number(exif.GPSLongitude);
   if (exif.GPSLatitude == null || exif.GPSLongitude == null || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
   if (exif.GPSLatitudeRef === "S") latitude = -Math.abs(latitude);
   if (exif.GPSLongitudeRef === "W") longitude = -Math.abs(longitude);
   if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
-  const nearby = resolveNearbyCity(latitude, longitude);
-  return { latitude, longitude, city: nearby?.city || "", cityEn: nearby?.cityEn || "" };
+  return enrichGps({ latitude, longitude, city: "", cityEn: "" }, topic);
 }
 
 function placeId(photo) {
