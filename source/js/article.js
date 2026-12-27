@@ -27,6 +27,8 @@ function getLocalizedUiText(key) {
     previousImage: isZh ? "上一张图片" : "Previous image",
     nextImage: isZh ? "下一张图片" : "Next image",
     closeImage: isZh ? "关闭图片预览" : "Close image preview",
+    closeRevisit: isZh ? "关闭批注" : "Close annotation",
+    revisitTitle: isZh ? "朝花夕拾" : "Revisits",
   };
   return messages[key] || key;
 }
@@ -183,17 +185,48 @@ function handleFootnoteTooltipClick(event) {
 
 // #endregion
 
-// #region revisit annotation ("旧事重提" click popover)
+// #region revisit annotation ("朝花夕拾" click popover)
 
+const REVISIT_ANCHORED_MEDIA = "(min-width: 560px) and (hover: hover) and (pointer: fine)";
 let openRevisitEl = null;
 let revisitPositionFrame = null;
 let revisitResizeObserver = null;
 let revisitPopoverId = 0;
 
+function preventRevisitBackdropScroll(event) {
+  const popover = openRevisitEl?.querySelector(":scope > .revisit-popover");
+  if (popover?.dataset.sheet !== "true") return;
+  if (!popover.contains(event.target) || event.target === popover) event.preventDefault();
+}
+
+function setRevisitSheetLock(locked) {
+  document.documentElement.classList.toggle("revisit-sheet-open", locked);
+  if (locked) document.addEventListener("touchmove", preventRevisitBackdropScroll, { passive: false });
+  else document.removeEventListener("touchmove", preventRevisitBackdropScroll);
+}
+
+function syncRevisitDeckCard(popover) {
+  const deck = popover.querySelector(".revisit-popover__list");
+  const cards = [...deck.querySelectorAll(".revisit-entry")];
+  const rect = deck.getBoundingClientRect();
+  const center = rect.left + rect.width / 2;
+  let active = cards[0], distance = Infinity;
+  for (const card of cards) {
+    const r = card.getBoundingClientRect();
+    const next = Math.abs(r.left + r.width / 2 - center);
+    if (next < distance) { active = card; distance = next; }
+  }
+  for (const card of cards) {
+    if (card === active) card.dataset.active = "true";
+    else delete card.dataset.active;
+  }
+}
+
 function closeRevisitPopover(restoreFocus = false) {
   cancelAnimationFrame(revisitPositionFrame);
   revisitPositionFrame = null;
   revisitResizeObserver?.disconnect();
+  setRevisitSheetLock(false);
   if (!openRevisitEl) return;
 
   const host = openRevisitEl;
@@ -217,36 +250,53 @@ function positionRevisitPopover() {
     return;
   }
 
-  const list = popover.querySelector(".revisit-popover__list");
-  const scrollTop = list ? list.scrollTop : popover.scrollTop;
-  for (const property of ["left", "top", "max-width", "max-height"]) popover.style.removeProperty(property);
-  // Touch devices show a fixed bottom card (outside ancestor clipping/transforms).
-  if (!window.matchMedia(FOOTNOTE_HOVER_TOOLTIP_MEDIA).matches) return;
+  const deck = popover.querySelector(".revisit-popover__list");
+  const cards = [...deck.querySelectorAll(".revisit-entry")];
+  for (const property of ["left", "top", "max-width", "max-height", "--revisit-space"]) popover.style.removeProperty(property);
+  if (popover.dataset.sheet === "true") {
+    deck.tabIndex = deck.scrollWidth > deck.clientWidth ? 0 : -1;
+    syncRevisitDeckCard(popover);
+  } else {
+    const rect = trigger.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const margin = 20, gap = 12;
+    const minLeft = (viewport?.offsetLeft || 0) + margin;
+    const viewportTop = viewport?.offsetTop || 0;
+    const minTop = Math.max(viewportTop + margin, (document.querySelector(".navbar")?.getBoundingClientRect().bottom || 0) + 8);
+    const maxRight = minLeft + (viewport?.width || document.documentElement.clientWidth) - margin * 2;
+    const maxBottom = viewportTop + (viewport?.height || window.innerHeight) - margin;
+    if (rect.bottom < minTop || rect.top > maxBottom || rect.right < minLeft || rect.left > maxRight) {
+      closeRevisitPopover();
+      return;
+    }
 
-  const rect = trigger.getBoundingClientRect();
-  const viewport = window.visualViewport;
-  const margin = 12;
-  const gap = 8;
-  const minLeft = (viewport?.offsetLeft || 0) + margin;
-  const minTop = (viewport?.offsetTop || 0) + margin;
-  const maxRight = minLeft + (viewport?.width || document.documentElement.clientWidth) - margin * 2;
-  const maxBottom = minTop + (viewport?.height || window.innerHeight) - margin * 2;
-  if (rect.bottom < minTop || rect.top > maxBottom || rect.right < minLeft || rect.left > maxRight) {
-    closeRevisitPopover();
-    return;
+    popover.style.maxWidth = `${maxRight - minLeft}px`;
+    const above = Math.max(0, rect.top - minTop - gap);
+    const below = Math.max(0, maxBottom - rect.bottom - gap);
+    const placeBelow = below >= popover.offsetHeight || below >= above;
+    const space = placeBelow ? below : above;
+    popover.dataset.placement = placeBelow ? "bottom" : "top";
+    popover.style.setProperty("--revisit-space", `${space}px`);
+    const padding = parseFloat(getComputedStyle(deck).paddingInlineStart) * 2;
+    const step = cards.length > 1 ? Math.max(0, (deck.clientWidth - padding - cards[0].offsetWidth) / (cards.length - 1)) : 0;
+    const angles = cards.length === 2 ? [-3.5, 3] : [-5, -1, 4.8];
+    cards.forEach((card, index) => {
+      card.style.setProperty("--revisit-x", `${(index - (cards.length - 1) / 2) * step}px`);
+      card.style.setProperty("--revisit-y", `${cards.length === 1 ? 0 : cards.length === 2 ? (index === 0 ? 6 : 4) : (index === 1 ? 0 : index === 0 ? 12 : 14)}px`);
+      card.style.setProperty("--revisit-angle", `${cards.length === 1 ? -1 : angles[index]}deg`);
+      card.style.setProperty("--revisit-layer", cards.length === 3 ? [1, 3, 2][index] : index + 1);
+    });
+    deck.tabIndex = -1;
+    const left = Math.max(minLeft, Math.min(rect.left + rect.width / 2 - popover.offsetWidth / 2, maxRight - popover.offsetWidth));
+    const top = placeBelow ? rect.bottom + gap : rect.top - gap - popover.offsetHeight;
+    popover.style.left = `${Math.round(left)}px`;
+    popover.style.top = `${Math.round(Math.max(minTop, Math.min(top, maxBottom - popover.offsetHeight)))}px`;
   }
-
-  popover.style.maxWidth = `min(24rem, ${maxRight - minLeft}px)`;
-  const above = Math.max(0, rect.top - minTop - gap);
-  const below = Math.max(0, maxBottom - rect.bottom - gap);
-  const placeBelow = below >= popover.offsetHeight || below >= above;
-  popover.style.maxHeight = `${Math.max(120, placeBelow ? below : above)}px`;
-  const left = Math.max(minLeft, Math.min(rect.left + rect.width / 2 - popover.offsetWidth / 2, maxRight - popover.offsetWidth));
-  const top = placeBelow ? rect.bottom + gap : rect.top - gap - popover.offsetHeight;
-  popover.style.left = `${left}px`;
-  popover.style.top = `${Math.max(minTop, Math.min(top, maxBottom - popover.offsetHeight))}px`;
-  if (list) list.scrollTop = scrollTop;
-  else popover.scrollTop = scrollTop;
+  for (const card of cards) {
+    const body = card.querySelector(".revisit-entry__body");
+    body.tabIndex = body.scrollHeight > body.clientHeight ? 0 : -1;
+    card.tabIndex = cards.length > 1 ? 0 : -1;
+  }
 }
 
 function scheduleRevisitPosition(event) {
@@ -258,26 +308,50 @@ function scheduleRevisitPosition(event) {
   });
 }
 
-function showRevisitPopover(host) {
+function showRevisitPopover(host, touch = false) {
   if (openRevisitEl === host) return;
   const trigger = host.querySelector(":scope > .revisit-trigger");
   const popover = host.querySelector(":scope > .revisit-popover");
   if (!trigger || !popover?.showPopover) return;
   closeFootnoteTooltip();
   closeRevisitPopover();
-  popover.setAttribute("popover", "manual");
+  const cards = [...popover.querySelectorAll(".revisit-entry")];
+  // More than three leaves use the same scrollable deck rather than burying later notes in a fan.
+  const sheet = touch || !window.matchMedia(REVISIT_ANCHORED_MEDIA).matches || cards.length > 3;
+  popover.dataset.sheet = String(sheet);
+  popover.style.setProperty("--revisit-count", cards.length);
+  popover.style.setProperty("--revisit-fan-step", cards.length === 3 ? "10.375rem" : "11.5rem");
+  cards.forEach((card, index) => {
+    card.style.setProperty("--slot", index);
+    delete card.dataset.active;
+  });
+  popover.setAttribute("popover", sheet ? "auto" : "manual");
   if (!popover.id) {
     popover.id = `revisit-popover-${++revisitPopoverId}`;
     popover.addEventListener("toggle", () => {
       if (openRevisitEl === host && !popover.matches(":popover-open")) closeRevisitPopover();
     });
+    popover.addEventListener("scroll", (event) => {
+      if (popover.dataset.sheet === "true" && event.target.matches(".revisit-popover__list")) syncRevisitDeckCard(popover);
+    }, { capture: true, passive: true });
   }
+  const quote = popover.querySelector(".revisit-popover__quote");
+  if (quote) {
+    quote.id ||= `${popover.id}-title`;
+    popover.setAttribute("aria-labelledby", quote.id);
+  }
+  popover.querySelector(".revisit-popover__sheet-title").textContent = getLocalizedUiText("revisitTitle");
+  popover.querySelector(".revisit-popover__close")?.setAttribute("aria-label", getLocalizedUiText("closeRevisit"));
+  popover.tabIndex = -1;
   trigger.setAttribute("aria-controls", popover.id);
   trigger.setAttribute("aria-expanded", "true");
   host.classList.add("is-open");
   popover.showPopover();
   openRevisitEl = host;
+  popover.querySelector(".revisit-popover__list").scrollLeft = 0;
   positionRevisitPopover();
+  setRevisitSheetLock(sheet && !!openRevisitEl);
+  if (openRevisitEl) (sheet ? popover.querySelector(".revisit-popover__close") : popover).focus({ preventScroll: true });
   if (openRevisitEl && window.ResizeObserver) {
     revisitResizeObserver ||= new ResizeObserver(scheduleRevisitPosition);
     revisitResizeObserver.observe(popover);
@@ -296,6 +370,10 @@ function handleRevisitClick(event) {
     return;
   }
 
+  if (event.target.matches?.('.revisit-popover[data-sheet="true"]')) {
+    closeRevisitPopover(true);
+    return;
+  }
   if (event.target.closest?.(".revisit-popover")) return;
 
   const trigger = event.target.closest?.(".revisit-trigger");
@@ -307,8 +385,8 @@ function handleRevisitClick(event) {
   const host = trigger.closest(".revisit");
   if (!host) return;
   event.preventDefault();
-  if (openRevisitEl === host) closeRevisitPopover();
-  else showRevisitPopover(host);
+  if (openRevisitEl === host) closeRevisitPopover(true);
+  else showRevisitPopover(host, event.pointerType === "touch" || event.pointerType === "pen");
 }
 
 // #endregion
@@ -1141,6 +1219,8 @@ window.matchMedia(FOOTNOTE_HOVER_TOOLTIP_MEDIA).addEventListener("change", () =>
   closeFootnoteTooltip();
   closeRevisitPopover();
 });
+window.matchMedia(REVISIT_ANCHORED_MEDIA).addEventListener("change", () => closeRevisitPopover());
+window.addEventListener("pagehide", () => closeRevisitPopover());
 // 图片缩放走事件委托：不依赖逐图绑定时机，Swup 导航/解密内容/延迟渲染的
 // 自定义元素只需打上 data-zoomable 标记即可
 document.addEventListener("click", handleImageZoomClick);

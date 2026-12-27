@@ -1,8 +1,8 @@
 /**
- * "旧事重提" / Revisit annotation plugin for markdown-it-ts.
+ * "朝花夕拾" / Revisit annotation plugin for markdown-it-ts.
  *
  * Allows attaching later dated reflections or commentary directly to an original phrase
- * in an article, revealed on click in an anchored editorial popover (bottom card on touch).
+ * in an article, revealed as dated leaves like Home's Archive fan (card deck on touch).
  *
  * Supported syntax:
  * 1. Inline (short note):
@@ -27,7 +27,7 @@ const DATE_PREFIX_RE = /^(\d{4}(?:[-./]\d{1,2}(?:[-./]\d{1,2})?|年\d{1,2}月(?:
 const BLOCK_INTERRUPT_RE = /^(?:[#>]|[-*+]\s|```|~~~|\[\+|\[\^)/;
 
 const CLOSE_ICON_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+  '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
 
 function splitDateAndBody(rawText) {
   const text = String(rawText || "").trim();
@@ -248,24 +248,24 @@ function revisitPlugin(md) {
         const paraHtml = (await Promise.all(paragraphs.map((p) => renderInline(p))))
           .map((html) => `<span class="revisit-entry__p">${html}</span>`)
           .join("");
-        const dateHtml = date ? `<time class="revisit-entry__date text-xs">${escapeHTML(date)}</time>` : "";
-        return `<span class="revisit-entry">${dateHtml}<span class="revisit-entry__body text-sm">${paraHtml}</span></span>`;
+        const dateHtml = date ? `<span class="revisit-entry__head text-xs"><time class="revisit-entry__date">${escapeHTML(date)}</time></span>` : "";
+        return `<span class="revisit-entry" role="listitem" tabindex="-1">${dateHtml}<span class="revisit-popover__quote text-lg">${escapedLabel}</span><span class="revisit-entry__body text-base" tabindex="-1">${paraHtml}</span></span>`;
       }),
     );
 
     const mark = entries.length > 1 ? `+${entries.length}` : "+";
     return (
       `<span class="revisit">` +
-      `<button type="button" class="revisit-trigger" aria-expanded="false">` +
+      `<button type="button" class="revisit-trigger" aria-haspopup="dialog" aria-expanded="false">` +
       `<span class="revisit-trigger__text">${labelHtml}</span>` +
       `<sup class="revisit-mark" aria-hidden="true">${mark}</sup>` +
       `</button>` +
-      `<span class="revisit-popover text-sm" role="dialog" aria-label="${escapedLabel}">` +
-      `<span class="revisit-popover__head">` +
-      `<span class="revisit-popover__quote text-xs">${escapedLabel}</span>` +
-      `<button type="button" class="revisit-popover__close" aria-label="Close">${CLOSE_ICON_SVG}</button>` +
+      `<span class="revisit-popover text-base" role="dialog" aria-label="${escapedLabel}" tabindex="-1" data-revisit-count="${entries.length}">` +
+      `<span class="revisit-popover__sheet-head">` +
+      `<span class="revisit-popover__sheet-title text-base">朝花夕拾</span>` +
+      `<button type="button" class="revisit-popover__close" aria-label="Close annotation">${CLOSE_ICON_SVG}</button>` +
       `</span>` +
-      `<span class="revisit-popover__list">${renderedEntries.join("")}</span>` +
+      `<span class="revisit-popover__list" role="list" tabindex="-1">${renderedEntries.join("")}</span>` +
       `</span>` +
       `</span>`
     );

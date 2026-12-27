@@ -18,20 +18,17 @@ function minify(str) {
     });
 }
 
-function extractSearchText(html, maxChars = 420) {
-  const cleaned = stripHeavyBlocks(html);
-  const headings = [...cleaned.matchAll(/<h[2-4]\b[^>]*>([\s\S]*?)<\/h[2-4]>/gi)]
-    .map((m) => minify(m[1]))
-    .filter(Boolean)
-    .join(" · ");
-  const body = minify(cleaned).slice(0, maxChars);
-  return headings && !body.includes(headings.slice(0, 24)) ? `${headings} — ${body}`.slice(0, maxChars + 180) : body;
+function extractSearchText(html) {
+  // 搜索索引保留完整正文；预览的截断与命中位置高亮由命令面板处理。
+  // 仅为块级元素补空格，避免相邻段落或表格单元的英文单词粘连。
+  const cleaned = stripHeavyBlocks(html).replace(/<\/(?:p|li|div|h[1-6]|blockquote|td|th)>|<br\b[^>]*>/gi, " ");
+  return minify(cleaned);
 }
 
 function mapPost(post, url_for) {
   return {
     title: util.escapeHTML(String(post.title || "")).trim(),
-    text: extractSearchText(post.excerpt || post.content),
+    text: extractSearchText(post.content || post.excerpt),
     link: url_for(post.path),
   };
 }

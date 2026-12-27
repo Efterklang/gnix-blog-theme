@@ -3,10 +3,10 @@
   scrollbar-color: var(--overlay0) var(--base);
   scrollbar-gutter: stable;
   --font-symbols: "Symbols Nerd Font Mono";
-  --font-serif: var(--font-symbols), serif;
-  --font-sans-serif: "Helvetica Neue", Helvetica, Arial, system-ui, var(--font-symbols), sans-serif;
+  --font-serif: "Gentium", "Iowan Old Style", "Palatino Linotype", "Songti SC", "Noto Serif CJK SC", var(--font-symbols), serif;
+  --font-sans-serif: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, var(--font-symbols), sans-serif;
   --font-mono: "Lekton", ui-monospace, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", var(--font-symbols), monospace;
-  --font-handwritten: "Bradley Hand", XingKai SC, var(--font-symbols), cursive;
+  --font-handwritten: "Bradley Hand", "Xingkai SC", "Kaiti SC", "STKaiti", "KaiTi", var(--font-symbols), cursive;
   --text-xs: 0.75rem;
   --text-xs-leading: 1.4;
   --text-sm: 0.8125rem;
@@ -22,24 +22,29 @@
   --text-2xl: 1.5rem;
   --text-2xl-leading: 1.2;
   --text-2xl-tracking: -0.025em;
-  --text-3xl: clamp(1.75rem, 1.45rem + 1.4vw, 2.5rem);
+  --text-3xl: clamp(1.75rem, 1.5rem + 0.8vw, 2rem);
   --text-3xl-leading: 1.1;
   --text-3xl-tracking: -0.03em;
   --article-font-size: var(--text-base);
   --article-font-family: var(--font-sans-serif);
-  --prose-leading: 1.72;
+  --prose-text-color: color-mix(in oklab, var(--title-text-color) 60%, var(--sub-text-color));
+  --prose-leading: 1.75;
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --font-weight-bold: 600;
   --article-font-weight: var(--font-weight-regular);
-  --article-bold-font-weight: var(--font-weight-medium);
+  --article-bold-font-weight: var(--font-weight-semibold);
   --article-max-width: 42em;
   --spacing: 0.25rem;
   --prose-gap: 1em;
-  --prose-heading-gap: 2em;
-  --prose-subheading-gap: 1.5em;
-  --prose-heading-after: 0.5em;
+  --prose-heading-gap: 2.5rem;
+  --prose-subheading-gap: 1.5rem;
+  --prose-minor-heading-gap: 1.125rem;
+  --prose-heading-after: 0.75rem;
+  --prose-subheading-after: 0.5rem;
+  --prose-minor-heading-after: 0.375rem;
+  --prose-heading-pair-gap: 0.375rem;
   --prose-caption-gap: 0.75em;
   --prose-list-gap: 0.5em;
   --prose-divider-gap: 2em;
@@ -74,8 +79,24 @@
   &[data-article-width="medium-wide"] { --article-max-width: 56em; }
   &[data-article-width="wide"] { --article-max-width: 64em; }
 }
+:root:lang(en) {
+  --prose-leading: 1.65;
+}
+:root:lang(zh) {
+  --text-lg-tracking: 0em;
+  --text-xl-tracking: 0em;
+  --text-2xl-tracking: 0em;
+  --text-3xl-tracking: 0em;
+}
+@media (max-width: 768px) {
+  :root { --prose-heading-gap: 2rem; }
+}
 :where([data-theme]) {
   --surface-elevated: var(--base);
+  --paper-surface: var(--surface-elevated);
+  --paper-sheen: rgb(255 255 255 / 0.26);
+  --paper-shadow: inset 0 1px 0 rgb(255 255 255 / 0.65), 0 0 0 0.5px var(--edge-color), 0 14px 34px -14px rgb(0 0 0 / 0.16), 0 2px 6px rgb(0 0 0 / 0.05);
+  --paper-shadow-hover: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 0 0 0.5px color-mix(in oklab, var(--title-text-color) 22%, transparent), 0 22px 46px -14px rgb(0 0 0 / 0.24), 0 4px 10px rgb(0 0 0 / 0.08);
   --popup-surface: var(--surface-elevated);
   --popup-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.78),
@@ -94,6 +115,9 @@
   &:where([data-theme="mono_dark"]) { color-scheme: dark; --rosewater: #e2b9af; --mauve: #c5a9e6; --red: #ef958e; --peach: #e9b082; --yellow: #e6c686; --green: #99cda3; --teal: #8bcdbf; --blue: #95baea; --lavender: #adb2ea; --title-text-color: #e8e8e8; --sub-text-color: #999; --surface0: #242424; --surface1: #333333; --overlay0: #575757; --overlay1: #686868; --base: #000; --mantle: #000; }
   &:where([data-theme="rose_pine"], [data-theme="mocha"], [data-theme="tokyo_night"], [data-theme="nord_night"], [data-theme="mono_dark"]) {
     --surface-elevated: color-mix(in oklab, var(--base) 34%, var(--surface0));
+    --paper-sheen: rgb(255 255 255 / 0.04);
+    --paper-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 0.5px var(--edge-color), 0 18px 42px -12px rgb(0 0 0 / 0.65), 0 2px 8px rgb(0 0 0 / 0.35);
+    --paper-shadow-hover: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 0 0 0.5px color-mix(in oklab, var(--title-text-color) 28%, transparent), 0 24px 52px -12px rgb(0 0 0 / 0.78), 0 6px 14px rgb(0 0 0 / 0.45);
     --popup-surface: var(--surface-elevated);
     --popup-shadow:
       inset 0 1px 0 oklch(1 0 0 / 0.09),
@@ -102,8 +126,9 @@
       0 20px 44px -10px rgb(0 0 0 / 0.68);
   }
 }
-html { font-size: 100%; font-optical-sizing: auto; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
-body { background: var(--mantle); color: var(--sub-text-color); min-height: 100%; font-size: var(--text-base); line-height: var(--text-base-leading); display: flex; flex-direction: column; font-family: var(--font-sans-serif); }
+html { font-size: 100%; font-optical-sizing: auto; font-kerning: normal; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+body { background: var(--mantle); color: var(--sub-text-color); min-height: 100%; font-size: var(--text-base); line-height: var(--text-base-leading); display: flex; flex-direction: column; font-family: var(--font-sans-serif); text-autospace: normal; }
+:where(pre, code, kbd, samp) { text-autospace: no-autospace; }
 :where(h1, h2, h3, h4, h5, h6) { color: var(--title-text-color); font-weight: var(--font-weight-semibold); text-wrap: balance; overflow-wrap: break-word; }
 :where(h1) { font-size: var(--text-3xl); line-height: var(--text-3xl-leading); letter-spacing: var(--text-3xl-tracking); }
 :where(h2) { font-size: var(--text-2xl); line-height: var(--text-2xl-leading); letter-spacing: var(--text-2xl-tracking); }

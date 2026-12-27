@@ -1055,7 +1055,7 @@ a.archive-title:is(:hover, :focus-visible) > .archive-title__date, .archive-item
   .archive-preview__meta { flex-direction: row; flex-wrap: wrap; gap: 1rem 2rem; padding: 1rem 0 0; border-left: 0; border-top: 0.5px solid var(--rule); }
 }
 @media (max-width: 640px) {
-  .archive-preview__stage { place-items: start center; padding-top: 0.75rem; }
+  .archive-preview__stage { place-items: safe center; padding-block: 1.25rem; }
   .archive-preview__nav { gap: 0.35rem; }
   .archive-preview__step { max-width: none; width: 2.5rem; height: 2.5rem; justify-content: center; margin-inline: 0; padding: 0; border-radius: 999px; border: 0.5px solid var(--rule); }
   .archive-preview__step-label { display: none; }
