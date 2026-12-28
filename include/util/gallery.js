@@ -3,9 +3,9 @@ const { escapeHTML, unescapeHTML } = require("./text");
 
 function displayUrl(photo) {
   const url = new URL(photo.originalUrl);
-  // Explicit WebP prevents HDR HEIC negotiation or a cached fmt=auto response
-  // from selecting JPEG XL for a browser that cannot decode it.
-  url.searchParams.set("fmt", /\.(?:heic|heif)$/i.test(url.pathname) ? "webp" : "auto");
+  // fmt=auto can cache JPEG XL even for JPEG sources. Explicit WebP keeps
+  // every gallery view and article preview decodable across browsers.
+  url.searchParams.set("fmt", "webp");
   if (photo.storage?.etag) url.searchParams.set("v", photo.storage.etag);
   return url.href;
 }
@@ -145,10 +145,28 @@ const galleryIndexCache = new WeakMap();
 function getGalleryIndex(gallery) {
   let index = galleryIndexCache.get(gallery);
   if (index) return index;
+  const photos = new Map(gallery.photos.map((photo) => [photo.id, photo]));
+  const groups = new Map();
+  for (const photo of gallery.photos) {
+    if (!groups.has(photo.topic.id)) groups.set(photo.topic.id, []);
+    groups.get(photo.topic.id).push(photo);
+  }
+  const previews = new Map(gallery.topics.map((topic) => {
+    const items = groups.get(topic.id) || [];
+    const selected = [...new Set(topic.coverIds)].map((id) => photos.get(id)).filter(Boolean);
+    const candidates = [items[Math.floor(items.length / 2)], ...items];
+    for (const photo of candidates) {
+      if (selected.length >= 3) break;
+      if (photo && !selected.some((item) => item.id === photo.id)) selected.push(photo);
+    }
+    return [topic.id, selected.slice(0, 3).map((photo) => ({
+      src: displayUrl(photo), placeholder: photo.placeholder || "", title: photo.title, date: photo.date,
+    }))];
+  }));
   index = {
     byId: new Map(gallery.topics.map((topic) => [topic.id, topic])),
     byName: new Map(gallery.topics.map((topic) => [topic.sourcePath.slice(7, -1), topic])),
-    photos: new Map(gallery.photos.map((photo) => [photo.id, photo])),
+    previews,
   };
   galleryIndexCache.set(gallery, index);
   return index;
@@ -157,7 +175,7 @@ function getGalleryIndex(gallery) {
 // Existing Markdown gallery links become native internal links with on-demand previews.
 function enhanceGalleryLinks(content, gallery, helper) {
   if (!gallery?.topics?.length || !content || (!content.includes("gallery.vluv.space") && !content.includes("/gallery/"))) return content;
-  const { byId, byName, photos } = getGalleryIndex(gallery);
+  const { byId, byName, previews } = getGalleryIndex(gallery);
   return content.replace(/<a\b([^>]*?)href=("|')([^"']+)\2([^>]*)>([\s\S]*?)<\/a>/gi, (match, before, quote, rawHref, after, text) => {
     let url;
     try { url = new URL(unescapeHTML(rawHref), "https://vluv.space"); } catch { return match; }
@@ -171,11 +189,12 @@ function enhanceGalleryLinks(content, gallery, helper) {
     if (!topics.length) return match;
     const topic = topics[0];
     const target = topics.length === 1 ? `/gallery/${topic.id}/` : `/gallery/?topics=${topics.map((item) => item.id).join(",")}`;
-    const preview = topic.coverIds.map((id) => photos.get(id)).filter(Boolean).map((photo) => ({ src: displayUrl(photo), placeholder: photo.placeholder || "" }));
+    const preview = previews.get(topic.id) || [];
     const attributes = `${before} ${after}`.replace(/\s*(?:target|rel|class)=(?:"[^"]*"|'[^']*')/gi, "");
     const chinese = String(helper.language_locale()).startsWith("zh");
     const label = topics.map((item) => chinese ? item.title : item.titleEn).join(" · ");
-    return `<a ${attributes} class="gallery-topic-link" href="${escapeHTML(helper.localized_url_for(target))}" data-gallery-preview="${escapeHTML(JSON.stringify(preview))}"><span>${escapeHTML(label)}</span><span class="gallery-topic-link__arrow" aria-hidden="true">↗</span></a>`;
+    const labelHtml = url.hostname === "gallery.vluv.space" || !text.trim() ? escapeHTML(label) : text;
+    return `<a ${attributes} class="gallery-topic-link" href="${escapeHTML(helper.localized_url_for(target))}" data-gallery-preview="${escapeHTML(JSON.stringify(preview))}"><span>${labelHtml}</span><span class="gallery-topic-link__arrow" aria-hidden="true">↗</span></a>`;
   });
 }
 
