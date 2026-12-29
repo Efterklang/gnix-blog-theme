@@ -160,7 +160,7 @@ function getGalleryIndex(gallery) {
       if (photo && !selected.some((item) => item.id === photo.id)) selected.push(photo);
     }
     return [topic.id, selected.slice(0, 3).map((photo) => ({
-      src: displayUrl(photo), placeholder: photo.placeholder || "", title: photo.title, date: photo.date,
+      src: thumbUrl(photo, 480), placeholder: photo.placeholder || "", title: photo.title, date: photo.date,
     }))];
   }));
   index = {

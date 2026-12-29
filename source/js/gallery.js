@@ -667,23 +667,32 @@ function initGallery() {
   const imageQueue = createImageQueue({
     concurrency: 8,
     isPaused: () => menuOpen || Boolean(zoomSession) || Boolean(viewer?.isOpen()),
-    canStart: (entry) => {
+    getContext: () => ({
+      height: innerHeight,
+      margin: getPreloadMargin(),
+      surfaceTop: overview ? 0 : surface.getBoundingClientRect().top,
+      rects: new Map(),
+    }),
+    canStart: (entry, { height, margin, surfaceTop, rects }) => {
       if (entry.kind === "date" || entry.hidden || entry.loaded || !entry.src) return false;
-      const margin = getPreloadMargin();
-      if (overview) { const r = entry.image.getBoundingClientRect(); return r.bottom > -margin && r.top < innerHeight + margin; }
-      if (!entry.mounted) return false;
-      const top = surface.getBoundingClientRect().top + entry.y;
-      return top + entry.h > -margin && top < innerHeight + margin;
-    },
-    priority: (entry) => {
       if (overview) {
         const r = entry.image.getBoundingClientRect();
-        if (r.bottom > 0 && r.top < innerHeight) return Math.max(0, r.top);
-        return innerHeight + Math.abs(r.top);
+        rects.set(entry.image, r);
+        return r.bottom > -margin && r.top < height + margin;
       }
-      const top = surface.getBoundingClientRect().top + entry.y;
-      if (top + entry.h > 0 && top < innerHeight) return Math.max(0, top);
-      return innerHeight + Math.abs(top);
+      if (!entry.mounted) return false;
+      const top = surfaceTop + entry.y;
+      return top + entry.h > -margin && top < height + margin;
+    },
+    priority: (entry, { height, surfaceTop, rects }) => {
+      if (overview) {
+        const r = rects.get(entry.image);
+        if (r.bottom > 0 && r.top < height) return Math.max(0, r.top);
+        return height + Math.abs(r.top);
+      }
+      const top = surfaceTop + entry.y;
+      if (top + entry.h > 0 && top < height) return Math.max(0, top);
+      return height + Math.abs(top);
     },
     load: async (entry) => {
       if (!entry.src || entry.loaded) return;

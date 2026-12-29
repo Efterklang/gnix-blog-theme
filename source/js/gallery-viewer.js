@@ -27,6 +27,44 @@ function findTouchById(touchList, id) {
   return null;
 }
 
+function requestViewerImage(src, gate = Promise.resolve(), priority = "high") {
+  const image = new Image();
+  image.decoding = "async";
+  image.fetchPriority = priority;
+  let cancel;
+  const promise = new Promise((resolve, reject) => {
+    let settled = false;
+    let decoding = false;
+    const finish = (error, imagePhase) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      image.onload = image.onerror = null;
+      if (error) {
+        image.removeAttribute("src");
+        reject(Object.assign(new Error(error.message, { cause: error }), { imagePhase }));
+      } else resolve(image);
+    };
+    const timeout = setTimeout(() => finish(new Error("Original image timed out"), "timeout"), 30000);
+    cancel = () => finish(new Error("Original image cancelled"), "cancelled");
+    image.onload = async () => {
+      if (settled || decoding) return;
+      decoding = true;
+      await gate;
+      if (settled) return;
+      try {
+        await image.decode();
+        if (image.naturalWidth <= 1 || image.naturalHeight <= 1) throw new Error("Empty original image");
+        finish();
+      } catch (error) { finish(error, "decode"); }
+    };
+    image.onerror = () => finish(new Error("Original image failed to load"), "load");
+    image.src = src;
+    if (image.complete && image.naturalWidth > 1) image.onload();
+  });
+  return { promise, cancel };
+}
+
 export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase } = {}) {
   if (!viewer || typeof viewer.showModal !== "function") return null;
 
@@ -35,6 +73,13 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   const photoSlot = viewer.querySelector("[data-viewer-photo-slot]");
   const photoFrame = viewer.querySelector("[data-viewer-photo]");
   const loadingEl = viewer.querySelector("[data-viewer-loading]");
+  const retryImageBtn = document.createElement("button");
+  retryImageBtn.type = "button";
+  retryImageBtn.className = "gallery-viewer-retry text-sm";
+  retryImageBtn.dataset.viewerRetry = "";
+  retryImageBtn.textContent = "Original failed · Retry";
+  retryImageBtn.hidden = true;
+  stage.append(retryImageBtn);
   const inspector = viewer.querySelector("[data-viewer-inspector]");
   const inspectorHead = inspector?.querySelector(".gallery-viewer-inspector__head");
   const inspectorToggle = viewer.querySelector("[data-viewer-inspector-toggle]");
@@ -60,6 +105,8 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   let enterFrame = 0;
   let closeFallbackTimer = 0;
   let loadingTimer = 0;
+  let activeImageRequest = null;
+  let retryOriginal = null;
   let zoomBadgeTimer = 0;
   let backdropDown = null;
   let flipDone = Promise.resolve();
@@ -118,21 +165,14 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     const target = items[index];
     if (!target?.src || decodedCache.has(target.src) || inFlightPreloads.has(target.src)) return;
     inFlightPreloads.add(target.src);
-    const img = new Image();
-    img.decoding = "async";
-    img.onload = async () => {
-      try { await img.decode(); } catch {}
-      inFlightPreloads.delete(target.src);
-      if (img.naturalWidth > 1 && img.naturalHeight > 1) {
+    requestViewerImage(target.src, Promise.resolve(), "low").promise
+      .then((img) => {
         const ratio = img.naturalWidth / img.naturalHeight;
         target.ratio = ratio;
         cacheDecodedImage(target.src, img, ratio);
-      }
-    };
-    img.onerror = () => {
-      inFlightPreloads.delete(target.src);
-    };
-    img.src = target.src;
+      })
+      .catch(() => {})
+      .finally(() => inFlightPreloads.delete(target.src));
   }
 
   function destroyMiniMap() {
@@ -886,7 +926,15 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     return Math.abs(ra - rb) / Math.max(ra, rb) < 0.08;
   }
 
+  function cancelImageRequest() {
+    activeImageRequest?.cancel();
+    activeImageRequest = null;
+    retryOriginal = null;
+  }
+
   function setLoading(pending) {
+    retryImageBtn.hidden = true;
+    photoFrame.setAttribute("aria-busy", String(pending));
     clearTimeout(loadingTimer);
     loadingTimer = 0;
     if (!loadingEl) return;
@@ -1039,6 +1087,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
   }
 
   function cancelAnims() {
+    cancelImageRequest();
     if (enterFrame) {
       cancelAnimationFrame(enterFrame);
       enterFrame = 0;
@@ -1156,6 +1205,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
 
   function requestClose(pullInfo = null) {
     if (!viewer.open || closing) return;
+    const { transform: currentTransform, opacity: currentOpacity } = getComputedStyle(photoFrame);
     closing = true;
     cancelAnims();
 
@@ -1167,7 +1217,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
 
     const fromTransform = pullInfo
       ? `translate3d(${pullInfo.x}px, ${pullInfo.y}px, 0) scale(${pullInfo.scale})`
-      : getComputedStyle(photoFrame).transform;
+      : currentTransform;
     const targetEl = resolveReturnTarget();
     const targetRect = zoom.getScale() <= 1.05 && !(isMobileViewport() && inspectorOpen) ? visibleRectOf(targetEl) : null;
     photoFrame.style.transform = "";
@@ -1193,7 +1243,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       // Compositor-only transform + opacity (zero box-shadow paint!).
       flipAnim = photoFrame.animate(
         [
-          { transform: startTransform, opacity: 1 },
+          { transform: startTransform, opacity: currentOpacity },
           { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${s})`, opacity: matched ? 1 : 0 },
         ],
         { duration: pullInfo ? 230 : 250, easing: EASE_FLIP_CLOSE, fill: "forwards" },
@@ -1206,7 +1256,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       const endS = pullInfo ? Math.max(0.62, pullInfo.scale * 0.88) : 0.95;
       flipAnim = photoFrame.animate(
         [
-          { transform: startTransform, opacity: 1 },
+          { transform: startTransform, opacity: currentOpacity },
           { transform: `translate3d(${endX}px, ${endY}px, 0) scale(${endS})`, opacity: 0 },
         ],
         { duration: pullInfo ? 190 : 175, easing: EASE_FLIP_CLOSE, fill: "forwards" },
@@ -1220,6 +1270,7 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     if (index < 0 || index >= items.length || closing) return;
     active = index;
     const token = ++showToken;
+    cancelImageRequest();
     stepAnim?.cancel();
     stepAnim = null;
     if (!openingFlip) {
@@ -1247,7 +1298,8 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     const cached = decodedCache.get(item.src);
     if (cached) {
       setLoading(false);
-      const readyImg = cached.img.cloneNode(false);
+      const readyImg = cached.img;
+      cacheDecodedImage(item.src, readyImg, cached.ratio);
       readyImg.alt = item.title;
       photoFrame.style.backgroundImage = "none";
       photoFrame.querySelector("img")?.remove();
@@ -1267,35 +1319,51 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       photoFrame.querySelector("img")?.remove();
       photoFrame.prepend(preview);
 
-      const image = new Image();
-      image.alt = item.title;
-      image.decoding = "async";
-      setLoading(true);
       const gate = openingFlip ? flipDone : Promise.resolve();
-      image.onload = async () => {
-        await gate;
-        if (token !== showToken || closing) return;
-        try { await image.decode(); } catch {
-          if (token === showToken && photoFrame.querySelector("img") === preview) setLoading(false);
-          return;
-        }
-        const ratio = image.naturalWidth > 1 && image.naturalHeight > 1 ? image.naturalWidth / image.naturalHeight : 0;
-        if (ratio) cacheDecodedImage(item.src, image, ratio);
-        if (token === showToken && photoFrame.querySelector("img") === preview) {
-          setLoading(false);
+      const isCurrent = () => token === showToken && !closing && photoFrame.querySelector("img") === preview;
+      const loadOriginal = async () => {
+        if (!isCurrent() || activeImageRequest) return;
+        setLoading(true);
+        let lastError;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          if (attempt) await new Promise((resolve) => setTimeout(resolve, attempt * 300));
+          if (!isCurrent()) return;
+          const request = requestViewerImage(item.src, gate);
+          activeImageRequest = request;
+          let image;
+          try { image = await request.promise; } catch (error) {
+            if (!isCurrent()) return;
+            lastError = error;
+            continue;
+          } finally {
+            if (activeImageRequest === request) activeImageRequest = null;
+          }
+          if (!isCurrent()) return;
+          image.alt = item.title;
+          const ratio = image.naturalWidth / image.naturalHeight;
+          cacheDecodedImage(item.src, image, ratio);
           preview.replaceWith(image);
           photoFrame.style.backgroundImage = "none";
-          if (ratio && Math.abs(ratio - (item.ratio || 0)) > 0.002) {
+          setLoading(false);
+          retryOriginal = null;
+          if (Math.abs(ratio - (item.ratio || 0)) > 0.002) {
             item.ratio = ratio;
             fitPhoto();
           }
+          onLoad?.(item, image);
+          preloadNeighbors();
+          return;
         }
-        onLoad?.(item, image);
+        if (isCurrent()) {
+          setLoading(false);
+          retryImageBtn.textContent = lastError?.imagePhase === "decode" ? "Original decode failed · Retry"
+            : lastError?.imagePhase === "timeout" ? "Original timed out · Retry" : "Original failed · Retry";
+          console.warn("Gallery original failed", item.src, lastError);
+          retryImageBtn.hidden = false;
+        }
       };
-      image.onerror = () => {
-        if (token === showToken && photoFrame.querySelector("img") === preview) setLoading(false);
-      };
-      image.src = item.src;
+      retryOriginal = loadOriginal;
+      loadOriginal();
     }
 
     if (fields.title) fields.title.textContent = item.title;
@@ -1358,21 +1426,25 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
       stepAnim.onfinish = () => { stepAnim = null; };
     }
 
-    // Defer neighbor full-res preloading until after opening FLIP completes so decoders never compete with frame 0..N.
+    // Prefetch only adjacent originals, after the selected full-resolution image is ready.
     const preloadNeighbors = () => {
       if (token !== showToken || closing || !viewer.open) return;
       preloadIndex(index + 1);
       preloadIndex(index - 1);
-      requestAnimationFrame(() => {
-        if (token !== showToken || closing || !viewer.open) return;
-        preloadIndex(index + 2);
-        preloadIndex(index - 2);
-      });
     };
-    if (openingFlip) flipDone.then(preloadNeighbors);
-    else preloadNeighbors();
+    if (cached) {
+      if (openingFlip) flipDone.then(preloadNeighbors);
+      else preloadNeighbors();
+    }
   }
 
+  retryImageBtn.addEventListener("click", () => {
+    if (document.activeElement === retryImageBtn) closeBtn?.focus({ preventScroll: true });
+    retryOriginal?.();
+  });
+  window.addEventListener("online", () => {
+    if (viewer.open && !retryImageBtn.hidden) retryOriginal?.();
+  });
   previousEdge?.addEventListener("click", () => show(active - 1, -1));
   nextEdge?.addEventListener("click", () => show(active + 1, 1));
   zoomBadge?.addEventListener("click", () => zoom.reset(true));
@@ -1571,13 +1643,13 @@ export function createGalleryViewer(viewer, { onShow, onLoad, onClose, mapBase }
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
       const dir = event.key === "ArrowLeft" ? -1 : 1;
-      show(active + dir, dir);
+      show(active + dir);
     } else if (event.key === "Home") {
       event.preventDefault();
-      if (active !== 0) show(0, -1);
+      if (active !== 0) show(0);
     } else if (event.key === "End") {
       event.preventDefault();
-      if (active !== items.length - 1) show(items.length - 1, 1);
+      if (active !== items.length - 1) show(items.length - 1);
     } else if (event.key === "+" || event.key === "=") {
       event.preventDefault();
       zoom.zoomBy(1.5);

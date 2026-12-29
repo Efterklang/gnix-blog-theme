@@ -15,6 +15,7 @@ function initGalleryPreviews() {
   let scrollTimer = 0;
   let active = null;
   let dismissed = null;
+  let renderKey = null;
 
   function cancelClose() {
     clearTimeout(closeTimer);
@@ -54,49 +55,60 @@ function initGalleryPreviews() {
     active = link;
     const show = () => {
       if (active !== link || !link.isConnected) return;
+      const rawPreview = link.dataset.galleryPreview;
+      const destination = link.href;
+      const label = link.textContent.replace(/↗\s*$/, "").trim();
+      const key = JSON.stringify([rawPreview, destination, label]);
       let sources;
-      try { sources = JSON.parse(link.dataset.galleryPreview); } catch { close(); return; }
+      try { sources = JSON.parse(rawPreview); } catch { close(); return; }
       if (!Array.isArray(sources) || !sources.length) { close(); return; }
-      const cards = sources.slice(0, 3).map((item, index) => {
-        const source = typeof item === "string" ? { src: item } : item;
-        const card = document.createElement("a");
-        card.className = "gallery-link-preview-card";
-        card.href = link.href;
-        card.style.setProperty("--slot", String(index));
-        const frame = document.createElement("span");
-        frame.className = "gallery-link-preview-frame";
-        if (source.placeholder) frame.style.backgroundImage = `url('${source.placeholder}')`;
-        const image = new Image();
-        image.alt = "";
-        image.decoding = "async";
-        image.onload = async () => {
-          try { await image.decode(); } catch { image.remove(); return; }
-          image.classList.add("is-loaded");
-          frame.style.backgroundImage = "none";
-        };
-        image.onerror = () => image.remove();
-        image.src = source.src;
-        frame.append(image);
-        const caption = document.createElement("span");
-        caption.className = "gallery-link-preview-caption";
-        const title = document.createElement("span");
-        title.className = "gallery-link-preview-title text-base";
-        title.textContent = source.title || link.textContent.replace(/↗\s*$/, "").trim();
-        caption.append(title);
-        if (source.date) {
-          const date = document.createElement("time");
-          date.className = "gallery-link-preview-date text-xs";
-          date.dateTime = source.date;
-          date.textContent = source.date;
-          caption.append(date);
-        }
-        card.append(frame, caption);
-        return card;
-      });
-      preview.replaceChildren(...cards);
-      preview.dataset.count = String(cards.length);
+      if (renderKey !== key) {
+        const cards = sources.slice(0, 3).map((item, index) => {
+          const source = typeof item === "string" ? { src: item } : item;
+          const card = document.createElement("a");
+          card.className = "gallery-link-preview-card";
+          card.href = destination;
+          card.style.setProperty("--slot", String(index));
+          const frame = document.createElement("span");
+          frame.className = "gallery-link-preview-frame";
+          if (source.placeholder) frame.style.backgroundImage = `url('${source.placeholder}')`;
+          const image = new Image();
+          image.alt = "";
+          image.decoding = "async";
+          const removeFailedImage = () => {
+            image.remove();
+            if (preview.contains(card)) renderKey = null;
+          };
+          image.onload = async () => {
+            try { await image.decode(); } catch { removeFailedImage(); return; }
+            image.classList.add("is-loaded");
+            frame.style.backgroundImage = "none";
+          };
+          image.onerror = removeFailedImage;
+          image.src = source.src;
+          frame.append(image);
+          const caption = document.createElement("span");
+          caption.className = "gallery-link-preview-caption";
+          const title = document.createElement("span");
+          title.className = "gallery-link-preview-title text-base";
+          title.textContent = source.title || label;
+          caption.append(title);
+          if (source.date) {
+            const date = document.createElement("time");
+            date.className = "gallery-link-preview-date text-xs";
+            date.dateTime = source.date;
+            date.textContent = source.date;
+            caption.append(date);
+          }
+          card.append(frame, caption);
+          return card;
+        });
+        preview.replaceChildren(...cards);
+        preview.dataset.count = String(cards.length);
+        renderKey = key;
+      }
       preview.dataset.keyboard = String(keyboard);
-      preview.setAttribute("aria-label", link.textContent.replace(/↗\s*$/, "").trim());
+      preview.setAttribute("aria-label", label);
       preview.showPopover();
       position();
     };
