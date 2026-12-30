@@ -120,14 +120,20 @@ module.exports = (hexo) => {
     };
   }
 
+  function atomText(value, allowHtml = false) {
+    if (typeof value !== "string" || !value) return undefined;
+    const type = allowHtml && /<\/?[a-z][^>]*>/i.test(value) ? "html" : "text";
+    return { type, value };
+  }
+
   function composeAtomEntry(feed, item) {
     const entryLinks = [{ href: item.link, rel: "alternate" }, ...(item.enclosures || []).map((enclosure) => ({ href: enclosure.url, rel: "enclosure" }))];
     const entryAuthor = item.author && item.author !== feed.author.name ? [{ name: item.author }] : undefined;
     return {
-      title: item.title,
+      title: atomText(item.title),
       id: item.link,
       links: entryLinks,
-      summary: item.description,
+      summary: atomText(item.description, true),
       published: item.published,
       updated: item.updated || item.published,
       authors: entryAuthor,
@@ -142,14 +148,14 @@ module.exports = (hexo) => {
 
     return generateAtomFeed(
       {
-        title: feed.title,
+        title: atomText(feed.title),
         id: siteUrl,
-        subtitle: feed.description,
+        subtitle: atomText(feed.description),
         updated: feed.updated,
         links,
         generator: { text: "gnix" },
         icon: feed.icon,
-        rights: feed.copyright,
+        rights: atomText(feed.copyright),
         authors: feed.author.name && [feed.author],
         entries: items.map((item) => composeAtomEntry(feed, item)),
         language: feed.language,

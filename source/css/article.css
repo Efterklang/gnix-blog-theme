@@ -210,6 +210,10 @@
     svg {
       display: block;
       flex: 0 0 auto;
+      width: var(--ratex-width, auto);
+      height: var(--ratex-height, auto);
+      max-width: none;
+      max-height: none;
       fill: currentColor;
       [fill] { fill: currentColor !important; }
       [stroke] { stroke: currentColor !important; }
@@ -218,25 +222,20 @@
   .ratex-inline {
     display: inline-flex;
     align-items: center;
-    max-width: min(100%, 22em);
+    max-width: min(calc(100% - 0.16em), 22em);
     margin: 0 0.08em;
     overflow-x: auto;
     overflow-y: hidden;
     vertical-align: -0.32em;
-    svg { width: auto; max-width: none; height: 1.42em; }
-    &:has(rect) {
-      vertical-align: -0.45em;
-      svg { height: 2em; }
-    }
+    &:has(rect) { vertical-align: -0.45em; }
   }
   .ratex-display {
     display: flex;
-    justify-content: center;
     width: 100%;
     max-width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
-    svg { width: auto; height: auto; max-width: min(100%, calc(100vw - 2.5rem)); max-height: min(4.5em, 20vh); }
+    svg { margin-inline: auto; }
   }
   pre { overflow-x: auto; font-size: var(--text-base); padding: 1rem; white-space: pre; overflow-wrap: normal; line-height: var(--text-base-leading); }
   code { font-size: var(--text-base); font-family: var(--font-mono); padding: 0.1em 0.35em; margin: 0 0.15em; background-color: color-mix(in oklab, var(--title-text-color) 5%, transparent); color: inherit; border-radius: 4px; }

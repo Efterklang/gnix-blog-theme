@@ -3,7 +3,7 @@
 const { isChangelogPage } = require("./changelog");
 
 function getPageAssets(page, helper) {
-  const article = helper.is_post() || helper.is_page();
+  const article = !page.labs && (helper.is_post() || helper.is_page());
   const archive = helper.is_archive() || helper.is_tag();
   const content = page.content || "";
   const styles = ["/css/default.css"];
@@ -14,7 +14,7 @@ function getPageAssets(page, helper) {
     styles.push("/css/changelog.css");
     modules.push("/js/components/x-changelog.js");
     dependencies.push("/js/data/changelog-data.js", "/js/components/changelog-template.js");
-  } else if (article) {
+  } else if (article || (page.labs && page.lab)) {
     styles.push("/css/article.css");
     modules.push("/js/article.js");
     dependencies.push("/js/scroll-reveal.js", "/js/wiki-link.js");
@@ -45,6 +45,13 @@ function getPageAssets(page, helper) {
       styles.push("/css/vendor/maplibre-gl.min.css");
       modules.push("/js/gallery-map.js");
     }
+  }
+  if (page.labs) {
+    styles.push("/css/labs.css");
+    if (page.lab) modules.push("/js/labs.js");
+    if (/class=["'][^"']*\baccordion-item\b/.test(content)) styles.push("/css/optional/accordion.css");
+    for (const script of content.matchAll(/<script\b[^>]*\bsrc=["'](\/js\/components\/[^"']+)["'][^>]*>/g)) dependencies.push(script[1]);
+    if (content.includes("<image-group")) dependencies.push("/js/components/image-group.js");
   }
   if (archive) styles.push("/css/navigation-picker.css");
   if (page.graph) {

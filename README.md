@@ -151,9 +151,11 @@ image markup to appear; the metadata cache can be retained across that rebuild.
 ## Links
 
 - Change log: http://vluv.space/change
-- Live Preview for Markdown: http://vluv.space/test_markdown/
-- Live Preview for Components: https://vluv.space/test_components/
-- Live Preview for Flavoured Markdown & HTML Element: https://vluv.space/test_flavored_md/
+- Labs: https://vluv.space/labs/
+- Markdown: https://vluv.space/labs/markdown/
+- Components: https://vluv.space/labs/components/
+- Flavoured Markdown & HTML Elements: https://vluv.space/labs/elements/
+- RaTeX: https://vluv.space/labs/math/
 
 
 ## Credit

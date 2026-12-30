@@ -400,7 +400,7 @@ body:has(.archive-page[data-view="garden"]) :is([data-archive-topic-trigger], [d
   max-width: 100%;
   color: var(--title-text-color);
   font-family: var(--font-sans-serif);
-  font-size: clamp(2.75rem, 9vw, 6.5rem);
+  font-size: clamp(2.75rem, 6vw, 4.5rem);
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--text-3xl-tracking);
   line-height: 1;

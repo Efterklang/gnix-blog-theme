@@ -62,8 +62,10 @@ body:has(.home-page) .footer { box-sizing: border-box; width: 100%; max-width: m
   transition: stroke-dashoffset 160ms var(--ease-out) calc(var(--slot, 0) * 70ms + 190ms), opacity 100ms ease calc(var(--slot, 0) * 70ms + 190ms);
 }
 .home-sketch__link {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
+  min-height: 2rem;
   gap: 0.35rem;
   padding: 0.2rem 0.35rem;
   border-radius: 4px;
@@ -104,7 +106,7 @@ body:has(.home-page) .footer { box-sizing: border-box; width: 100%; max-width: m
     transform: rotate(-4deg);
   }
 }
-/* Desktop positions: Gallery arcs up-left, Wiki arcs up-right, Email flows horizontally right */
+/* Gallery and Wiki sit above the name; Labs arcs farther right, clear of Email and the intro. */
 .home-sketch__node--gallery {
   --tilt: -3.5deg;
   left: 0.5rem;
@@ -133,16 +135,24 @@ body:has(.home-page) .footer { box-sizing: border-box; width: 100%; max-width: m
   gap: 0.25rem;
   .home-sketch__arrow { width: 3rem; height: 1.35rem; }
 }
+.home-sketch__node--labs {
+  --tilt: -2deg;
+  left: calc(100% - 0.5rem);
+  bottom: calc(100% + 0.1rem);
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 0.1rem;
+  .home-sketch__arrow { width: 5.25rem; height: 1.95rem; margin-right: 1.25rem; }
+}
 @media (max-width: 600px) {
   .home-sketch__icon { width: 1rem; height: 1rem; }
-  .home-sketch__link { gap: 0.25rem; padding: 0.15rem 0.25rem; }
+  .home-sketch__link { min-height: 2.75rem; gap: 0.25rem; padding: 0.15rem 0.25rem; }
   .home-sketch__node--gallery {
     left: 0.25rem;
     bottom: calc(100% + 0.1rem);
     .home-sketch__arrow { width: 1.75rem; height: 1.55rem; margin-left: 1rem; }
   }
   .home-sketch__node--wiki {
-    left: 56%;
     bottom: calc(100% + 0.1rem);
     .home-sketch__arrow { width: 1.95rem; height: 1.55rem; margin-right: 1.25rem; }
   }
@@ -152,6 +162,9 @@ body:has(.home-page) .footer { box-sizing: border-box; width: 100%; max-width: m
     transform: translateY(-50%);
     gap: 0.15rem;
     .home-sketch__arrow { width: 2.05rem; height: 1.05rem; }
+  }
+  .home-sketch__node--labs {
+    .home-sketch__arrow { width: 5rem; height: 1.55rem; }
   }
 }
 .home-hero__about { display: flex; flex-direction: column; min-width: 0; }

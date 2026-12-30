@@ -108,7 +108,8 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
   if (navbar?.menu) {
     Object.keys(navbar.menu).forEach((name) => {
       const rawValue = navbar.menu[name];
-      const url = helper.localized_url_for(rawValue, langKey);
+      // Labs has one English-only canonical route, independent of site language.
+      const url = /^\/?labs(?:\/|$)/.test(rawValue) ? helper.url_for(rawValue) : helper.localized_url_for(rawValue, langKey);
       const active = rawValue === "/" ? currentPath === url : currentPath === url || currentPath.startsWith(url);
       menu[name] = { url, active };
     });

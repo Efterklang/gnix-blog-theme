@@ -195,6 +195,11 @@ module.exports = class extends Component {
         href: `mailto:${email}`,
         title: email,
       },
+      {
+        id: "labs",
+        label: "Labs",
+        href: "/labs/",
+      },
     ];
 
     const renderSketchIcon = (id) => {
@@ -213,6 +218,14 @@ module.exports = class extends Component {
             <path d="M12 6.8C9.8 5.3 6.5 5.1 3.6 6.1l.1 11.6c2.9-1 6.1-.7 8.3.7 2.2-1.4 5.4-1.7 8.3-.7l.1-11.6c-2.8-1-6.2-.8-8.4.7Z" />
             <path d="M12 6.8v11.6" />
             <path d="M14.6 9.9c1.2-.2 2.3-.1 3.3.1M14.6 12.9c1.1-.1 2.2 0 3.1.2" />
+          </svg>
+        );
+      }
+      if (id === "labs") {
+        return (
+          <svg class="home-sketch__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 3.6h6.1M10 3.7l.1 5.4-5.3 8.1c-.8 1.3-.2 2.3 1.3 2.3l11.8-.1c1.5 0 2-1.1 1.2-2.4l-5.2-7.8V3.7" />
+            <path d="M7.3 13.5c1.8-.6 3.2.6 4.9.4 1.4-.1 2.4-.7 4.4-.2M10.2 16.8h.1M14.3 16.3h.1" />
           </svg>
         );
       }
@@ -238,6 +251,14 @@ module.exports = class extends Component {
           <svg class="home-sketch__arrow" viewBox="0 0 46 36" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path class="home-sketch__shaft" pathLength="1" d="M6 33C14 22 23 13 37 8" />
             <path class="home-sketch__tip" pathLength="1" d="M30.5 6L37.5 7.8L33.5 13.8" />
+          </svg>
+        );
+      }
+      if (id === "labs") {
+        return (
+          <svg class="home-sketch__arrow" viewBox="0 0 90 36" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path class="home-sketch__shaft" pathLength="1" d="M3 33C20 23 40 13 78 7" />
+            <path class="home-sketch__tip" pathLength="1" d="M71.5 4.5L78.5 7L74 13" />
           </svg>
         );
       }
@@ -273,11 +294,11 @@ module.exports = class extends Component {
                 </button>
               </h1>
 
-              <nav id="home-identity-tray" class="home-sketch" data-open="false" aria-label="Gallery, wiki and email" aria-hidden="true" inert>
+              <nav id="home-identity-tray" class="home-sketch" data-open="false" aria-label="Gallery, Wiki, Email and Labs" aria-hidden="true" inert>
                 {identityLinks.map((item, index) => (
                   <div key={item.id} class={`home-sketch__node home-sketch__node--${item.id}`} style={`--slot:${index}`}>
                     {renderSketchArrow(item.id)}
-                    <a class="home-sketch__link" title={item.title || null} {...linkAttrs(item.href, helper, langKey)}>
+                    <a class="home-sketch__link" title={item.title || null} {...(item.id === "labs" ? { href: helper.url_for(item.href) } : linkAttrs(item.href, helper, langKey))}>
                       {renderSketchIcon(item.id)}
                       <span class="home-sketch__label text-lg">{item.label}</span>
                     </a>

@@ -101,6 +101,8 @@ module.exports = (hexo) => {
   }
 
   require("./home")(hexo);
+  // English-only demos are generated independently of post/page collections.
+  require("../labs")(hexo);
 
   const archiveConfig = hexo.theme.config.archive_generator || {};
   if (archiveConfig.enabled !== false) {

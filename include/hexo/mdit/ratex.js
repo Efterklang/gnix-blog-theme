@@ -400,8 +400,32 @@ function normalizeLatexForCli(latex) {
 function wrapRenderedSvg(svg, latex, displayMode, opts) {
   const className = displayMode ? opts.blockClass : opts.inlineClass;
   const tag = displayMode ? "div" : "span";
-  const cleanSvg = svg.replace(/<\?xml[^>]*>\s*/i, "").replace(/<svg\b/i, '<svg aria-hidden="true" focusable="false"');
-  return `<${tag} class="${escapeAttr(className)}" role="math" aria-label="${escapeAttr(latex)}">${cleanSvg}</${tag}>`;
+  const sizing = getSvgSizing(svg, opts);
+  const style = sizing ? ` style="--ratex-width:${sizing.width};--ratex-height:${sizing.height}"` : "";
+  const cleanSvg = svg.replace(/<\?xml[^>]*>\s*/i, "").replace(/<svg\b([^>]*)>/i, (_, attributes) => {
+    // Keep the SVG's intrinsic dimensions in prose-relative units too, so a
+    // missing/delayed stylesheet cannot restore the CLI's native 40px glyphs.
+    if (sizing) {
+      attributes = attributes.replace(/\s+(?:width|height)\s*=\s*(["'])[^"']*\1/gi, "");
+      attributes += ` width="${sizing.width}" height="${sizing.height}"`;
+    }
+    return `<svg aria-hidden="true" focusable="false"${attributes}>`;
+  });
+  return `<${tag} class="${escapeAttr(className)}" role="math" aria-label="${escapeAttr(latex)}"${style}>${cleanSvg}</${tag}>`;
+}
+
+function getSvgSizing(svg, opts) {
+  const viewBox = svg.match(/<svg\b[^>]*\bviewBox\s*=\s*(["'])([^"']+)\1/i);
+  const bounds = viewBox?.[2].trim().split(/[\s,]+/).map(Number);
+  const renderSize = opts.fontSize * opts.dpr;
+  if (!bounds || bounds.length !== 4 || !bounds.every(Number.isFinite) || bounds[2] <= 0 || bounds[3] <= 0 || !Number.isFinite(renderSize) || renderSize <= 0) return null;
+
+  // Normalize physical CLI units, never the equation's height: a fraction or
+  // matrix must retain its glyph scale. Apply this after every SVG cache hit.
+  return {
+    width: `${(bounds[2] / renderSize).toFixed(6)}em`,
+    height: `${(bounds[3] / renderSize).toFixed(6)}em`,
+  };
 }
 
 function renderError(latex, error, opts) {
