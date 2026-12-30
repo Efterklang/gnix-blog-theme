@@ -6,6 +6,8 @@ const { getLanguageBasePath, getLanguageKeys } = require("../../../util/i18n");
 
 const DEMOS = [
   { slug: "markdown", legacy: "test_markdown", title: "Markdown" },
+  { slug: "shiki", legacy: "shiki_highlight", title: "Shiki" },
+  { slug: "mermaid", title: "pele/mermaid" },
   { slug: "elements", legacy: "test_flavored_md", title: "Markdown & HTML", navLabel: "Elements" },
   { slug: "components", legacy: "test_components", title: "Components" },
   { slug: "math", legacy: "math_preview", title: "RaTeX" },

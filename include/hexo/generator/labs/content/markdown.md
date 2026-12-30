@@ -83,6 +83,7 @@ console.log("Hello, Markdown");
 
 ## Read More
 
+- [Shiki](/labs/shiki/)
 - [Components](/labs/components/)
 - [Flavored Markdown](/labs/elements/)
 - [Math](/labs/math/)

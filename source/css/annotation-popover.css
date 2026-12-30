@@ -1,0 +1,202 @@
+/* Revisit's paper-card UI, shared by all article annotations. */
+.annotation-popover[popover] {
+  --annotation-card-width: 16rem;
+  --annotation-fan-step: 11.5rem;
+  --annotation-shift: -14px;
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: calc(var(--annotation-card-width) + var(--annotation-fan-step) * (var(--annotation-count, 1) - 1) + 2rem);
+  max-width: calc(100vw - 32px);
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--title-text-color);
+  font-family: var(--font-handwritten);
+  font-weight: var(--font-weight-regular);
+  font-size: var(--text-base);
+  line-height: 1.6;
+  text-align: start;
+  white-space: normal;
+  overflow: visible;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--ease-out), display 220ms allow-discrete, overlay 220ms allow-discrete;
+  &:popover-open { display: block; opacity: 1; pointer-events: auto; }
+  &::before { content: none; }
+  &::backdrop { background: transparent; pointer-events: none; }
+  &[data-placement="top"] { --annotation-shift: 14px; }
+}
+.annotation-popover__sheet-head { display: none; }
+.annotation-popover__list {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0.75rem 1rem 1.25rem;
+  min-width: 0;
+  min-height: 0;
+  &:focus-visible { outline: 2px solid var(--title-text-color); outline-offset: -2px; }
+}
+.annotation-card {
+  --annotation-x: 0px;
+  --annotation-y: 0px;
+  --annotation-angle: -1deg;
+  position: relative;
+  z-index: var(--annotation-layer, 1);
+  grid-area: 1 / 1;
+  justify-self: center;
+  align-self: start;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--annotation-card-width), 100%);
+  min-height: 0;
+  max-height: min(28rem, calc(var(--annotation-space, 65dvh) - 2rem));
+  padding: 10px 14px 12px;
+  border-radius: 6px;
+  background: var(--paper-surface);
+  box-shadow: var(--paper-shadow);
+  transform-origin: center bottom;
+  overflow-wrap: break-word;
+  &:focus-visible { outline: 2px solid var(--title-text-color); outline-offset: 3px; }
+  &:focus-within { z-index: 6; }
+}
+.annotation-popover[data-placement="bottom"] .annotation-card { transform-origin: center top; }
+.annotation-popover:not([data-sheet="true"]) .annotation-card {
+  transform: translate3d(calc(var(--annotation-x) * 0.84), calc(var(--annotation-y) + var(--annotation-shift) * 0.55), 0) scale(0.96) rotate(calc(var(--annotation-angle) * 0.72));
+  transition: transform 200ms var(--ease-out), opacity 180ms var(--ease-out), box-shadow 180ms ease;
+}
+.annotation-popover:not([data-sheet="true"]):popover-open .annotation-card {
+  transform: translate3d(var(--annotation-x), var(--annotation-y), 0) rotate(var(--annotation-angle));
+  transition-duration: 300ms, 200ms, 220ms;
+  transition-delay: calc(var(--slot, 0) * 30ms), calc(var(--slot, 0) * 30ms), 0ms;
+}
+.annotation-card__head {
+  flex: none;
+  display: block;
+  padding-bottom: 5px;
+  margin-bottom: 6px;
+  border-bottom: 0.5px solid var(--rule);
+  color: var(--sub-text-color);
+  font-family: var(--font-mono);
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.annotation-card__date { display: block; }
+.annotation-card__title {
+  flex: none;
+  margin: 0 0 6px;
+  color: var(--title-text-color);
+  font-family: var(--font-handwritten);
+  font-size: var(--text-lg);
+  font-style: normal;
+  font-weight: var(--font-weight-regular);
+  line-height: 1.4;
+  letter-spacing: 0.005em;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  &:not([hidden]) { display: block; }
+}
+.annotation-card__body {
+  flex: 0 1 auto;
+  min-height: 0;
+  color: var(--prose-text-color);
+  font-family: var(--font-handwritten);
+  font-style: normal;
+  line-height: 1.6;
+  background-image: linear-gradient(to bottom, transparent calc(1lh - 0.5px), var(--rule) 0);
+  background-size: 100% 1lh;
+  background-attachment: local;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  &:not([hidden]) { display: block; }
+  &:focus-visible { outline: 2px solid var(--title-text-color); outline-offset: -2px; }
+}
+.annotation-card__p { display: block; text-wrap: pretty; }
+.annotation-card__p + .annotation-card__p { margin-top: 1lh; }
+.annotation-popover__close {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-inline-start: auto;
+  margin-inline-end: -8px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sub-text-color);
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease, transform 120ms var(--ease-out);
+  &:hover { color: var(--title-text-color); background: var(--hover-fill); }
+  &:active { transform: scale(0.96); }
+  &:focus-visible { outline: 2px solid var(--title-text-color); outline-offset: -2px; }
+}
+@starting-style {
+  .annotation-popover:not([data-sheet="true"]):popover-open .annotation-card { opacity: 0; transform: translate3d(0, var(--annotation-shift), 0) scale(0.92) rotate(0deg); }
+}
+@media (hover: hover) and (pointer: fine) {
+  .annotation-popover:not([data-sheet="true"]):popover-open .annotation-card:is(:hover, :focus-within) {
+    z-index: 6;
+    transform: translate3d(var(--annotation-x), calc(var(--annotation-y) - 6px), 0) scale(1.03) rotate(0deg);
+    box-shadow: var(--paper-shadow-hover);
+    transition-delay: 0ms;
+  }
+}
+.annotation-popover[popover][data-variant="preview"] {
+  --annotation-card-width: 20rem;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  .annotation-card { max-height: min(12rem, calc(var(--annotation-space, 65dvh) - 2rem)); }
+  .annotation-card__title:not([hidden]), .annotation-card__body:not([hidden]) { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+  .annotation-card__title { font-size: var(--text-base); -webkit-line-clamp: 2; line-clamp: 2; }
+  .annotation-card__body { color: var(--sub-text-color); line-height: var(--text-sm-leading); -webkit-line-clamp: 3; line-clamp: 3; }
+}
+.annotation-popover[popover][data-sheet="true"] {
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: 82dvh;
+  padding-bottom: env(safe-area-inset-bottom);
+  display: none;
+  flex-direction: column;
+  border-top: 0.5px solid var(--edge-color);
+  border-radius: 16px 16px 0 0;
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-soft);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transform: translate3d(0, 14px, 0);
+  transition: opacity 180ms var(--ease-out), transform 220ms var(--ease-out), display 240ms allow-discrete, overlay 240ms allow-discrete;
+  &::before { content: ""; flex: none; display: block; width: 32px; height: 3.5px; margin: 9px auto 0; border-radius: 999px; background: color-mix(in oklab, var(--sub-text-color) 32%, transparent); }
+  &::backdrop { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 0; transition: opacity 200ms var(--ease-out), display 240ms allow-discrete, overlay 240ms allow-discrete; }
+  &:popover-open { display: flex; transform: translate3d(0, 0, 0); }
+  &:popover-open::backdrop { opacity: 1; pointer-events: auto; }
+  .annotation-popover__sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 16px 4px; border-bottom: 0.5px solid var(--rule); }
+  .annotation-popover__sheet-title { min-width: 0; color: var(--title-text-color); font-family: var(--font-handwritten); font-weight: var(--font-weight-regular); }
+  .annotation-popover__list { flex: 1 1 auto; display: flex; align-items: flex-start; gap: 12px; padding: 12px 20px 16px; overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: 20px; scroll-snap-type: x mandatory; scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+  .annotation-popover__list:has(.annotation-card:only-child) { justify-content: center; }
+  .annotation-card { flex: 0 0 min(var(--annotation-card-width), calc(100vw - 40px)); width: auto; max-height: min(28rem, calc(82dvh - 7rem)); scroll-snap-align: start; transform: rotate(-1.6deg) translateY(2px); transition: transform 260ms var(--ease-out), box-shadow 240ms ease; }
+  .annotation-card:nth-child(even) { transform: rotate(1.2deg) translateY(2px); }
+  .annotation-card[data-active="true"] { transform: rotate(0deg) translateY(-3px); box-shadow: var(--paper-shadow-hover); }
+}
+html.annotation-sheet-open, html.annotation-sheet-open body { overflow: hidden; overscroll-behavior: none; }
+@starting-style {
+  .annotation-popover[popover][data-sheet="true"]:popover-open { opacity: 0; transform: translate3d(0, 16px, 0); }
+  .annotation-popover[popover][data-sheet="true"]:popover-open::backdrop { opacity: 0; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .annotation-popover[data-sheet="true"]::backdrop { background: color-mix(in oklab, var(--mantle) 72%, transparent); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .annotation-popover[popover], .annotation-popover[popover][data-sheet="true"], .annotation-popover[popover]::backdrop, .annotation-popover__close, .annotation-popover__close:active { transition: none; transform: none; }
+  .annotation-popover[popover]:not([data-sheet="true"]):popover-open .annotation-card, .annotation-popover[popover]:not([data-sheet="true"]):popover-open .annotation-card:is(:hover, :focus-within) { transition: none; transform: translate3d(var(--annotation-x), 0, 0); }
+  .annotation-popover[data-sheet="true"] .annotation-card:nth-child(n), .annotation-popover[data-sheet="true"] .annotation-card[data-active="true"] { transition: none; transform: none; }
+}

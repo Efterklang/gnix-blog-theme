@@ -27,6 +27,33 @@ Support multiple light and dark themes:
 
 ## Components
 
+### Annotation popovers
+
+Revisits, footnotes and wiki-link previews share the paper-card UI in
+`source/js/components/annotation-popover.js` and `source/css/annotation-popover.css`.
+The shared component owns card structure, anchored positioning, card decks,
+sheet headers and scroll locking; each feature keeps its own triggers and content.
+
+```js
+import { createAnnotationPopover, positionAnnotationPopover } from "./components/annotation-popover.js";
+
+const preview = createAnnotationPopover({ variant: "preview", onClose: closePreview });
+preview.title.textContent = title;
+preview.title.hidden = false;
+preview.body.textContent = excerpt;
+document.body.append(preview.element);
+preview.element.showPopover();
+positionAnnotationPopover(preview.element, link, { preferredPlacement: "top" });
+```
+
+`prepareAnnotationPopover(element, { sheetTitle, closeLabel, onClose })` reuses
+server-rendered cards or wraps a footnote's existing nodes without cloning its
+links. The `note` variant retains the full, scrollable body; `preview` limits the
+title to two lines and the body to three. Set `data-sheet="true"` for the shared
+bottom sheet and pair `setAnnotationSheetLock(element, true)` on open with
+`setAnnotationSheetLock(element, false)` on every close path. Article assets load
+and preload the component automatically.
+
 ### Image groups
 
 Use an `image-group` fence for a horizontal photo sheet. `rows` fixes the
@@ -72,25 +99,18 @@ restores focus. Image groups have no footer, navigation controls or autoplay.
 
 ### Mermaid diagrams
 
-Mermaid fences render at build time as inline SVG using
-[agentic-mermaid](https://github.com/adewale/agentic-mermaid), requiring Node.js
-22 or later. Diagrams inherit the site's colors and fonts and retain the
-pan, zoom and copy controls. The fullscreen-preview button opens a viewport-sized
-dialog with the same controls. Escape or the close button returns to the article
-and restores its previous zoom and pan; inside the preview, arrow keys pan,
-`+` / `-` zoom and `0` resets the view. Gantt, pie, mindmap and Git graphs can now render
-at build time alongside flowcharts, sequence diagrams, class diagrams and ER
-diagrams.
+Mermaid fences render at build time as inline SVG with
+[Pele](https://pele.run/), requiring Node.js 22 or later. Diagrams inherit the
+site's colors and fonts. The browser only handles pan, zoom, source copying and
+fullscreen previews; no diagram-rendering runtime is loaded.
 
-`markdown_exit.mermaid_options.render` passes options through to
-`agentic-mermaid` (for example `style`, `padding` or `font`). The defaults use a
-transparent background, theme CSS variables and no external font imports.
-Unsupported syntax or renderer errors produce a warning and fall back to
-browser-side Mermaid; set `markdown_exit.mermaid_options.fallback: false` to
-display the source as a code block instead.
+The fullscreen button opens a native dialog with the same controls. Escape or
+the close button returns to the page and restores its previous view. Inside the
+preview, arrow keys pan, `+` / `-` zoom and `0` resets the view.
 
-Cached SVGs from the previous renderer remain styled. Regenerate cached
-Markdown in Hexo's database to render existing posts with agentic-mermaid.
+`markdown_exit.mermaid_options.render` passes options through to Pele. Defaults
+use theme fonts and responsive SVGs. Rendering failures stop generation with
+the diagram type and source path; there is no browser-side Mermaid fallback.
 
 ### Responsive images and metadata cache
 
@@ -153,6 +173,8 @@ image markup to appear; the metadata cache can be retained across that rebuild.
 - Change log: http://vluv.space/change
 - Labs: https://vluv.space/labs/
 - Markdown: https://vluv.space/labs/markdown/
+- Shiki: https://vluv.space/labs/shiki/
+- pele/mermaid: https://vluv.space/labs/mermaid/
 - Components: https://vluv.space/labs/components/
 - Flavoured Markdown & HTML Elements: https://vluv.space/labs/elements/
 - RaTeX: https://vluv.space/labs/math/

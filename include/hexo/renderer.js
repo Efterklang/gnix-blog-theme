@@ -59,7 +59,7 @@ class MarkdownRenderer {
         .use(footnoteTooltip)
         .use(revisit)
         .use(resolveDefault(mark))
-        .use(resolveDefault(taskLists))
+        .use(resolveDefault(taskLists), { label: true })
         .use(resolveDefault(code), this.config.code_options)
         .use(mermaidDiagram, this.config.mermaid_options)
         .use(ratex, this.config.ratex_options)

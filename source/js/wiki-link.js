@@ -1,23 +1,23 @@
+import { createAnnotationPopover, positionAnnotationPopover } from "./components/annotation-popover.js";
+
 // One shared preview; delegated events also cover decrypted article content.
 export function initWikiLinkPreview() {
   if (!("showPopover" in HTMLElement.prototype)) return;
 
-  const preview = document.createElement("div");
-  preview.id = "gnix-wiki-preview";
-  preview.className = "wiki-link-preview text-base";
-  preview.setAttribute("popover", "manual");
-  preview.setAttribute("role", "tooltip");
+  const { element: preview, title, body: excerpt } = createAnnotationPopover({
+    id: "gnix-wiki-preview",
+    className: "wiki-link-preview",
+    variant: "preview",
+    onClose: close,
+  });
+  title.classList.add("wiki-link-preview__title");
+  excerpt.classList.add("wiki-link-preview__excerpt");
   document.body.appendChild(preview);
 
   let active = null;
   let previousDescription = null;
   let timer;
   let request;
-  const title = document.createElement("p");
-  title.className = "wiki-link-preview__title text-lg";
-  const excerpt = document.createElement("p");
-  excerpt.className = "wiki-link-preview__excerpt";
-  preview.append(title, excerpt);
 
   function loadPreviews() {
     request ??= fetch(new URL("../wiki-link-previews.json", import.meta.url), { credentials: "same-origin" })
@@ -50,6 +50,7 @@ export function initWikiLinkPreview() {
     previousDescription = link.getAttribute("aria-describedby");
     link.removeAttribute("title");
     title.textContent = link.dataset.wikiTitle;
+    title.hidden = false;
     excerpt.textContent = "";
     excerpt.hidden = true;
     link.setAttribute("aria-describedby", [previousDescription, preview.id].filter(Boolean).join(" "));
@@ -66,14 +67,7 @@ export function initWikiLinkPreview() {
   }
 
   function position() {
-    const rect = active.getBoundingClientRect();
-    const box = preview.getBoundingClientRect();
-    const margin = 12;
-    const gap = 8;
-    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - box.width - margin));
-    const top = rect.top >= box.height + gap + margin ? rect.top - box.height - gap : rect.bottom + gap;
-    preview.style.left = `${left}px`;
-    preview.style.top = `${Math.max(margin, Math.min(top, window.innerHeight - box.height - margin))}px`;
+    if (active && !positionAnnotationPopover(preview, active, { preferredPlacement: "top" })) close();
   }
 
   function leave(event) {

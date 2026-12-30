@@ -63,7 +63,7 @@ const styles = `
     -webkit-tap-highlight-color: transparent;
   }
   .frame:not(:disabled) { cursor: zoom-in; }
-  .frame img { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+  .frame img { display: block; width: var(--image-group-photo-width, 100%); height: var(--image-group-photo-height, 100%); max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; border-radius: var(--image-group-radius); object-fit: contain; }
   .frame:focus-visible { outline: 2px solid var(--blue, #89b4fa); outline-offset: -3px; }
   @media (forced-colors: active) { .frame { border: 1px solid CanvasText; } }
   .caption {
@@ -265,20 +265,24 @@ class ImageGroup extends HTMLElement {
   }
 
   _updateCaptionLayout(target) {
-    // Anchor the gradient to the contained photograph, including letterboxing.
-    // Read every frame before writing any caption to avoid repeated layout work.
+    // Anchor the gradient and rounded corners to the contained photograph.
+    // Read every frame before writing styles to avoid repeated layout work.
     const measurements = [];
     for (const item of target ? [target] : this._items) {
       const caption = item.querySelector(".caption");
-      if (!caption) continue;
       const ratio = Number(item.style.getPropertyValue("--image-group-ratio")) || DEFAULT_RATIO;
-      const width = item.clientWidth;
-      const height = item.clientHeight;
+      const { width, height } = item.getBoundingClientRect();
+      if (width < 1 || height < 1) continue;
       const imageWidth = Math.min(width, height * ratio);
       const imageHeight = Math.min(height, width / ratio);
-      measurements.push({ caption, inset: Math.max(0, (width - imageWidth) / 2), bottom: Math.max(0, (height - imageHeight) / 2), height: imageHeight });
+      measurements.push({ item, caption, inset: Math.max(0, (width - imageWidth) / 2), bottom: Math.max(0, (height - imageHeight) / 2), width: imageWidth, height: imageHeight });
     }
     for (const measurement of measurements) {
+      for (const [property, value] of [["--image-group-photo-width", measurement.width], ["--image-group-photo-height", measurement.height]]) {
+        const length = `${value}px`;
+        if (measurement.item.style.getPropertyValue(property) !== length) measurement.item.style.setProperty(property, length);
+      }
+      if (!measurement.caption) continue;
       const style = measurement.caption.style;
       for (const [property, value] of [["inset-inline", measurement.inset], ["bottom", measurement.bottom], ["max-height", measurement.height]]) {
         const length = `${value}px`;

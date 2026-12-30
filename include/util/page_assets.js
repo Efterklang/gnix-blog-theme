@@ -15,10 +15,10 @@ function getPageAssets(page, helper) {
     modules.push("/js/components/x-changelog.js");
     dependencies.push("/js/data/changelog-data.js", "/js/components/changelog-template.js");
   } else if (article || (page.labs && page.lab)) {
-    styles.push("/css/article.css");
+    styles.push("/css/article.css", "/css/annotation-popover.css");
     modules.push("/js/article.js");
-    dependencies.push("/js/scroll-reveal.js", "/js/wiki-link.js");
-    if (/gallery\.vluv\.space|\/gallery\/|gallery-topic-link/.test(content)) {
+    dependencies.push("/js/scroll-reveal.js", "/js/wiki-link.js", "/js/components/annotation-popover.js");
+    if (page.encrypt || /gallery\.vluv\.space|\/gallery\/|gallery-topic-link/.test(content)) {
       styles.push("/css/gallery-preview.css");
       modules.push("/js/gallery-preview.js");
     }

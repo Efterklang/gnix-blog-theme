@@ -16,11 +16,6 @@ const PAGE_RESERVED_KEYS = [
 ];
 
 module.exports = (hexo) => {
-  const RESERVED_KEYS = {
-    post: POST_RESERVED_KEYS,
-    page: PAGE_RESERVED_KEYS,
-  };
-
   function loadLayoutConfig(layout) {
     let config = {};
     const configInSiteDir = path.join(hexo.base_dir, `_config.${layout}.yml`);

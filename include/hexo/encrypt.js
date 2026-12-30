@@ -8,6 +8,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { enhanceGalleryLinks } = require("../util/gallery");
 
 const ITERATIONS = 100_000;
 const SALT_BYTES = 16;
@@ -117,7 +118,13 @@ module.exports = (hexo) => {
         return data;
       }
 
-      const base64 = encryptPayloadCached(data.content, password);
+      const context = { config: hexo.config, page: data };
+      const gallery = hexo.locals?.get("data")?.gallery;
+      const content = enhanceGalleryLinks(data.content, gallery, {
+        language_locale: () => hexo.extend.helper.get("language_locale").call(context, data),
+        localized_url_for: (target) => hexo.extend.helper.get("localized_url_for").call(context, target),
+      });
+      const base64 = encryptPayloadCached(content, password);
 
       // 门禁表单与归档页「秘密花园」共用 default.css 的 .gate 语汇：无边框、mono 标记 + 强调色
       data.content = `
