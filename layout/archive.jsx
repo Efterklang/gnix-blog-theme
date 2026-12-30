@@ -2,6 +2,7 @@ const { renderToStaticMarkup } = require("inferno-server");
 const { Component, isValidDate, parseISO, formatMonthDay } = require("../include/util/common");
 const { escapeHTML } = require("../include/util/text");
 const ArticleMedia = require("./common/article_media");
+const ArchiveYearPicker = require("./common/archive_year_picker");
 const { Icon } = require("../include/util/lucide");
 const { filterByLanguage, getDefaultLanguageKey } = require("../include/util/i18n");
 const { isEncrypted } = require("../include/hexo/encrypt");
@@ -509,7 +510,7 @@ module.exports = class extends Component {
                   data-year-counts={archiveYears.map(({ year, count }) => `${year}:${count}`).join(" ")}
                   data-total-count={String(totalVisiblePosts)}
                   data-switch-label={helper.__("archive.year_switch")}
-                  aria-haspopup="listbox"
+                  aria-haspopup="dialog"
                   aria-expanded="false"
                   aria-controls="archive-year-picker"
                   aria-label={`${defaultYear} ${helper.__("archive.year_switch")}`}
@@ -558,31 +559,13 @@ module.exports = class extends Component {
         </div>
 
         {hasYearSwitcher ? (
-          <div id="archive-year-picker" class="popup-card archive-year-picker" popover="auto" role="listbox" aria-label={helper.__("archive.year_switch")}>
-            {archiveYears.map(({ year, count }) => (
-              <button
-                key={String(year)}
-                type="button"
-                class="archive-year-picker__item text-sm"
-                role="option"
-                data-year-option={String(year)}
-                aria-selected={String(year) === defaultYear ? "true" : "false"}
-              >
-                <span class="archive-year-picker__label">{year}</span>
-                <span class="archive-year-picker__count text-xs">{count}</span>
-              </button>
-            ))}
-            <button
-              type="button"
-              class="archive-year-picker__item archive-year-picker__item--all text-sm"
-              role="option"
-              data-year-option="all"
-              aria-selected="false"
-            >
-              <span class="archive-year-picker__label">All</span>
-              <span class="archive-year-picker__count text-xs">{totalVisiblePosts}</span>
-            </button>
-          </div>
+          <ArchiveYearPicker
+            years={archiveYears}
+            selected={defaultYear}
+            label={helper.__("archive.year_switch")}
+            closeLabel={helper.__("article.close")}
+            allLabel={helper.__("archive.all_posts")}
+          />
         ) : null}
 
         {renderTopicPicker(

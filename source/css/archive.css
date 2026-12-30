@@ -84,88 +84,112 @@
 .archive-masthead__count { font-variant-numeric: tabular-nums; }
 .archive-year {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   padding: 0;
   border: none;
   border-radius: 4px;
   background: none;
-  color: color-mix(in oklab, var(--title-text-color) 40%, transparent);
+  color: color-mix(in oklab, var(--title-text-color) 62%, transparent);
   font-family: var(--article-font-family);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   line-height: 1;
   cursor: pointer;
-  transition: color 200ms ease;
-  &:hover, &[aria-expanded="true"] { color: var(--title-text-color); }
-  &:focus-visible { outline: 2px solid var(--title-text-color); outline-offset: 4px; color: var(--title-text-color); }
+  transition: color 140ms ease, transform 120ms var(--ease-out);
+  &[aria-expanded="true"] { color: var(--title-text-color); }
+  &:active { transform: scale(0.96); }
+  &:focus-visible { outline: 2px solid var(--title-text-color); outline-offset: 2px; color: var(--title-text-color); }
 }
-.archive-year__value {
-  display: block;
-  transition: opacity 240ms ease;
-  &.is-rolling { opacity: 0; transition: none; }
-}
+.archive-year__value { display: block; }
+html:has(.archive-year-picker:popover-open) { overflow: hidden; }
 .archive-year-picker {
-  --popup-inset: auto;
-  --popup-width: 9.75rem;
-  --popup-padding: 4px;
-  --popup-radius: 10px;
-  --popup-origin: top left;
+  --year-canvas: var(--base);
+  --year-ink: var(--title-text-color);
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100dvh;
+  margin: 0;
+  padding: calc(env(safe-area-inset-top) + 3rem) 1.25rem calc(env(safe-area-inset-bottom) + 3rem);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  place-items: safe center;
+  border: 0;
+  background: var(--year-canvas);
+  color: var(--title-text-color);
+  display: none;
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out), display 170ms allow-discrete, overlay 170ms allow-discrete;
+  &::backdrop { background: transparent; }
 }
+.archive-year-picker:popover-open { display: grid; opacity: 1; transition-duration: 180ms, 190ms, 190ms; }
+.archive-year-picker__close {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 1rem);
+  right: max(var(--page-margin), env(safe-area-inset-right));
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sub-text-color);
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease, transform 120ms var(--ease-out);
+  &:active { transform: scale(0.96); }
+  &:focus-visible { outline: 2px solid var(--title-text-color); outline-offset: 2px; }
+}
+.archive-year-picker__options { display: flex; flex-direction: column; gap: 0.125rem; width: min(12rem, 100%); }
 .archive-year-picker__item {
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  justify-content: center;
   width: 100%;
-  min-height: 2rem;
-  padding: 0 0.55rem;
+  min-height: 2.75rem;
+  padding: 0.35rem 1rem;
   border: 0;
-  border-radius: 6px;
+  border-radius: 3px;
   background: transparent;
-  color: var(--sub-text-color);
-  font-family: var(--font-mono, monospace);
+  color: color-mix(in oklab, var(--year-ink) 68%, var(--year-canvas));
+  font-family: var(--font-sans-serif);
   font-variant-numeric: tabular-nums;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
-  transition: color 120ms ease, background-color 120ms ease, transform 120ms var(--ease-out);
-  &:hover { background: var(--hover-fill); color: var(--title-text-color); }
-  &:active { transform: scale(0.97); }
-  &[aria-selected="true"] {
-    background: color-mix(in oklab, var(--title-text-color) 7%, transparent);
-    color: var(--title-text-color);
-    font-weight: var(--font-weight-medium);
-  }
-  &:focus-visible { outline: 2px solid var(--title-text-color); outline-offset: -2px; }
+  transition: color 120ms ease, transform 120ms var(--ease-out);
+  &:active { transform: scale(0.96); }
+  &:focus-visible { outline: 2px solid var(--title-text-color); outline-offset: 2px; }
+  &[aria-selected="true"] { color: var(--year-ink); }
 }
-.archive-year-picker__label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  &::before {
-    content: "";
-    flex: none;
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    background: currentColor;
-    opacity: 0;
-    transform: scale(0.5);
-    transition: opacity 140ms ease, transform 160ms var(--ease-out);
-  }
+.archive-year-picker__label { border-bottom: 1px solid transparent; font-size: 1.25rem; font-weight: 400; letter-spacing: -0.025em; line-height: 1.4; }
+.archive-year-picker__item[aria-selected="true"] .archive-year-picker__label { border-bottom-color: currentColor; font-weight: var(--font-weight-medium); }
+.archive-year-picker__item--all { margin-top: 1rem; }
+.archive-year-picker__item--all .archive-year-picker__label { font-size: var(--text-sm); letter-spacing: 0; }
+.archive-year-picker[data-input="keyboard"], .archive-year-picker[data-input="keyboard"]:popover-open { transition: none; }
+@media (hover: hover) and (pointer: fine) {
+  .archive-year:hover { color: var(--title-text-color); }
+  .archive-year-picker__close:hover { color: var(--title-text-color); background: var(--hover-fill); }
+  .archive-year-picker__item:hover { color: var(--year-ink); }
 }
-.archive-year-picker__item[aria-selected="true"] .archive-year-picker__label::before {
-  opacity: 0.9;
-  transform: scale(1);
+@media (prefers-reduced-motion: reduce) {
+  .archive-year-picker, .archive-year-picker:popover-open { transition: opacity 150ms ease, display 160ms allow-discrete, overlay 160ms allow-discrete; }
+  .archive-year:active, .archive-year-picker__close:active, .archive-year-picker__item:active { transform: none; }
 }
-.archive-year-picker__item--all {
-  margin-top: 0.5rem;
-  position: relative;
-  &::before { content: ""; position: absolute; left: 0.375rem; right: 0.375rem; top: -0.25rem; height: 0.5px; background: var(--rule); }
+@starting-style {
+  .archive-year-picker:popover-open { opacity: 0; }
+  .archive-year-picker[data-input="keyboard"]:popover-open { opacity: 1; }
 }
-.archive-year-picker__count { color: var(--sub-text-color); opacity: 0.62; }
-.archive-year-picker__item[aria-selected="true"] .archive-year-picker__count { color: var(--title-text-color); opacity: 0.85; }
 .archive-body { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
 .archive-groups { position: relative; display: flex; flex-direction: column; gap: clamp(2.5rem, 5svh, 4rem); min-width: 0; padding-top: clamp(2rem, 4svh, 3rem); padding-bottom: 5rem; transition: opacity 220ms ease; }
 @media (max-width: 1023px) {
@@ -630,7 +654,6 @@ a.archive-title:is(:hover, :focus-visible) > .archive-title__date, .archive-item
   .archive-garden__item > .archive-title:hover { color: var(--title-text-color); }
 }
 .archive-group.is-sliced-out, .archive-item.is-sliced-out { display: none; }
-.archive-groups.is-slicing { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
   :root.gnix-revealed:not(.gnix-vt) .archive-hero { animation: gnix-editorial-enter 420ms var(--ease-out) backwards; }
   :root.gnix-revealed:not(.gnix-vt) .archive-body { animation: gnix-editorial-enter 420ms var(--ease-out) 55ms backwards; }
@@ -735,10 +758,12 @@ a.archive-title:is(:hover, :focus-visible) > .archive-title__date, .archive-item
   position: relative;
   z-index: 2;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
   display: grid;
-  place-items: center;
+  place-items: safe center;
   padding: clamp(1rem, 3.5svh, 2.5rem) var(--page-margin) clamp(1.75rem, 4.5svh, 3rem);
   scrollbar-width: thin;
   scrollbar-color: var(--overlay0) transparent;
@@ -760,7 +785,22 @@ a.archive-title:is(:hover, :focus-visible) > .archive-title__date, .archive-item
   transform: translate3d(0, 0, 0) scale(1);
   transition: opacity 220ms var(--ease-out), transform 260ms var(--ease-out);
 }
-.archive-preview[data-has-cover="false"] .archive-preview__content { max-width: 40rem; }
+.archive-preview__content[data-has-cover="false"] { max-width: 40rem; }
+.archive-preview:popover-open .archive-preview__content[data-preview-moving] { transition: none; }
+.archive-preview__content[data-preview-moving] {
+  overflow: clip;
+  overflow-clip-margin: 1rem;
+}
+.archive-preview__content[data-preview-moving] :is(.archive-preview__cover-link, .archive-preview__copy, .archive-preview__meta) { will-change: transform; }
+.archive-preview[data-preview-dragging] .archive-preview__stage { cursor: grabbing; user-select: none; }
+.archive-preview__transition {
+  position: absolute;
+  z-index: 3;
+  overflow: hidden;
+  contain: layout paint;
+  pointer-events: none;
+}
+.archive-preview__snapshot { position: absolute; margin: 0; pointer-events: none; }
 .archive-preview__cover-link {
   display: block;
   width: 100%;
@@ -819,8 +859,8 @@ a.archive-title:is(:hover, :focus-visible) > .archive-title__date, .archive-item
   align-items: stretch;
   min-width: 0;
 }
-.archive-preview[data-has-cover="false"] .archive-preview__copy,
-.archive-preview[data-has-meta="false"] .archive-preview__copy {
+.archive-preview__content[data-has-cover="false"] .archive-preview__copy,
+.archive-preview__content[data-has-meta="false"] .archive-preview__copy {
   grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
 }
@@ -938,7 +978,7 @@ a.archive-title:is(:hover, :focus-visible) > .archive-title__date, .archive-item
   flex-wrap: wrap;
   gap: 0.35rem 0.4rem;
 }
-.archive-preview[data-has-cover="false"] .archive-preview__meta {
+.archive-preview__content[data-has-cover="false"] .archive-preview__meta {
   flex-direction: row;
   flex-wrap: wrap;
   gap: 1.25rem 2.5rem;
@@ -1038,6 +1078,8 @@ a.archive-title:is(:hover, :focus-visible) > .archive-title__date, .archive-item
   .archive-preview__tag:hover,
   .archive-preview__album:hover { color: var(--title-text-color); background: var(--hover-fill); border-color: var(--edge-color); }
   .archive-preview__album:hover .archive-preview__album-arrow { opacity: 1; transform: translate(1.5px, -1.5px); }
+  .archive-preview__cover-link { cursor: grab; }
+  .archive-preview[data-preview-dragging] .archive-preview__cover-link { cursor: grabbing; }
   .archive-preview__step:not(:disabled):hover { color: var(--title-text-color); background: var(--hover-fill); }
   .archive-preview__step--prev:not(:disabled):hover svg { opacity: 1; transform: translateX(-2px); }
   .archive-preview__step--next:not(:disabled):hover svg { opacity: 1; transform: translateX(2px); }
@@ -1061,8 +1103,10 @@ a.archive-title:is(:hover, :focus-visible) > .archive-title__date, .archive-item
   .archive-preview__step-label { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .archive-preview:popover-open .archive-preview__content[data-preview-moving] { transition: none; transform: none !important; }
+  .archive-preview__content :is(.archive-preview__cover-link, .archive-preview__copy, .archive-preview__meta) { transform: none !important; will-change: auto; }
   .archive-topic-picker, .archive-preview { transition: opacity 150ms ease, display 160ms allow-discrete, overlay 160ms allow-discrete; }
-  .archive-topic-picker__shell, .archive-topic-picker__filter, .archive-topic-picker__section, .archive-preview__content { transition: opacity 150ms ease; transition-delay: 0ms; transform: none; }
+  .archive-topic-picker__shell, .archive-topic-picker__filter, .archive-topic-picker__section, .archive-preview__content, .archive-preview:popover-open .archive-preview__content { transition: opacity 150ms ease; transition-delay: 0ms; transform: none; }
   .archive-topic-picker__filter::after { transition: none; }
   .archive-watermark__word, .archive-garden-action, .archive-garden-action svg, .archive-garden__gate, .archive-garden__gate .gate__field, .archive-garden__gate .gate__submit, .archive-groups, .archive-group__header, .archive-folio, .archive-folio__count, a.archive-title, .archive-title__text, .archive-title__date, .archive-topic-picker__all, .archive-topic-picker__close, .archive-topic-picker__clear, .archive-topic__item, .archive-topic__name, .archive-year-picker__item, .archive-year-picker__label::before, .archive-preview__bleed-layer, .archive-preview__img, .archive-preview__tag, .archive-preview__album, .archive-preview__album-arrow, .archive-preview__step, .archive-preview__step svg { transition: none; }
   .archive-page[data-view="garden"] .archive-watermark__mark, .archive-page[data-view="garden"] .archive-garden, .archive-body.is-entering, .archive-garden__gate.is-shaking, .archive-garden__item { animation: none; }

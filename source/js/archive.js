@@ -1,131 +1,182 @@
 import { decryptJson, forgetPasswords, GARDEN_PASSWORD_KEY, readStoredPassword, storePassword } from "./crypto.js";
 import { getNavbarBreadcrumb, runWhenActivated } from "./main.js";
+import { createArchivePreviewMotion } from "./archive-preview-motion.js";
 
 const GARDEN_CLICKS = 3;
 
 function initArchiveYears() {
   const page = document.querySelector(".archive-page");
   const button = page?.querySelector(".archive-year");
-  const groups = page ? [...page.querySelectorAll(".archive-group[data-years]")] : [];
+  const groups = page ? [...page.querySelectorAll(".archive-group[data-years]")].map((group) => ({
+    group, items: [...group.querySelectorAll(".archive-item")], badge: group.querySelector(".archive-folio__count"),
+  })) : [];
   if (!button || !groups.length) return;
   const picker = document.getElementById("archive-year-picker");
   const options = picker ? [...picker.querySelectorAll("[data-year-option]")] : [];
+  const optionFor = new Map(options.map((option) => [option.dataset.yearOption, option]));
   const value = button.querySelector(".archive-year__value");
   const countEl = page.querySelector("[data-archive-count]");
   const wordEl = page.querySelector("[data-archive-count-word]");
   const groupsBox = page.querySelector(".archive-groups");
-  const counts = new Map((button.dataset.yearCounts || "").split(" ").filter(Boolean).map((p) => p.split(":")));
-  const totalCount = button.dataset.totalCount || String([...counts.values()].reduce((sum, n) => sum + Number(n), 0));
+  const counts = new Map((button.dataset.yearCounts || "").split(" ").filter(Boolean).map((entry) => entry.split(":")));
+  const totalCount = button.dataset.totalCount || String([...counts.values()].reduce((sum, count) => sum + Number(count), 0));
   const years = [...counts.keys()].sort((a, b) => Number(b) - Number(a));
   const thisYear = String(new Date().getFullYear());
   const defaultYear = years.includes(thisYear) ? thisYear : years[0];
+  const allLabel = optionFor.get("all")?.querySelector(".archive-year-picker__label")?.textContent || "All";
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const inertBg = new Set();
   let active = null;
+  let restoreFocus = false;
+  let sliceAnimation = null;
 
-  const isValidSelection = (y) => y === "all" || years.includes(y);
+  const isValidSelection = (year) => year === "all" || years.includes(year);
+  const closePicker = () => { if (picker?.matches(":popover-open")) picker.hidePopover(); };
 
-  function roll(year) {
-    const label = year === "all" ? "All" : `’${String(year).slice(-2)}`;
-    if (value) {
-      value.classList.add("is-rolling");
-      value.textContent = label;
-      requestAnimationFrame(() => value.classList.remove("is-rolling"));
-    }
-    const ariaPrefix = year === "all" ? "All" : year;
-    button.setAttribute("aria-label", `${ariaPrefix} ${button.dataset.switchLabel || ""}`.trim());
+  function focusOption(option) {
+    if (!option) return;
+    for (const item of options) item.tabIndex = item === option ? 0 : -1;
+    option.focus({ preventScroll: true });
   }
 
-  function positionPicker() {
-    if (!picker || !picker.matches(":popover-open")) return;
-    const rect = button.getBoundingClientRect();
-    const w = picker.offsetWidth || 152;
-    const h = picker.offsetHeight || 200;
-    const pad = 12;
-    const left = Math.round(Math.max(pad, Math.min(innerWidth - w - pad, rect.left)));
-    const below = rect.bottom + 8;
-    const top = below + h <= innerHeight - pad ? Math.round(below) : Math.round(Math.max(pad, rect.top - h - 8));
-    picker.style.left = `${left}px`;
-    picker.style.top = `${top}px`;
+  function setBackgroundInert(open) {
+    if (open) {
+      for (let node = picker; node && node !== document.body; node = node.parentElement) {
+        for (const sibling of node.parentElement?.children || []) {
+          if (sibling === node || sibling.inert || sibling.matches("script, style, link")) continue;
+          inertBg.add(sibling);
+          sibling.inert = true;
+        }
+      }
+    } else {
+      for (const element of inertBg) element.inert = false;
+      inertBg.clear();
+    }
   }
 
   function slice(year, { animate = false, push = false } = {}) {
-    if (year === active) return;
+    if (year === active || !isValidSelection(year)) return;
+    sliceAnimation?.cancel();
     active = year;
-    const swap = () => {
-      page.dataset.year = year;
-      for (const group of groups) {
-        const items = [...group.querySelectorAll(".archive-item")];
-        let visibleCount = 0;
-        for (const item of items) {
-          const match = year === "all" || item.dataset.year === year;
-          item.classList.toggle("is-sliced-out", !match);
-          if (match) visibleCount++;
-        }
-        group.classList.toggle("is-sliced-out", visibleCount === 0);
-        const badge = group.querySelector(".archive-folio__count");
-        if (badge) badge.textContent = String(visibleCount).padStart(2, "0");
+    page.dataset.year = year;
+    for (const { group, items, badge } of groups) {
+      let visibleCount = 0;
+      for (const item of items) {
+        const match = year === "all" || item.dataset.year === year;
+        item.classList.toggle("is-sliced-out", !match);
+        if (match) visibleCount++;
       }
-      for (const opt of options) opt.setAttribute("aria-selected", String(opt.dataset.yearOption === year));
-      roll(year);
-      const count = year === "all" ? totalCount : (counts.get(year) ?? "");
-      if (countEl) countEl.textContent = count;
-      if (wordEl) wordEl.textContent = count === "1" ? "writing" : "writings";
-      page.dispatchEvent(new CustomEvent("gnix:archive-sliced"));
-    };
-    if (animate && groupsBox) {
-      groupsBox.classList.add("is-slicing");
-      setTimeout(() => { swap(); requestAnimationFrame(() => groupsBox.classList.remove("is-slicing")); }, 220);
-    } else swap();
+      group.classList.toggle("is-sliced-out", visibleCount === 0);
+      if (badge) badge.textContent = String(visibleCount).padStart(2, "0");
+    }
+    for (const option of options) {
+      const selected = option.dataset.yearOption === year;
+      option.setAttribute("aria-selected", String(selected));
+      option.tabIndex = selected ? 0 : -1;
+    }
+    if (value) value.textContent = year === "all" ? allLabel : `’${year.slice(-2)}`;
+    button.setAttribute("aria-label", `${year === "all" ? allLabel : year} ${button.dataset.switchLabel || ""}`.trim());
+    const count = year === "all" ? totalCount : counts.get(year);
+    if (countEl) countEl.textContent = count;
+    if (wordEl) wordEl.textContent = count === "1" ? "writing" : "writings";
+    page.dispatchEvent(new CustomEvent("gnix:archive-sliced"));
     if (push) {
       const url = new URL(location.href);
       url.searchParams.set("year", year);
       history.pushState({ year }, "", url);
     }
+    // Filter immediately. A delayed DOM swap can otherwise outrun Back/Forward
+    // and leave the visible posts disagreeing with the address bar.
+    if (animate && !reducedMotion.matches && groupsBox?.animate) {
+      const easing = getComputedStyle(page).getPropertyValue("--ease-out").trim();
+      sliceAnimation = groupsBox.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 150, easing });
+      sliceAnimation.finished.catch(() => {});
+    }
   }
 
   if (picker && typeof picker.showPopover === "function") {
-    button.addEventListener("click", () => {
-      if (picker.matches(":popover-open")) {
-        picker.hidePopover();
+    button.addEventListener("click", (event) => {
+      if (picker.matches(":popover-open")) { closePicker(); return; }
+      picker.dataset.input = event.detail === 0 ? "keyboard" : "pointer";
+      picker.showPopover();
+    });
+    picker.addEventListener("beforetoggle", (event) => {
+      const open = event.newState === "open";
+      button.setAttribute("aria-expanded", String(open));
+      if (open) {
+        restoreFocus = false;
+        document.getElementById("archive-topic-picker")?.hidePopover?.();
+        document.getElementById("archive-preview-popover")?.hidePopover?.();
+        picker.setAttribute("aria-modal", "true");
+      } else {
+        restoreFocus = picker.contains(document.activeElement);
+        setBackgroundInert(false);
+        picker.removeAttribute("aria-modal");
+      }
+    });
+    picker.addEventListener("toggle", (event) => {
+      const open = event.newState === "open";
+      button.setAttribute("aria-expanded", String(open));
+      if (open) {
+        setBackgroundInert(true);
+        focusOption(optionFor.get(active) || options[0]);
+      } else {
+        setBackgroundInert(false);
+        const anotherPicker = document.querySelector(".archive-topic-picker:popover-open, .archive-preview:popover-open");
+        if (restoreFocus && !anotherPicker) button.focus({ preventScroll: true });
+        restoreFocus = false;
+      }
+    });
+    picker.addEventListener("click", (event) => {
+      const target = event.target.closest?.("[data-year-option]");
+      if (target) {
+        closePicker();
+        slice(target.dataset.yearOption, { animate: event.detail !== 0, push: true });
+      } else if (event.target === picker || event.target.closest?.("[data-year-close]")) closePicker();
+    });
+    picker.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closePicker();
         return;
       }
-      picker.showPopover();
-      positionPicker();
-      (picker.querySelector('[aria-selected="true"]') || options[0])?.focus({ preventScroll: true });
+      if (event.key === "Tab") {
+        const focusable = [...picker.querySelectorAll("button:not([disabled])")].filter((element) => element.tabIndex >= 0 && element.getClientRects().length);
+        const first = focusable[0], last = focusable.at(-1);
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === picker)) { event.preventDefault(); last?.focus({ preventScroll: true }); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus({ preventScroll: true }); }
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey || !options.length) return;
+      const focused = options.indexOf(document.activeElement);
+      const index = focused < 0 ? Math.max(0, options.indexOf(optionFor.get(active))) : focused;
+      if (event.key === "ArrowDown" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        focusOption(options[(index + 1 + options.length) % options.length]);
+      } else if (event.key === "ArrowUp" || event.key === "ArrowRight") {
+        event.preventDefault();
+        focusOption(options[(index - 1 + options.length) % options.length]);
+      } else if (event.key === "Home" || event.key === "End") {
+        event.preventDefault();
+        focusOption(event.key === "Home" ? options[0] : options.at(-1));
+      }
     });
-    picker.addEventListener("toggle", (e) => {
-      const open = e.newState === "open";
-      button.setAttribute("aria-expanded", String(open));
-      if (open) positionPicker();
-    });
-    picker.addEventListener("click", (e) => {
-      const opt = e.target.closest?.("[data-year-option]");
-      if (!opt) return;
-      const next = opt.dataset.yearOption;
-      picker.hidePopover();
-      button.focus({ preventScroll: true });
-      if (isValidSelection(next)) slice(next, { animate: true, push: true });
-    });
-    picker.addEventListener("keydown", (e) => {
-      if (!options.length) return;
-      const idx = options.indexOf(document.activeElement);
-      if (e.key === "ArrowDown") { e.preventDefault(); options[(idx + 1 + options.length) % options.length].focus(); }
-      else if (e.key === "ArrowUp") { e.preventDefault(); options[(idx - 1 + options.length) % options.length].focus(); }
-      else if (e.key === "Home") { e.preventDefault(); options[0].focus(); }
-      else if (e.key === "End") { e.preventDefault(); options[options.length - 1].focus(); }
-      else if (e.key === "Escape") { e.preventDefault(); picker.hidePopover(); button.focus({ preventScroll: true }); }
-    });
-    window.addEventListener("resize", positionPicker, { passive: true });
-    window.addEventListener("scroll", () => { if (picker.matches(":popover-open")) picker.hidePopover(); }, { passive: true });
   } else {
-    button.addEventListener("click", () => slice(years[(years.indexOf(active) + 1) % years.length], { animate: true, push: true }));
+    const selections = [...years, "all"];
+    button.addEventListener("click", (event) => slice(selections[(selections.indexOf(active) + 1) % selections.length], { animate: event.detail !== 0, push: true }));
   }
 
-  window.addEventListener("popstate", () => {
-    const y = new URLSearchParams(location.search).get("year");
-    slice(isValidSelection(y) ? y : defaultYear, { animate: true });
+  reducedMotion.addEventListener("change", () => {
+    if (reducedMotion.matches) sliceAnimation?.cancel();
   });
-  const req = new URLSearchParams(location.search).get("year");
-  slice(isValidSelection(req) ? req : defaultYear);
+  window.addEventListener("popstate", () => {
+    closePicker();
+    const year = new URLSearchParams(location.search).get("year");
+    slice(isValidSelection(year) ? year : defaultYear);
+  });
+  const requested = new URLSearchParams(location.search).get("year");
+  slice(isValidSelection(requested) ? requested : defaultYear);
 }
 
 function initArchiveGarden() {
@@ -303,16 +354,7 @@ function initArchivePreview() {
   const pCounter = preview.querySelector("[data-preview-counter]");
   const pStage = preview.querySelector("[data-preview-stage]");
   const pContent = preview.querySelector("[data-preview-content]");
-  const pCoverLink = preview.querySelector("[data-cover-wrap]");
-  const pFigure = preview.querySelector(".archive-preview__cover");
-  const pLqip = preview.querySelector(".archive-preview__lqip");
-  const pImg = preview.querySelector(".archive-preview__img");
-  const pDate = preview.querySelector(".archive-preview__date");
-  const pReadSep = preview.querySelector("[data-read-sep]");
-  const pRead = preview.querySelector(".archive-preview__read");
-  const pTitleLink = preview.querySelector(".archive-preview__title-link");
-  const pExcerpt = preview.querySelector(".archive-preview__excerpt");
-  const pMeta = preview.querySelector(".archive-preview__meta");
+  const liveRefs = getPaneRefs(pContent);
   const pFoot = preview.querySelector(".archive-preview__foot");
   const pNav = preview.querySelector(".archive-preview__nav");
   const pPrev = preview.querySelector("[data-preview-prev]");
@@ -327,7 +369,6 @@ function initArchivePreview() {
   let coverToken = 0;
   let bleedSlotIndex = 0;
   let currentBleedSrc = "";
-  let swapAnim = null;
   let shouldRestoreFocus = false;
 
   const getVisibleItems = () => [...groups.querySelectorAll(".archive-group:not(.is-sliced-out) .archive-item:not(.is-sliced-out)")];
@@ -372,7 +413,14 @@ function initArchivePreview() {
     const nextSrc = src || "";
     if (!nextSrc) {
       currentBleedSrc = "";
-      for (const slot of bleedSlots) slot.classList.remove("is-active");
+      const instant = immediate || reducedMotion.matches;
+      for (const slot of bleedSlots) {
+        if (instant) slot.style.transition = "none";
+        slot.classList.remove("is-active");
+      }
+      if (instant) requestAnimationFrame(() => requestAnimationFrame(() => {
+        for (const slot of bleedSlots) slot.style.transition = "";
+      }));
       return;
     }
     const cur = bleedSlots[bleedSlotIndex];
@@ -427,10 +475,37 @@ function initArchivePreview() {
     }
   }
 
-  function populate(item, { direction = 0, immediate = false } = {}) {
+  function getPaneRefs(pane) {
+    return {
+      pCoverLink: pane.querySelector("[data-cover-wrap]"), pFigure: pane.querySelector(".archive-preview__cover"),
+      pLqip: pane.querySelector(".archive-preview__lqip"), pImg: pane.querySelector(".archive-preview__img"),
+      pDate: pane.querySelector(".archive-preview__date"), pReadSep: pane.querySelector("[data-read-sep]"),
+      pRead: pane.querySelector(".archive-preview__read"), pTitleLink: pane.querySelector(".archive-preview__title-link"),
+      pExcerpt: pane.querySelector(".archive-preview__excerpt"), pMeta: pane.querySelector(".archive-preview__meta"),
+    };
+  }
+
+  function getNeighbor(delta) {
+    const visible = getVisibleItems();
+    const index = visible.indexOf(activeItem);
+    return index >= 0 ? visible[index + delta] : null;
+  }
+
+  const motion = createArchivePreviewMotion({
+    preview, stage: pStage, content: pContent, reducedMotion, getNeighbor,
+    makePane(item) {
+      const pane = pContent.cloneNode(true);
+      pane.style.cssText = "";
+      pane.querySelectorAll(".archive-preview__cover-link, .archive-preview__copy, .archive-preview__meta").forEach((element) => element.style.removeProperty("transform"));
+      renderPane(item, pane, { ghost: true, immediate: true });
+      return pane;
+    },
+    commit: (item, options) => populate(item, options),
+  });
+
+  function populate(item, { immediate = false } = {}) {
     if (!item) return;
-    swapAnim?.cancel();
-    swapAnim = null;
+    const hadFocus = preview.contains(document.activeElement);
 
     syncActiveRow(item);
     activeItem = item;
@@ -460,6 +535,15 @@ function initArchivePreview() {
       pNext.setAttribute("aria-label", label ? `Next: ${label}` : "Next writing");
     }
 
+    renderPane(item, pContent, { immediate });
+    if (pStage) pStage.scrollTop = 0;
+    if (hadFocus && !preview.contains(document.activeElement)) preview.focus({ preventScroll: true });
+    warmCover(nextItem);
+    warmCover(prevItem);
+  }
+
+  function renderPane(item, pane, { immediate = false, ghost = false } = {}) {
+    const { pCoverLink, pFigure, pLqip, pImg, pDate, pReadSep, pRead, pTitleLink, pExcerpt, pMeta } = pane === pContent ? liveRefs : getPaneRefs(pane);
     const itemLink = item.querySelector(".archive-title");
     const href = itemLink?.getAttribute("href") || "";
     const readHref = toArticleContentHref(href);
@@ -467,9 +551,12 @@ function initArchivePreview() {
     const cover = item.dataset.cover || "";
     const bleed = item.dataset.bleed || cover;
     const bleedSoft = item.hasAttribute("data-bleed-soft");
-    const token = ++coverToken;
+    const token = ghost ? 0 : ++coverToken;
+    const isCurrent = () => ghost ? pane.isConnected : token === coverToken;
 
     if (cover && pImg && pFigure && pCoverLink) {
+      pImg.fetchPriority = ghost ? "low" : "high";
+      pImg.hidden = false;
       pCoverLink.href = readHref;
       pCoverLink.setAttribute("aria-label", text);
       pImg.alt = text;
@@ -483,15 +570,15 @@ function initArchivePreview() {
           pLqip.removeAttribute("src");
         }
       }
-      setBleed(bleed, { soft: bleedSoft, immediate });
+      if (!ghost) setBleed(bleed, { soft: bleedSoft, immediate });
 
       if (pImg.getAttribute("src") !== cover) {
         pFigure.classList.remove("is-instant");
         pFigure.classList.add("is-loading");
         const reveal = () => {
-          if (token !== coverToken) return;
+          if (!isCurrent()) return;
           requestAnimationFrame(() => {
-            if (token !== coverToken) return;
+            if (!isCurrent()) return;
             pFigure.classList.remove("is-loading");
           });
         };
@@ -500,13 +587,20 @@ function initArchivePreview() {
           else reveal();
         };
         pImg.onerror = () => {
-          if (token !== coverToken) return;
+          if (!isCurrent()) return;
+          if (ghost) {
+            pImg.hidden = true;
+            pFigure.classList.remove("is-loading");
+            return;
+          }
           pCoverLink.hidden = true;
           if (pLqip) {
             pLqip.hidden = true;
             pLqip.removeAttribute("src");
           }
           preview.dataset.hasCover = "false";
+          pane.dataset.hasCover = "false";
+          motion.reset();
           setBleed(null, { immediate: true });
         };
         pImg.src = cover;
@@ -520,16 +614,17 @@ function initArchivePreview() {
         pFigure.classList.remove("is-loading");
       }
       pCoverLink.hidden = false;
-      preview.dataset.hasCover = "true";
+      pane.dataset.hasCover = "true";
     } else if (pCoverLink) {
       pCoverLink.hidden = true;
       if (pLqip) {
         pLqip.hidden = true;
         pLqip.removeAttribute("src");
       }
-      preview.dataset.hasCover = "false";
-      setBleed(null, { immediate });
+      pane.dataset.hasCover = "false";
+      if (!ghost) setBleed(null, { immediate });
     }
+    if (!ghost) preview.dataset.hasCover = pane.dataset.hasCover;
 
     if (pTitleLink) {
       pTitleLink.textContent = text;
@@ -537,8 +632,9 @@ function initArchivePreview() {
     }
 
     const data = item.querySelector(".archive-item__data");
-    const body = data?.querySelector(".archive-item__excerpt");
-    pExcerpt?.replaceChildren(...(body ? [body.cloneNode(true)] : []));
+    const body = data?.querySelector(".archive-item__excerpt")?.cloneNode(true);
+    if (ghost) body?.querySelectorAll("img, video, iframe, figure, pre").forEach((element) => element.remove());
+    pExcerpt?.replaceChildren(...(body ? [body] : []));
 
     const read = data?.querySelector(".archive-item__read")?.textContent?.trim() || "";
     const parts = getItemDateParts(item);
@@ -601,35 +697,26 @@ function initArchivePreview() {
       pMeta.replaceChildren(...metaNodes);
       pMeta.hidden = !hasMeta;
     }
-    preview.dataset.hasMeta = String(hasMeta);
-    if (pStage) pStage.scrollTop = 0;
-
-    if (direction && pContent && !reducedMotion.matches && typeof pContent.animate === "function") {
-      const shift = direction > 0 ? 16 : -16;
-      swapAnim = pContent.animate(
-        [
-          { opacity: 0.01, transform: `translate3d(${shift}px, 0, 0)` },
-          { opacity: 1, transform: "translate3d(0, 0, 0)" },
-        ],
-        { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-      );
-    }
-
-    warmCover(nextItem);
-    warmCover(prevItem);
+    pane.dataset.hasMeta = String(hasMeta);
+    if (!ghost) preview.dataset.hasMeta = String(hasMeta);
   }
 
-  function step(delta) {
-    const visible = getVisibleItems();
-    const idx = visible.indexOf(activeItem);
-    const target = idx >= 0 ? visible[idx + delta] : null;
-    if (target) populate(target, { direction: delta, immediate: false });
+  function step(delta, { animate = true } = {}) {
+    const target = getNeighbor(delta);
+    if (!target) return false;
+    if (animate && !reducedMotion.matches) motion.navigate(target, delta);
+    else {
+      motion.reset();
+      populate(target, { immediate: true });
+    }
+    return true;
   }
 
   function openPreview(item) {
     if (!item) return;
     const alreadyOpen = preview.matches(":popover-open");
-    populate(item, { direction: 0, immediate: !alreadyOpen });
+    motion.reset();
+    populate(item, { immediate: !alreadyOpen });
     if (!alreadyOpen) preview.showPopover();
   }
 
@@ -642,8 +729,8 @@ function initArchivePreview() {
     openPreview(item);
   });
 
-  pPrev?.addEventListener("click", () => step(-1));
-  pNext?.addEventListener("click", () => step(1));
+  pPrev?.addEventListener("click", (event) => step(-1, { animate: event.detail !== 0 }));
+  pNext?.addEventListener("click", (event) => step(1, { animate: event.detail !== 0 }));
 
   preview.addEventListener("click", (e) => {
     if (e.target.closest?.("a[href]")) {
@@ -654,25 +741,6 @@ function initArchivePreview() {
     preview.hidePopover();
   });
 
-  // Mobile horizontal swipe on the stage to step between writings
-  let swipeStart = null;
-  pStage?.addEventListener("touchstart", (e) => {
-    if (e.touches.length !== 1) { swipeStart = null; return; }
-    const t = e.touches[0];
-    swipeStart = { x: t.clientX, y: t.clientY };
-  }, { passive: true });
-  pStage?.addEventListener("touchend", (e) => {
-    if (!swipeStart || e.changedTouches.length !== 1) { swipeStart = null; return; }
-    const t = e.changedTouches[0];
-    const dx = t.clientX - swipeStart.x;
-    const dy = t.clientY - swipeStart.y;
-    swipeStart = null;
-    if (Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-      step(dx < 0 ? 1 : -1);
-    }
-  }, { passive: true });
-  pStage?.addEventListener("touchcancel", () => { swipeStart = null; }, { passive: true });
-
   preview.addEventListener("beforetoggle", (e) => {
     const open = e.newState === "open";
     if (open) {
@@ -682,8 +750,7 @@ function initArchivePreview() {
       preview.setAttribute("aria-modal", "true");
     } else {
       shouldRestoreFocus = preview.contains(document.activeElement);
-      swapAnim?.cancel();
-      swapAnim = null;
+      motion.close();
       preview.removeAttribute("aria-modal");
     }
   });
@@ -707,7 +774,7 @@ function initArchivePreview() {
   preview.addEventListener("keydown", (e) => {
     if (e.key === "Tab") {
       const focusable = [...preview.querySelectorAll('a[href], button:not([disabled])')]
-        .filter((el) => !el.hidden && !el.closest("[hidden]") && el.tabIndex >= 0 && el.getClientRects().length);
+        .filter((el) => !el.hidden && !el.closest("[hidden], [inert]") && el.tabIndex >= 0 && el.getClientRects().length);
       const first = focusable[0];
       const last = focusable.at(-1);
       if (!first) {
@@ -725,10 +792,10 @@ function initArchivePreview() {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "ArrowRight" || e.key === "j") {
       e.preventDefault();
-      step(1);
+      step(1, { animate: false });
     } else if (e.key === "ArrowLeft" || e.key === "k") {
       e.preventDefault();
-      step(-1);
+      step(-1, { animate: false });
     }
   });
 
