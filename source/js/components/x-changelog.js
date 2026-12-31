@@ -73,13 +73,12 @@ class Changelog extends HTMLElement {
     this._months = [...this.querySelectorAll(".changelog-month")].map((element) => ({
       element,
       link: this.querySelector(`[data-month-link="${element.dataset.month}"]`),
-      count: element.querySelector("[data-group-count]"),
       days: [...element.querySelectorAll(".changelog-day")].map((day) => ({
         element: day,
         entries: [...day.querySelectorAll(".changelog-entry")].map((entry) => ({
           element: entry,
           category: entry.dataset.category,
-          text: normalize(`${entry.textContent} ${day.dataset.day} ${element.dataset.monthLabel}`),
+          text: normalize(`${entry.textContent} ${window.__CHANGELOG_TEMPLATE__.typeNames[entry.dataset.category]} ${day.dataset.day} ${element.dataset.monthLabel}`),
         })),
       })),
     }));
@@ -113,8 +112,9 @@ class Changelog extends HTMLElement {
   positionPopover() {
     if (!this._popover || !this._popoverTrigger?.isConnected) return;
     const rect = this._popoverTrigger.getBoundingClientRect();
-    const width = Math.min(336, innerWidth - 32);
-    const left = Math.max(16, Math.min(innerWidth - width - 16, rect.right - width));
+    const label = this._popoverTrigger.querySelector("[data-navbar-label]")?.getBoundingClientRect() || rect;
+    const width = Math.min(parseFloat(getComputedStyle(this._popover).width) || 288, innerWidth - 32);
+    const left = Math.max(16, Math.min(innerWidth - width - 16, label.left - 12));
     const navbar = document.querySelector(".navbar")?.getBoundingClientRect();
     const top = Math.max((navbar?.bottom || 0) + 8, Math.min(rect.bottom + 8, innerHeight * 0.4));
     this._popover.style.setProperty("--popup-inset", `${Math.round(top)}px auto auto ${Math.round(left)}px`);
@@ -236,7 +236,6 @@ class Changelog extends HTMLElement {
         monthCount += dayCount;
       }
       month.element.hidden = monthCount === 0;
-      month.count.textContent = monthCount;
       if (month.link) {
         month.link.hidden = monthCount === 0;
         month.link.querySelector("[data-month-count]").textContent = monthCount;
