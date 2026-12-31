@@ -81,7 +81,7 @@ function scheduleFootnotePosition(event) {
   });
 }
 
-function showFootnoteTooltip(ref) {
+function showFootnoteTooltip(ref, focusSheet = false) {
   clearTimeout(footnoteCloseTimer);
   if (openFootnoteRef === ref) return;
   const tooltip = ref.querySelector(":scope > .footnote-tooltip");
@@ -114,7 +114,7 @@ function showFootnoteTooltip(ref) {
   openFootnoteRef = ref;
   positionFootnoteTooltip();
   setAnnotationSheetLock(tooltip, sheet && !!openFootnoteRef);
-  if (sheet && openFootnoteRef) surface.closeButton.focus({ preventScroll: true });
+  if (sheet && focusSheet && openFootnoteRef) surface.closeButton.focus({ preventScroll: true });
   if (openFootnoteRef && window.ResizeObserver) {
     footnoteResizeObserver ||= new ResizeObserver(scheduleFootnotePosition);
     footnoteResizeObserver.observe(tooltip);
@@ -165,7 +165,7 @@ function handleFootnoteTooltipClick(event) {
 
   event.preventDefault();
   if (openFootnoteRef === ref) closeFootnoteTooltip();
-  else showFootnoteTooltip(ref);
+  else showFootnoteTooltip(ref, true);
 }
 
 // #endregion
