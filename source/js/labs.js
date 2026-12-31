@@ -2,9 +2,17 @@ import { getNavbarBreadcrumb, runWhenActivated } from "./main.js";
 
 runWhenActivated(() => {
   const panel = document.getElementById("labs-panel");
-  const trigger = getNavbarBreadcrumb()?.trigger;
+  const breadcrumb = getNavbarBreadcrumb();
+  const trigger = breadcrumb?.trigger;
   if (!panel || trigger?.dataset.navbarBreadcrumb !== "labs") return;
   const docked = window.matchMedia("(min-width: 1280px)");
+  const positionPanel = () => {
+    if (docked.matches) return;
+    const triggerRect = trigger.getBoundingClientRect();
+    const labelRect = (breadcrumb.labelEl || trigger).getBoundingClientRect();
+    panel.style.setProperty("--labs-popup-top", `${triggerRect.bottom + 6}px`);
+    panel.style.setProperty("--labs-popup-left", `${labelRect.left}px`);
+  };
   const revealCurrentLink = () => {
     const link = panel.querySelector('[aria-current="page"]');
     if (!link) return;
@@ -36,6 +44,9 @@ runWhenActivated(() => {
     syncState();
     if (!panel.hasAttribute("data-collapsed")) requestAnimationFrame(revealCurrentLink);
   });
+  panel.addEventListener("beforetoggle", (event) => {
+    if (event.newState === "open") positionPanel();
+  });
   panel.addEventListener("toggle", (event) => {
     syncState();
     if (event.newState !== "open") return;
@@ -50,5 +61,10 @@ runWhenActivated(() => {
     if (docked.matches && panel.matches(":popover-open")) panel.hidePopover();
     syncState();
   });
+  window.addEventListener("resize", () => {
+    if (docked.matches || !panel.matches(":popover-open")) return;
+    positionPanel();
+    requestAnimationFrame(revealCurrentLink);
+  }, { passive: true });
   syncState();
 });
