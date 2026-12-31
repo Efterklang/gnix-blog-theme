@@ -4,8 +4,8 @@ const FONT_CACHE = "gnix-fonts-v1";
 const entries = new Map();
 let cacheSetup;
 
-function report(id, state) {
-  window.dispatchEvent(new CustomEvent("gnix:font-preset-state", { detail: { id, state } }));
+function report(id, state, extra = {}) {
+  window.dispatchEvent(new CustomEvent("gnix:font-preset-state", { detail: { id, state, ...extra } }));
 }
 
 async function enableFontCache() {
@@ -30,7 +30,7 @@ async function enableFontCache() {
   });
 }
 
-async function downloadFontFiles(link, signal) {
+async function downloadFontFiles(link, signal, onProgress) {
   const urls = new Set();
   // All presets expose their stylesheet through CORS. Reading CSSOM preserves
   // variable font styles and every unicode-range subset supplied by the provider.
@@ -47,19 +47,28 @@ async function downloadFontFiles(link, signal) {
   try { cache = await window.caches?.open(FONT_CACHE); } catch (_) {}
   let cachedAll = Boolean(cache);
   const pending = [...urls];
+  const total = pending.length;
+  let loaded = 0;
   let next = 0;
+  onProgress?.(0, total);
   const download = async () => {
     while (next < pending.length) {
       signal.throwIfAborted();
       const url = pending[next++];
       if (cache) {
-        try { if (await cache.match(url)) continue; } catch (_) {}
+        try {
+          if (await cache.match(url)) {
+            onProgress?.(++loaded, total);
+            continue;
+          }
+        } catch (_) {}
       }
       const response = await fetch(url, { signal, mode: "cors", credentials: "omit" });
       if (!response.ok) throw new Error(`Font download failed: ${response.status}`);
       const saved = cache ? cache.put(url, response.clone()).catch(() => { cachedAll = false; }) : Promise.resolve();
       // Fetch resolves at headers; wait for the complete file before reporting ready.
       await Promise.all([response.arrayBuffer(), saved]);
+      onProgress?.(++loaded, total);
     }
   };
   await Promise.all(Array.from({ length: Math.min(4, pending.length) }, download));
@@ -100,7 +109,10 @@ export function applyPresetFonts(ids, presets) {
       };
       link.onload = () => {
         if (entries.get(id) !== entry) return;
-        downloadFontFiles(link, entry.controller.signal).then(update).catch(() => {
+        downloadFontFiles(link, entry.controller.signal, (loaded, total) => {
+          if (entries.get(id) !== entry) return;
+          report(id, "loading", { loaded, total });
+        }).then(update).catch(() => {
           entry.controller.abort();
           update("error");
         });

@@ -1,10 +1,6 @@
 const { extname } = require("node:path");
-const { generateAtomFeed } = require("feedsmith");
-const { gravatar, full_url_for, encodeURL, url_for } = require("hexo-util");
+const { encodeURL, fullUrlFor } = require("../util/text");
 const { isEncrypted } = require("./encrypt");
-
-const EXISTING_FEED_LINK_RE = /type=['|"]?application\/atom\+xml['|"]?/i;
-const HEAD_RE = /<head>(?!<\/head>).+?<\/head>/s;
 
 module.exports = (hexo) => {
   hexo.config.feed = Object.assign(
@@ -47,10 +43,9 @@ module.exports = (hexo) => {
     if (url[url.length - 1] !== "/") url += "/";
 
     let icon = "";
-    if (iconConfig) icon = full_url_for.call(context, iconConfig);
-    else if (email) icon = gravatar(email);
+    if (iconConfig) icon = fullUrlFor(url, iconConfig);
 
-    const feedUrl = full_url_for.call(context, feedPath);
+    const feedUrl = fullUrlFor(url, feedPath);
     const currentYear = new Date().getFullYear();
 
     return {
@@ -115,24 +110,30 @@ module.exports = (hexo) => {
 
     return {
       title: post.title,
-      link: encodeURL(full_url_for.call(context, post.permalink)),
+      link: encodeURL(fullUrlFor(context.config.url, post.permalink)),
       author: post.author,
       description: composeItemDescription(post, feedConfig),
       published,
       updated: post.updated ? post.updated.toDate() : published,
-      enclosures: post.image && [{ url: full_url_for.call(context, post.image) }],
+      enclosures: post.image && [{ url: fullUrlFor(context.config.url, post.image) }],
       categories: composeItemCategories(post),
     };
+  }
+
+  function atomText(value, allowHtml = false) {
+    if (typeof value !== "string" || !value) return undefined;
+    const type = allowHtml && /<\/?[a-z][^>]*>/i.test(value) ? "html" : "text";
+    return { type, value };
   }
 
   function composeAtomEntry(feed, item) {
     const entryLinks = [{ href: item.link, rel: "alternate" }, ...(item.enclosures || []).map((enclosure) => ({ href: enclosure.url, rel: "enclosure" }))];
     const entryAuthor = item.author && item.author !== feed.author.name ? [{ name: item.author }] : undefined;
     return {
-      title: item.title,
+      title: atomText(item.title),
       id: item.link,
       links: entryLinks,
-      summary: item.description,
+      summary: atomText(item.description, true),
       published: item.published,
       updated: item.updated || item.published,
       authors: entryAuthor,
@@ -141,19 +142,20 @@ module.exports = (hexo) => {
   }
 
   function generateAtom(feed, items) {
+    const { generateAtomFeed } = require("feedsmith");
     const siteUrl = encodeURL(feed.url);
     const links = [{ href: siteUrl, rel: "alternate" }, ...composeFeedLinks(feed.feedUrl, feed.hub)];
 
     return generateAtomFeed(
       {
-        title: feed.title,
+        title: atomText(feed.title),
         id: siteUrl,
-        subtitle: feed.description,
+        subtitle: atomText(feed.description),
         updated: feed.updated,
         links,
-        generator: { text: "Hexo", uri: "https://hexo.io/" },
+        generator: { text: "gnix" },
         icon: feed.icon,
-        rights: feed.copyright,
+        rights: atomText(feed.copyright),
         authors: feed.author.name && [feed.author],
         entries: items.map((item) => composeAtomEntry(feed, item)),
         language: feed.language,
@@ -181,16 +183,4 @@ module.exports = (hexo) => {
   });
 
   if (typeof config.autodiscovery !== "boolean") config.autodiscovery = true;
-
-  if (config.autodiscovery === true) {
-    hexo.extend.filter.register("after_render:html", function (data) {
-      if (EXISTING_FEED_LINK_RE.test(data) || hexo.config.feed.autodiscovery === false) {
-        return data;
-      }
-
-      const autodiscoveryTag = `<link rel="alternate" href="${url_for.call(this, config.path)}" title="${hexo.config.title}" type="application/atom+xml">\n`;
-
-      return data.replace(HEAD_RE, (str) => str.replace("</head>", `${autodiscoveryTag}</head>`));
-    });
-  }
 };

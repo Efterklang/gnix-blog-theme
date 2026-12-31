@@ -1,14 +1,15 @@
-const path = require("node:path");
 const mermaidDiagram = require("./mdit/mermaid");
 const ratex = require("./mdit/ratex");
 const code = require("./mdit/shiki");
 const obsidianCallouts = require("./mdit/obsidian-callouts");
 const s3Image = require("./mdit/image");
+const imageGroup = require("./mdit/image-group");
 const table = require("./mdit/table");
 const getImageMetadata = require("./image");
 const anchor = require("markdown-it-anchor");
 const footnote = require("markdown-it-footnote");
 const footnoteTooltip = require("./mdit/footnote-tooltip");
+const revisit = require("./mdit/revisit");
 const mark = require("markdown-it-mark");
 const taskLists = require("markdown-it-task-lists");
 const createTitlebasedLink = require("./mdit/titlebased-link");
@@ -50,67 +51,25 @@ class MarkdownRenderer {
   }
 
   initPlugins() {
-    console.time("MarkdownIt: Load Default Plugins");
     this.md.use(this.titlebasedLink);
 
     if (this.config.defaultPlugins !== false) {
       this.md
         .use(resolveDefault(footnote))
         .use(footnoteTooltip)
+        .use(revisit)
         .use(resolveDefault(mark))
-        .use(resolveDefault(taskLists))
+        .use(resolveDefault(taskLists), { label: true })
         .use(resolveDefault(code), this.config.code_options)
         .use(mermaidDiagram, this.config.mermaid_options)
         .use(ratex, this.config.ratex_options)
         .use(obsidianCallouts, this.config.callout_options)
         .use(s3Image, this.config.image_options, getImageMetadata(this.hexo))
+        .use(imageGroup)
         .use(table)
         .use(resolveDefault(anchor), {
           permalink: resolveDefault(anchor).permalink.headerLink(),
         });
-    }
-    console.timeEnd("MarkdownIt: Load Default Plugins");
-
-    console.time("MarkdownIt: Load User Plugins");
-    this.loadUserPlugins();
-    console.timeEnd("MarkdownIt: Load User Plugins");
-  }
-
-  resolvePluginFunction(plugin) {
-    if (plugin && typeof plugin.default === "function") return plugin.default;
-    if (typeof plugin === "function") return plugin;
-
-    if (plugin && typeof plugin === "object") {
-      for (const key in plugin) {
-        if (typeof plugin[key] === "function") return plugin[key];
-      }
-    }
-
-    return plugin;
-  }
-
-  loadUserPlugins() {
-    const plugins = this.config.plugins || [];
-    for (const pluginConfig of plugins) {
-      const isString = typeof pluginConfig === "string";
-      const pluginName = isString ? pluginConfig : pluginConfig.name;
-      const pluginOptions = isString ? {} : pluginConfig.options || {};
-
-      try {
-        const pluginPath = path.join(this.hexo.base_dir, "node_modules", pluginName);
-        const plugin = require(pluginPath);
-        const pluginFn = this.resolvePluginFunction(plugin);
-
-        this.md.use(pluginFn, pluginOptions);
-        if (process.env.DEBUG) {
-          console.log(`Successfully loaded plugin: ${pluginName}`);
-        }
-      } catch (error) {
-        console.warn(`Failed to load plugin: ${pluginName}`);
-        if (process.env.DEBUG) {
-          console.warn(`   Error: ${error}`);
-        }
-      }
     }
   }
 
@@ -195,4 +154,15 @@ module.exports = (hexo) => {
 
   hexo.extend.renderer.register("md", "html", markdownRenderer);
   hexo.extend.renderer.register("jsx", "html", renderer, true);
+
+  hexo.extend.generator.register("shiki_tokens", () => {
+    const css = code.getShikiTokensCss();
+    return css ? { path: "css/shiki/tokens.css", data: css } : [];
+  });
+  const flushRenderCaches = () => {
+    code.saveShikiCache();
+    ratex.saveRatexCache();
+  };
+  hexo.extend.filter.register("after_generate", flushRenderCaches);
+  hexo.extend.filter.register("before_exit", flushRenderCaches);
 };

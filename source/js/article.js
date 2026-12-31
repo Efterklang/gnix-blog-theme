@@ -1,9 +1,10 @@
 // 文章页（post/page 布局）专属交互：脚注 tooltip、图片缩放、代码块工具栏、
 // mermaid、TOC、评论弹层与满高首屏。由 scripts.jsx 仅在文章页注入，
 // 共享基础设施（激活门控、懒加载资源）从 main.js 导入
-import { handleLazyAssetError, loadScriptOnce, loadStyleOnce, runWhenActivated } from "./main.js";
+import { getNavbarBreadcrumb, handleLazyAssetError, loadScriptOnce, loadStyleOnce, runWhenActivated } from "./main.js";
 import { initScrollReveal } from "./scroll-reveal.js";
 import { initWikiLinkPreview } from "./wiki-link.js";
+import { prepareAnnotationPopover, positionAnnotationPopover, setAnnotationSheetLock } from "./components/annotation-popover.js";
 
 let cleanupArticleReveal = () => {};
 
@@ -27,6 +28,10 @@ function getLocalizedUiText(key) {
     previousImage: isZh ? "上一张图片" : "Previous image",
     nextImage: isZh ? "下一张图片" : "Next image",
     closeImage: isZh ? "关闭图片预览" : "Close image preview",
+    closeRevisit: isZh ? "关闭批注" : "Close annotation",
+    revisitTitle: isZh ? "朝花夕拾" : "Revisits",
+    closeFootnote: isZh ? "关闭脚注" : "Close footnote",
+    footnoteTitle: isZh ? "脚注" : "Footnote",
   };
   return messages[key] || key;
 }
@@ -51,6 +56,7 @@ function closeFootnoteTooltip(restoreFocus = false) {
   const tooltip = ref.querySelector(":scope > .footnote-tooltip");
   const link = ref.querySelector(":scope > a");
   const hadFocus = tooltip?.contains(document.activeElement);
+  setAnnotationSheetLock(tooltip, false);
   if (restoreFocus && hadFocus) link?.focus({ preventScroll: true });
   openFootnoteRef = null;
   link?.setAttribute("aria-expanded", "false");
@@ -61,40 +67,8 @@ function positionFootnoteTooltip() {
   if (!openFootnoteRef) return;
   const ref = openFootnoteRef;
   const tooltip = ref.querySelector(":scope > .footnote-tooltip");
-  if (!ref.isConnected || !tooltip?.matches(":popover-open")) {
-    closeFootnoteTooltip();
-    return;
-  }
-
-  const scrollTop = tooltip.scrollTop;
-  for (const property of ["left", "top", "max-width", "max-height"]) tooltip.style.removeProperty(property);
-  // Touch previews remain a bottom sheet, now outside ancestor clipping/transforms.
-  if (!window.matchMedia(FOOTNOTE_HOVER_TOOLTIP_MEDIA).matches) return;
-
-  const rect = ref.querySelector(":scope > a").getBoundingClientRect();
-  const viewport = window.visualViewport;
-  const margin = 12;
-  const gap = 8;
-  const minLeft = (viewport?.offsetLeft || 0) + margin;
-  const minTop = (viewport?.offsetTop || 0) + margin;
-  const maxRight = minLeft + (viewport?.width || document.documentElement.clientWidth) - margin * 2;
-  const maxBottom = minTop + (viewport?.height || window.innerHeight) - margin * 2;
-  if (rect.bottom < minTop || rect.top > maxBottom || rect.right < minLeft || rect.left > maxRight) {
-    closeFootnoteTooltip();
-    return;
-  }
-
-  tooltip.style.maxWidth = `min(24rem, ${maxRight - minLeft}px)`;
-  const above = Math.max(0, rect.top - minTop - gap);
-  const below = Math.max(0, maxBottom - rect.bottom - gap);
-  const placeAbove = tooltip.offsetHeight <= above || above >= below;
-  tooltip.style.maxHeight = `${placeAbove ? above : below}px`;
-  // Measure layout dimensions, never an animated transform or the previous offset.
-  const left = Math.max(minLeft, Math.min(rect.left + rect.width / 2 - tooltip.offsetWidth / 2, maxRight - tooltip.offsetWidth));
-  const top = placeAbove ? rect.top - gap - tooltip.offsetHeight : rect.bottom + gap;
-  tooltip.style.left = `${left}px`;
-  tooltip.style.top = `${Math.max(minTop, Math.min(top, maxBottom - tooltip.offsetHeight))}px`;
-  tooltip.scrollTop = scrollTop;
+  const link = ref.querySelector(":scope > a");
+  if (!tooltip || !positionAnnotationPopover(tooltip, link, { preferredPlacement: "top" })) closeFootnoteTooltip();
 }
 
 function scheduleFootnotePosition(event) {
@@ -107,7 +81,7 @@ function scheduleFootnotePosition(event) {
   });
 }
 
-function showFootnoteTooltip(ref) {
+function showFootnoteTooltip(ref, focusSheet = false) {
   clearTimeout(footnoteCloseTimer);
   if (openFootnoteRef === ref) return;
   const tooltip = ref.querySelector(":scope > .footnote-tooltip");
@@ -115,7 +89,19 @@ function showFootnoteTooltip(ref) {
   // Older browsers retain the ordinary footnote link.
   if (!link || !tooltip?.showPopover) return;
   closeFootnoteTooltip();
-  tooltip.setAttribute("popover", "manual");
+  closeRevisitPopover();
+  const sheet = !window.matchMedia(FOOTNOTE_HOVER_TOOLTIP_MEDIA).matches;
+  const sheetTitle = `${getLocalizedUiText("footnoteTitle")} ${link.textContent.trim()}`;
+  const surface = prepareAnnotationPopover(tooltip, {
+    sheetTitle,
+    closeLabel: getLocalizedUiText("closeFootnote"),
+    onClose: () => closeFootnoteTooltip(true),
+  });
+  tooltip.dataset.sheet = String(sheet);
+  tooltip.setAttribute("popover", sheet ? "auto" : "manual");
+  tooltip.setAttribute("role", sheet ? "dialog" : "tooltip");
+  if (sheet) tooltip.setAttribute("aria-label", sheetTitle);
+  else tooltip.removeAttribute("aria-label");
   if (!tooltip.id) {
     tooltip.id = `footnote-preview-${++footnoteTooltipId}`;
     tooltip.addEventListener("toggle", () => {
@@ -127,6 +113,8 @@ function showFootnoteTooltip(ref) {
   tooltip.showPopover();
   openFootnoteRef = ref;
   positionFootnoteTooltip();
+  setAnnotationSheetLock(tooltip, sheet && !!openFootnoteRef);
+  if (sheet && focusSheet && openFootnoteRef) surface.closeButton.focus({ preventScroll: true });
   if (openFootnoteRef && window.ResizeObserver) {
     footnoteResizeObserver ||= new ResizeObserver(scheduleFootnotePosition);
     footnoteResizeObserver.observe(tooltip);
@@ -177,7 +165,114 @@ function handleFootnoteTooltipClick(event) {
 
   event.preventDefault();
   if (openFootnoteRef === ref) closeFootnoteTooltip();
-  else showFootnoteTooltip(ref);
+  else showFootnoteTooltip(ref, true);
+}
+
+// #endregion
+
+// #region revisit annotation ("朝花夕拾" click popover)
+
+const REVISIT_ANCHORED_MEDIA = "(min-width: 560px) and (hover: hover) and (pointer: fine)";
+let openRevisitEl = null;
+let revisitPositionFrame = null;
+let revisitResizeObserver = null;
+let revisitPopoverId = 0;
+
+function closeRevisitPopover(restoreFocus = false) {
+  cancelAnimationFrame(revisitPositionFrame);
+  revisitPositionFrame = null;
+  revisitResizeObserver?.disconnect();
+  if (!openRevisitEl) return;
+
+  const host = openRevisitEl;
+  const trigger = host.querySelector(":scope > .revisit-trigger");
+  const popover = host.querySelector(":scope > .revisit-popover");
+  const hadFocus = popover?.contains(document.activeElement);
+  setAnnotationSheetLock(popover, false);
+  openRevisitEl = null;
+  host.classList.remove("is-open");
+  trigger?.setAttribute("aria-expanded", "false");
+  if (popover?.matches(":popover-open")) popover.hidePopover();
+  if (restoreFocus && hadFocus) trigger?.focus({ preventScroll: true });
+}
+
+function positionRevisitPopover() {
+  if (!openRevisitEl) return;
+  const trigger = openRevisitEl.querySelector(":scope > .revisit-trigger");
+  const popover = openRevisitEl.querySelector(":scope > .revisit-popover");
+  if (!popover || !positionAnnotationPopover(popover, trigger)) closeRevisitPopover();
+}
+
+function scheduleRevisitPosition(event) {
+  if (event?.type === "scroll" && event.target?.closest?.(".revisit-popover")) return;
+  if (!openRevisitEl || revisitPositionFrame != null) return;
+  revisitPositionFrame = requestAnimationFrame(() => {
+    revisitPositionFrame = null;
+    positionRevisitPopover();
+  });
+}
+
+function showRevisitPopover(host, touch = false) {
+  if (openRevisitEl === host) return;
+  const trigger = host.querySelector(":scope > .revisit-trigger");
+  const popover = host.querySelector(":scope > .revisit-popover");
+  if (!trigger || !popover?.showPopover) return;
+  closeFootnoteTooltip();
+  closeRevisitPopover();
+  const surface = prepareAnnotationPopover(popover, {
+    sheetTitle: getLocalizedUiText("revisitTitle"),
+    closeLabel: getLocalizedUiText("closeRevisit"),
+    onClose: () => closeRevisitPopover(true),
+  });
+  const count = surface.list.querySelectorAll(":scope > .annotation-card").length;
+  // More than three leaves use a scrollable deck rather than burying later notes in a fan.
+  const sheet = touch || !window.matchMedia(REVISIT_ANCHORED_MEDIA).matches || count > 3;
+  popover.dataset.sheet = String(sheet);
+  popover.setAttribute("popover", sheet ? "auto" : "manual");
+  if (!popover.id) {
+    popover.id = `revisit-popover-${++revisitPopoverId}`;
+    popover.addEventListener("toggle", () => {
+      if (openRevisitEl === host && !popover.matches(":popover-open")) closeRevisitPopover();
+    });
+  }
+  const quote = popover.querySelector(".annotation-card__title");
+  if (quote) {
+    quote.id ||= `${popover.id}-title`;
+    popover.setAttribute("aria-labelledby", quote.id);
+  }
+  popover.tabIndex = -1;
+  trigger.setAttribute("aria-controls", popover.id);
+  trigger.setAttribute("aria-expanded", "true");
+  host.classList.add("is-open");
+  popover.showPopover();
+  openRevisitEl = host;
+  surface.list.scrollLeft = 0;
+  positionRevisitPopover();
+  setAnnotationSheetLock(popover, sheet && !!openRevisitEl);
+  if (openRevisitEl) (sheet ? surface.closeButton : popover).focus({ preventScroll: true });
+  if (openRevisitEl && window.ResizeObserver) {
+    revisitResizeObserver ||= new ResizeObserver(scheduleRevisitPosition);
+    revisitResizeObserver.observe(popover);
+    const content = host.closest(".content");
+    if (content) revisitResizeObserver.observe(content);
+  }
+}
+
+function handleRevisitClick(event) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (event.target.closest?.(".annotation-popover")) return;
+
+  const trigger = event.target.closest?.(".revisit-trigger");
+  if (!trigger) {
+    closeRevisitPopover();
+    return;
+  }
+
+  const host = trigger.closest(".revisit");
+  if (!host) return;
+  event.preventDefault();
+  if (openRevisitEl === host) closeRevisitPopover(true);
+  else showRevisitPopover(host, event.pointerType === "touch" || event.pointerType === "pen");
 }
 
 // #endregion
@@ -189,12 +284,20 @@ const IMAGE_ZOOM_DURATION_MS = 300;
 let activeImageZoom = null;
 
 function markImageZoomable(img) {
-  if (img.dataset.zoomable === "false" || img.closest("a, button")) return;
+  const button = img.closest("button[data-image-preview]");
+  if (img.dataset.zoomable === "false" || img.closest("a") || (img.closest("button") && !button)) return;
   img.dataset.zoomable = "true";
-  img.tabIndex = 0;
+  const label = `${getLocalizedUiText("imagePreview")}${img.alt ? `: ${img.alt}` : ""}`;
+  if (button) {
+    button.disabled = false;
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-label", label);
+    return;
+  }
+  img.tabIndex = img.closest('[aria-hidden="true"]') ? -1 : 0;
   img.setAttribute("role", "button");
   img.setAttribute("aria-haspopup", "dialog");
-  img.setAttribute("aria-label", `${getLocalizedUiText("imagePreview")}${img.alt ? `: ${img.alt}` : ""}`);
+  img.setAttribute("aria-label", label);
 }
 
 function imageZoomButton(label, path, action) {
@@ -230,6 +333,7 @@ function showZoomImage(zoom, index) {
   zoom.animation?.cancel();
   zoom.img = zoom.images[index];
   zoom.index = index;
+  zoom.caption.textContent = zoom.img.alt;
   zoom.visibility = zoom.img.style.visibility;
   zoom.img.style.visibility = "hidden";
 
@@ -263,9 +367,12 @@ function openImageZoom(img) {
   if (activeImageZoom) return;
   const rect = img.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
-  const scope = img.closest(".content") || document;
+  const root = img.getRootNode();
+  const scope = root instanceof ShadowRoot ? root : img.closest(".content") || document;
   const images = Array.from(scope.querySelectorAll('img[data-zoomable="true"]')).filter((image) => {
-    if (image.closest("a, button, [hidden], [inert]") || getComputedStyle(image).visibility === "hidden") return false;
+    const button = image.closest("button");
+    if (image.closest("a, [hidden]") || (button && !button.hasAttribute("data-image-preview")) || getComputedStyle(image).visibility === "hidden") return false;
+    if (image.closest("[inert]")) return false;
     const bounds = image.getBoundingClientRect();
     return bounds.width > 0 && bounds.height > 0;
   });
@@ -276,6 +383,9 @@ function openImageZoom(img) {
   dialog.setAttribute("aria-label", getLocalizedUiText("imagePreview"));
   const stage = document.createElement("div");
   stage.className = "image-zoom-stage";
+  const caption = document.createElement("p");
+  caption.className = "image-zoom-caption text-xs";
+  caption.dir = "auto";
   const toolbar = document.createElement("div");
   toolbar.className = "image-zoom-toolbar surface";
   toolbar.setAttribute("role", "group");
@@ -286,25 +396,44 @@ function openImageZoom(img) {
   close.classList.add("image-zoom-close");
   close.autofocus = true;
   const counter = document.createElement("span");
-  counter.className = "image-zoom-counter";
+  counter.className = "image-zoom-counter text-xs";
   counter.setAttribute("role", "status");
   counter.setAttribute("aria-atomic", "true");
   toolbar.append(previous, counter, next, close);
-  dialog.append(stage, toolbar);
+  dialog.append(stage, caption, toolbar);
   dialog.addEventListener("cancel", (event) => {
     event.preventDefault();
-    closeImageZoom();
+    closeImageZoom(event);
   });
   dialog.addEventListener("click", (event) => {
-    if (!toolbar.contains(event.target)) closeImageZoom();
+    if (!toolbar.contains(event.target) && !caption.contains(event.target)) closeImageZoom();
   });
+  let gesture;
+  stage.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary) { gesture = null; return; }
+    if (event.pointerType !== "touch") return;
+    gesture = { x: event.clientX, y: event.clientY, id: event.pointerId };
+  }, { passive: true });
+  stage.addEventListener("pointerup", (event) => {
+    if (!gesture || gesture.id !== event.pointerId) return;
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    gesture = null;
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    stepImageZoom(dx < 0 ? 1 : -1);
+    // A swipe must not also trigger the tap-to-close handler.
+    const suppress = (click) => { click.preventDefault(); click.stopPropagation(); };
+    stage.addEventListener("click", suppress, { once: true, capture: true });
+    setTimeout(() => stage.removeEventListener("click", suppress, true), 400);
+  }, { passive: true });
+  stage.addEventListener("pointercancel", () => { gesture = null; }, { passive: true });
   document.body.append(dialog);
-  const zoom = { dialog, stage, previous, next, counter, images, trigger: img, closing: false };
+  const zoom = { dialog, stage, caption, previous, next, counter, images, trigger: img.closest("button[data-image-preview]") || img, closing: false };
   activeImageZoom = zoom;
   dialog.showModal();
   showZoomImage(zoom, images.indexOf(img));
 
-  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches && !zoom.trigger.matches(":focus-visible")) {
     const target = zoom.clone.getBoundingClientRect();
     if (target.width && target.height) {
       zoom.animation = zoom.clone.animate([{ transform: imageZoomTransform(rect, target) }, { transform: "none" }], {
@@ -317,7 +446,7 @@ function openImageZoom(img) {
   window.addEventListener("resize", layoutImageZoom, { passive: true });
 }
 
-function closeImageZoom() {
+function closeImageZoom(event) {
   const zoom = activeImageZoom;
   if (!zoom || zoom.closing) return;
   zoom.closing = true;
@@ -329,7 +458,7 @@ function closeImageZoom() {
   const base = zoom.clone.getBoundingClientRect();
   const target = zoom.img.getBoundingClientRect();
   const canReturn = target.width > 0 && target.height > 0 && target.top >= 0 && target.bottom <= window.innerHeight && target.left >= 0 && target.right <= document.documentElement.clientWidth;
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches || event?.type === "keydown" || event?.type === "cancel" || (event?.type === "click" && event.detail === 0);
   zoom.dialog.classList.add("is-closing");
 
   let cleaned = false;
@@ -364,8 +493,9 @@ function handleImageZoomClick(event) {
 
   if (activeImageZoom) return;
 
-  const img = event.target.closest?.('img[data-zoomable="true"]');
-  if (!img || img.closest("a, button")) return;
+  const path = event.composedPath();
+  const img = path.find((node) => node.matches?.('img[data-zoomable="true"]')) || path.find((node) => node.matches?.("button[data-image-preview]"))?.querySelector('img[data-zoomable="true"]');
+  if (!img || img.closest("a") || (img.closest("button") && !img.closest("button[data-image-preview]"))) return;
   openImageZoom(img);
 }
 // #endregion
@@ -384,7 +514,7 @@ function setCommentLoadState(state) {
   if (retry) retry.hidden = state !== "error";
 }
 
-function twikoo_handler({ fetchPriority = "auto" } = {}) {
+function twikoo_handler({ fetchPriority } = {}) {
   const el = document.getElementById("tko");
   if (!el || el.dataset.initialized === "true") return Promise.resolve();
   if (twikooInitPromise) return twikooInitPromise;
@@ -476,8 +606,17 @@ function addHighlightTool() {
           const notice = btn.previousElementSibling;
           const code = figure.querySelector(SELECTORS.code);
 
+          const lines = [...code.querySelectorAll(".line")];
+          const text = lines.length
+            ? lines.map((line) => {
+                const copy = line.cloneNode(true);
+                copy.querySelectorAll(".line-number, .shiki-inlay-iconify").forEach((node) => node.remove());
+                return copy.textContent;
+              }).join("\n")
+            : code.textContent;
+
           navigator.clipboard
-            .writeText(code.innerText)
+            .writeText(text)
             .then(() => {
               clearTimeout(copyNoticeTimer);
               notice.textContent = getLocalizedUiText("copied");
@@ -557,7 +696,7 @@ function handleArticleKeyDown(e) {
     if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       if (e.key === "Escape") {
         e.preventDefault();
-        closeImageZoom();
+        closeImageZoom(e);
       } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         e.preventDefault();
         stepImageZoom(e.key === "ArrowLeft" ? -1 : 1);
@@ -566,7 +705,7 @@ function handleArticleKeyDown(e) {
     return;
   }
 
-  const image = e.target.closest?.('img[data-zoomable="true"]');
+  const image = e.composedPath().find((node) => node.matches?.('img[data-zoomable="true"]'));
   if (image && !image.closest("a, button") && (e.key === "Enter" || e.key === " ") && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
     e.preventDefault();
     openImageZoom(image);
@@ -575,6 +714,7 @@ function handleArticleKeyDown(e) {
 
   if (e.key === "Escape") {
     closeFootnoteTooltip(true);
+    closeRevisitPopover(true);
   }
 
   if (!(e.metaKey || e.ctrlKey) || e.code !== "KeyT") return;
@@ -690,26 +830,6 @@ function initArticleCommentPopover() {
     }
   });
 
-  // After the first screen finishes loading, initialize offscreen at low priority
-  // so the component and its first comment page are ready before opening.
-  if (document.getElementById("tko") && !navigator.connection?.saveData) {
-    const schedule = () => {
-      const preload = () => {
-        if (document.visibilityState === "hidden") {
-          const whenVisible = () => {
-            if (document.visibilityState === "hidden") return;
-            document.removeEventListener("visibilitychange", whenVisible);
-            initializeComments({ fetchPriority: "low" });
-          };
-          document.addEventListener("visibilitychange", whenVisible);
-        } else initializeComments({ fetchPriority: "low" });
-      };
-      if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(preload, { timeout: 2000 });
-      else window.setTimeout(preload, 500);
-    };
-    if (document.readyState === "complete") schedule();
-    else window.addEventListener("load", schedule, { once: true });
-  }
   if (commentPopover.matches(":popover-open")) {
     returnFocus = triggers[0] || document.activeElement;
     synchronize(true);
@@ -738,7 +858,7 @@ const TOC_COLLAPSED_KEY = "gnix:toc-collapsed";
 
 function setDockedCollapsed(panel, collapsed) {
   panel.toggleAttribute("data-collapsed", collapsed);
-  document.querySelector(".navbar-context")?.setAttribute("aria-expanded", String(!collapsed));
+  getNavbarBreadcrumb()?.trigger.setAttribute("aria-expanded", String(!collapsed));
   try {
     if (collapsed) localStorage.setItem(TOC_COLLAPSED_KEY, "1");
     else localStorage.removeItem(TOC_COLLAPSED_KEY);
@@ -765,7 +885,7 @@ function initArticlePanel() {
   const panel = document.getElementById("article-panel");
   if (!panel || panel.dataset.bound === "true") return;
   panel.dataset.bound = "true";
-  const trigger = document.querySelector(".navbar-context");
+  const trigger = getNavbarBreadcrumb()?.trigger;
 
   // 常驻时取消语境钮的 popovertarget 默认行为，改为收起 / 展开（被取消的 click 不触发激活行为）
   trigger?.addEventListener("click", (event) => {
@@ -839,15 +959,15 @@ function initTocSpy() {
   // 语境钮显示当前顶层小节的名称；百分比由正文滚动范围独立计算。
   const topList = container.querySelector(":scope > .toc");
   const topItems = topList ? [...topList.children].filter((node) => node.matches(".toc-item")) : [];
-  const contextLabel = document.querySelector(".navbar-context__label");
+  const breadcrumb = getNavbarBreadcrumb();
   const setContext = (link) => {
-    if (!contextLabel) return;
+    if (!breadcrumb) return;
     const topItem = link?.closest(".toc-item") && topItems.find((item) => item.contains(link));
     if (!topItem) {
-      contextLabel.textContent = contextLabel.dataset.default || "Contents";
+      breadcrumb.setLabel(null);
       return;
     }
-    contextLabel.textContent = topItem.querySelector(":scope > .toc-link")?.textContent.trim() || "";
+    breadcrumb.setLabel(topItem.querySelector(":scope > .toc-link")?.textContent.trim() || null);
   };
 
   let currentId = null;
@@ -892,9 +1012,9 @@ function initReadingProgress() {
   cleanupReadingProgress();
   cleanupReadingProgress = () => {};
   const content = document.getElementById("article-content");
-  const progress = document.querySelector(".navbar-context__progress");
+  const breadcrumb = getNavbarBreadcrumb();
   const navbar = document.querySelector(".navbar");
-  if (!content || !progress || !navbar) return;
+  if (!content || !breadcrumb?.metaEl || !navbar) return;
 
   const locked = Boolean(content.querySelector("#encrypted-article"));
   const controller = new AbortController();
@@ -917,8 +1037,7 @@ function initReadingProgress() {
       const ratio = range > 0 ? (readingLine - top) / range : height > 0 ? (window.innerHeight - top) / height : 0;
       percent = Math.round(Math.min(1, Math.max(0, ratio)) * 100);
     }
-    const label = `${percent}%`;
-    if (progress.textContent !== label) progress.textContent = label;
+    breadcrumb.setMeta(`${percent}%`);
   };
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(update);
@@ -943,10 +1062,12 @@ function initReadingProgress() {
 }
 
 function initPage() {
+  if (document.querySelector("image-group")) import("./components/image-group.js").catch(handleLazyAssetError);
   initArticleReveal();
   handleMermaid();
   addHighlightTool();
   document.querySelectorAll(".content img").forEach(markImageZoomable);
+  document.querySelectorAll("image-group").forEach((gallery) => gallery.shadowRoot?.querySelectorAll("img").forEach(markImageZoomable));
   initArticlePanel();
   initScrollTop();
   initTocSpy();
@@ -973,16 +1094,35 @@ document.addEventListener("click", handleFootnoteTooltipClick, {
   capture: true,
   passive: false,
 });
+document.addEventListener("click", handleRevisitClick, {
+  capture: true,
+  passive: false,
+});
 document.addEventListener("mouseover", handleFootnoteTooltipEnter, { passive: true });
 document.addEventListener("focusin", handleFootnoteTooltipEnter, { passive: true });
 document.addEventListener("mouseout", handleFootnoteTooltipLeave, { passive: true });
 document.addEventListener("focusout", handleFootnoteTooltipLeave, { passive: true });
 document.addEventListener("scroll", scheduleFootnotePosition, { capture: true, passive: true });
+document.addEventListener("scroll", scheduleRevisitPosition, { capture: true, passive: true });
 window.addEventListener("resize", scheduleFootnotePosition, { passive: true });
+window.addEventListener("resize", scheduleRevisitPosition, { passive: true });
 window.visualViewport?.addEventListener("resize", scheduleFootnotePosition, { passive: true });
+window.visualViewport?.addEventListener("resize", scheduleRevisitPosition, { passive: true });
 window.visualViewport?.addEventListener("scroll", scheduleFootnotePosition, { passive: true });
-window.matchMedia(FOOTNOTE_HOVER_TOOLTIP_MEDIA).addEventListener("change", () => closeFootnoteTooltip());
+window.visualViewport?.addEventListener("scroll", scheduleRevisitPosition, { passive: true });
+window.matchMedia(FOOTNOTE_HOVER_TOOLTIP_MEDIA).addEventListener("change", () => {
+  closeFootnoteTooltip();
+  closeRevisitPopover();
+});
+window.matchMedia(REVISIT_ANCHORED_MEDIA).addEventListener("change", () => closeRevisitPopover());
+window.addEventListener("pagehide", () => {
+  closeFootnoteTooltip();
+  closeRevisitPopover();
+});
 // 图片缩放走事件委托：不依赖逐图绑定时机，Swup 导航/解密内容/延迟渲染的
 // 自定义元素只需打上 data-zoomable 标记即可
 document.addEventListener("click", handleImageZoomClick);
+document.addEventListener("gnix:image-gallery-ready", (event) => {
+  event.target.shadowRoot?.querySelectorAll("img").forEach(markImageZoomable);
+});
 // #endregion

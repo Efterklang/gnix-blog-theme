@@ -5,9 +5,12 @@
  * 语言切换项随页面变化（依赖 front-matter 的 i18n 映射），故不走 cacheComponent
  * @module view/common/command_palette
  */
+const { renderToStaticMarkup } = require("inferno-server");
 const { Component } = require("../../include/util/common");
 const { getLanguageOptions } = require("../../include/util/i18n");
 const { Icon } = require("../../include/util/lucide");
+
+const paletteShellCache = new Map();
 
 function translate(helper, key, fallback) {
   const value = helper.__(key);
@@ -126,100 +129,49 @@ module.exports = class extends Component {
       navigate: translate(helper, "palette.navigate", "Go to"),
     };
 
-    // 面板脚本（约 19 KB，含内联的 lucide 图标）不再随首屏加载：页面 load 后空闲时预取；
-    // 在此之前悬停 / 聚焦搜索按钮即开始加载，点击或 Cmd+K 则等脚本就绪再打开，
-    // 保证打开时 loadCommandPalette 已绑定（它只在之后的 toggle 事件里渲染列表）。
-    // 字体类命令要用到 preferences.js 的 window.gnixPreferences，一并触发其加载
-    const scriptUrl = helper.url_for("/js/command-palette.js");
-    const js = `(function() {
-      var config = ${stringifyForScript(paletteConfig)};
-      var translation = ${stringifyForScript(translation)};
-      var loading = null;
-      function load() {
-        if (!loading) {
-          window.gnixLoadPreferences?.();
-          loading = import(${stringifyForScript(scriptUrl)}).then(function() {
-            if (!window.gnixCommandPalette) window.loadCommandPalette(config, translation);
-          }).catch(function(error) {
-            loading = null;
-            console.warn("[gnix] Unable to load the command palette", error);
-          });
-        }
-        return loading;
-      }
-      function open(query) {
-        return load().then(function() {
-          if (window.gnixCommandPalette) window.gnixCommandPalette.open(query);
-        });
-      }
-      window.gnixLoadCommandPalette = load;
-      window.gnixOpenCommandPalette = open;
-      function schedule() {
-        document.querySelectorAll('[popovertarget="command-palette"]').forEach(function(trigger) {
-          trigger.addEventListener("pointerenter", load, { once: true, passive: true });
-          trigger.addEventListener("focus", load, { once: true });
-          // 拦下声明式的 popover 开关，改为脚本就绪后再打开
-          trigger.addEventListener("click", function(event) {
-            event.preventDefault();
-            open();
-          });
-        });
-        if (["#command-palette", "#insight-search"].includes(location.hash.trim())) {
-          open();
-          return;
-        }
-        var idle = function() {
-          (window.requestIdleCallback || function(fn) { setTimeout(fn, 250); })(load, { timeout: 3000 });
-        };
-        if (document.readyState === "complete") idle();
-        else window.addEventListener("load", idle, { once: true });
-      }
-      function runWhenActivated(callback) {
-        (window.__gnixPrerender?.runWhenActivated || function(fn) { fn(); })(callback);
-      }
-      if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", function() { runWhenActivated(schedule); }, { once: true });
-      } else {
-        runWhenActivated(schedule);
-      }
-    })();`;
+    const shellKey = `${langKey || ""}|${title}|${translation.hint}`;
+    let shellHtml = paletteShellCache.get(shellKey);
+    if (!shellHtml) {
+      shellHtml = renderToStaticMarkup(
+        <div class="command-palette-container text-sm">
+          <div class="command-palette-input-container">
+            <span class="command-palette-input-icon" aria-hidden="true">
+              <Icon name="search" size={18} />
+            </span>
+            <input
+              type="text"
+              name="command-palette-input"
+              class="command-palette-input text-sm"
+              placeholder={translation.hint}
+              autofocus
+              autocomplete="off"
+              spellcheck="false"
+              role="combobox"
+              aria-haspopup="listbox"
+              aria-autocomplete="list"
+              aria-controls="command-palette-results"
+              aria-expanded="false"
+              aria-label={title}
+            />
+          </div>
+          <div class="command-palette-body" id="command-palette-results" role="listbox" aria-label={title}></div>
+          <div class="command-palette-footer text-xs" aria-hidden="true">
+            {KEY_HINTS.map(([key, labelKey, fallback]) => (
+              <span>
+                <kbd class="command-palette-key">{Array.isArray(key) ? key.map((name) => <Icon name={name} size={12} strokeWidth={2} />) : key}</kbd>
+                {translate(helper, labelKey, fallback)}
+              </span>
+            ))}
+          </div>
+        </div>,
+      );
+      paletteShellCache.set(shellKey, shellHtml);
+    }
 
     return (
       <>
-        <div class="command-palette" id="command-palette" popover="auto" role="dialog" aria-label={title}>
-          <div class="command-palette-container">
-            <div class="command-palette-input-container">
-              <span class="command-palette-input-icon" aria-hidden="true">
-                <Icon name="search" size={18} />
-              </span>
-              <input
-                type="text"
-                name="command-palette-input"
-                class="command-palette-input"
-                placeholder={translation.hint}
-                autofocus
-                autocomplete="off"
-                spellcheck="false"
-                role="combobox"
-                aria-haspopup="listbox"
-                aria-autocomplete="list"
-                aria-controls="command-palette-results"
-                aria-expanded="false"
-                aria-label={title}
-              />
-            </div>
-            <div class="command-palette-body" id="command-palette-results" role="listbox" aria-label={title}></div>
-            <div class="command-palette-footer" aria-hidden="true">
-              {KEY_HINTS.map(([key, labelKey, fallback]) => (
-                <span>
-                  <kbd class="command-palette-key">{Array.isArray(key) ? key.map((name) => <Icon name={name} size={12} strokeWidth={2} />) : key}</kbd>
-                  {translate(helper, labelKey, fallback)}
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-        <script dangerouslySetInnerHTML={{ __html: js }}></script>
+        <div class="command-palette" id="command-palette" popover="auto" role="dialog" aria-label={title} dangerouslySetInnerHTML={{ __html: shellHtml }}></div>
+        <script type="application/json" id="gnix-palette-config" dangerouslySetInnerHTML={{ __html: stringifyForScript({ config: paletteConfig, translation }) }}></script>
       </>
     );
   }

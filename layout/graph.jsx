@@ -11,14 +11,14 @@ module.exports = class extends Component {
     return (
       <main class="graph-page">
         <header class="graph-head">
-          <h1 class="graph-title">Graph</h1>
-          <p class="graph-caption">
+          <h1 class="graph-title text-3xl">Graph</h1>
+          <p class="graph-caption text-xs">
             <span class="graph-caption__count">{nodes}</span> {nodes === 1 ? "writing" : "writings"} · <span class="graph-caption__count">{edges}</span> {edges === 1 ? "link" : "links"}
           </p>
         </header>
         <div id="graph" class="graph-canvas" data-src={helper.url_for("/graph.json")} role="img" aria-label="Graph of writings linked to each other">
           <noscript>
-            <p class="graph-caption">The graph needs JavaScript.</p>
+            <p class="graph-caption text-xs">The graph needs JavaScript.</p>
           </noscript>
         </div>
       </main>

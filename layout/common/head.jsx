@@ -1,3 +1,7 @@
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { Component } = require("../../include/util/common");
 const MetaTags = require("../../layout/misc/meta");
 const OpenGraph = require("../../layout/misc/open_graph");
@@ -6,8 +10,42 @@ const Plugins = require("./plugins");
 const { getArticleFontInitScript } = require("../../include/util/article_font");
 const { getThemeInitScript } = require("../../include/util/theme");
 const { getDefaultLanguageKey, getLanguage, getPageLanguageKey, getPageLocale, isI18nEnabled, normalizeLocale } = require("../../include/util/i18n");
-const fs = require("node:fs");
-const path = require("node:path");
+const { getPageAssets } = require("../../include/util/page_assets");
+
+const HEAD_SCRIPT_CACHE_PATH = path.join(os.tmpdir(), "gnix-build-cache", "head-scripts-cache.json");
+let headScriptCache = null;
+
+function loadHeadScriptCache() {
+  if (headScriptCache) return headScriptCache;
+  try {
+    if (fs.existsSync(HEAD_SCRIPT_CACHE_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(HEAD_SCRIPT_CACHE_PATH, "utf8"));
+      if (parsed && typeof parsed === "object") {
+        headScriptCache = parsed;
+        return headScriptCache;
+      }
+    }
+  } catch {}
+  headScriptCache = {};
+  return headScriptCache;
+}
+
+function minifyInlineJs(code) {
+  const cache = loadHeadScriptCache();
+  const key = crypto.createHash("sha256").update(code).digest("base64url");
+  if (typeof cache[key] === "string") return cache[key];
+  const { transformSync } = require("esbuild");
+  const out = transformSync(code, { loader: "js", minify: true }).code.trim();
+  cache[key] = out;
+  try {
+    fs.mkdirSync(path.dirname(HEAD_SCRIPT_CACHE_PATH), { recursive: true });
+    fs.writeFileSync(HEAD_SCRIPT_CACHE_PATH, JSON.stringify(cache));
+  } catch {}
+  return out;
+}
+
+const MINIFIED_THEME_INIT = minifyInlineJs(getThemeInitScript());
+const MINIFIED_FONT_INIT = minifyInlineJs(getArticleFontInitScript());
 
 function getPageTitle(page, siteTitle, helper) {
   let title = page.title;
@@ -47,21 +85,6 @@ function getArticleSection(page) {
   return undefined;
 }
 
-function normalizeTrailingSlash(url, config) {
-  if (!url || typeof url !== "string") return url;
-  if (config.pretty_urls && config.pretty_urls.trailing_index === false) return url;
-
-  const match = url.match(/^([a-z][a-z0-9+\-.]*:\/\/[^/?#]+)?([^?#]*)(\?[^#]*)?(#.*)?$/i);
-  if (!match) return url;
-  const [, origin = "", path = "", query = "", hash = ""] = match;
-  if (!path || path.endsWith("/")) return url;
-
-  const lastSegment = path.slice(path.lastIndexOf("/") + 1);
-  if (/\.[a-z0-9]+$/i.test(lastSegment)) return url;
-
-  return `${origin}${path}/${query}${hash}`;
-}
-
 function toAbsoluteUrl(href, helper, config) {
   if (!href || typeof href !== "string") return null;
   if (/^https?:\/\//i.test(href)) return href;
@@ -79,7 +102,7 @@ function toAbsoluteUrl(href, helper, config) {
       absolute = `${siteUrl}${path}`;
     }
   }
-  return normalizeTrailingSlash(absolute, config);
+  return absolute;
 }
 
 function addAlternateLink(links, hreflang, href, helper, config) {
@@ -193,11 +216,15 @@ const PRERENDER_HELPER_SCRIPT = `(function() {
   };
 })();`;
 
-/* 首帧渲染前给 <html> 打上 gnix-revealed，作为 CSS 入场动画（如归档列表逐条浮现）的触发器。
+/* 首帧渲染前给 <html> 打上 gnix-revealed，作为 CSS 入场动画的触发器；
+   跨文档 View Transition 激活时同时打上 gnix-vt，避免与平滑页面过渡叠加双重动画。
    pagereveal 在预渲染页激活后的首个渲染机会触发，动画不会在后台预渲染阶段提前跑完；
    不支持 pagereveal 的浏览器（也不支持 prerender）内联立即执行，同样早于首帧 */
 const PAGE_REVEAL_SCRIPT = `(function() {
-  function reveal() {
+  function reveal(event) {
+    if (event && event.viewTransition) {
+      document.documentElement.classList.add("gnix-vt");
+    }
     document.documentElement.classList.add("gnix-revealed");
   }
   if ("onpagereveal" in window) {
@@ -206,6 +233,9 @@ const PAGE_REVEAL_SCRIPT = `(function() {
     reveal();
   }
 })();`;
+
+const MINIFIED_PRERENDER_HELPER = minifyInlineJs(PRERENDER_HELPER_SCRIPT);
+const MINIFIED_PAGE_REVEAL = minifyInlineJs(PAGE_REVEAL_SCRIPT);
 
 function getHreflangLinks(_site, page, config, helper) {
   if (!isI18nEnabled(config)) return [];
@@ -235,18 +265,13 @@ function getHreflangLinks(_site, page, config, helper) {
 module.exports = class extends Component {
   render() {
     const { site, config, helper, page } = this.props;
-    const { url_for, is_post, is_page, is_archive, is_tag } = helper;
+    const { url_for, is_post } = helper;
     const { url, head = {}, article } = config;
     const { meta = [], open_graph = {}, structured_data = {}, canonical_url: headCanonicalUrl = page.permalink, favicon } = head;
     const markdownSourceUrl = page.markdown_path ? url_for(page.markdown_path) : null;
     const markdownSourceType = "text/markdown; charset=utf-8";
 
-    const isArticleLike = is_post() || is_page();
-    const isArchiveLike = is_archive() || is_tag();
-    const isStatusPage = page.status === true;
-    const isPreferencesPage = page.preferences === true;
-    const isHomePage = page.home === true;
-    const isGraphPage = page.graph === true;
+    const assets = getPageAssets(page, helper);
 
     const language = getPageLocale(page, config) || page.lang || page.language || config.language;
     const canonicalUrl = toAbsoluteUrl(page.canonical_url || page.canonical || page.i18n?.canonical || headCanonicalUrl, helper, config);
@@ -286,20 +311,16 @@ module.exports = class extends Component {
       structuredImages = page.photos;
     }
 
-    const themeInitScript = getThemeInitScript();
-    const articleFontInitScript = getArticleFontInitScript();
-    const articleFontUtilsScript = fs.readFileSync(path.join(__dirname, "../../source/js/article-font-utils.js"), "utf8");
     const speculationRules = getSpeculationRules(head);
     const speculationRulesScript = speculationRules ? JSON.stringify(speculationRules) : null;
 
     return (
       <head>
         <meta charset="utf-8" />
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }}></script>
-        <script dangerouslySetInnerHTML={{ __html: articleFontUtilsScript }}></script>
-        <script dangerouslySetInnerHTML={{ __html: articleFontInitScript }}></script>
-        <script dangerouslySetInnerHTML={{ __html: PRERENDER_HELPER_SCRIPT }}></script>
-        <script dangerouslySetInnerHTML={{ __html: PAGE_REVEAL_SCRIPT }}></script>
+        <script dangerouslySetInnerHTML={{ __html: MINIFIED_THEME_INIT }}></script>
+        <script dangerouslySetInnerHTML={{ __html: MINIFIED_FONT_INIT }}></script>
+        <script dangerouslySetInnerHTML={{ __html: MINIFIED_PRERENDER_HELPER }}></script>
+        <script dangerouslySetInnerHTML={{ __html: MINIFIED_PAGE_REVEAL }}></script>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         {meta?.length ? <MetaTags meta={meta} /> : null}
         <title>{getPageTitle(page, config.title, helper)}</title>
@@ -348,21 +369,17 @@ module.exports = class extends Component {
         {speculationRulesScript ? <script type="speculationrules" dangerouslySetInnerHTML={{ __html: speculationRulesScript }}></script> : null}
         {is_post(page) && markdownSourceUrl ? <link rel="alternate" type={markdownSourceType} title={helper.__("article.markdown_source")} href={markdownSourceUrl} /> : null}
         <link rel="icon" href={url_for(favicon || "/img/favicon.svg")} />
-        <link rel="stylesheet" href={url_for("/css/default.css")} />
-        {isArticleLike && <link rel="stylesheet" href={url_for("/css/article.css")} />}
-        {isArticleLike && <link rel="stylesheet" href={url_for("/css/callout_blocks.css")} media="print" onload="this.media='all'" />}
-        {/* mermaid 图的 SVG 已在构建期内联进正文，样式需随首屏到位，不能等 article.js 懒加载 */}
-        {isArticleLike && page.content?.includes('class="mermaid-container"') && <link rel="stylesheet" href={url_for("/css/optional/mermaid.css")} />}
-        {isArchiveLike && <link rel="stylesheet" href={url_for("/css/archive.css")} />}
-        {isStatusPage && <link rel="stylesheet" href={url_for("/css/status.css")} />}
-        {isPreferencesPage && <link rel="stylesheet" href={url_for("/css/preferences.css")} />}
-        {isHomePage && <link rel="stylesheet" href={url_for("/css/home.css")} />}
-        {isGraphPage && <link rel="stylesheet" href={url_for("/css/graph.css")} />}
-        <link rel="stylesheet" href={url_for("/css/responsive.css")} />
-        {/* 字体服务的 preconnect 不再对所有人写死，改由启用了字体预设的读者按需建立（article-font-utils.js） */}
-        {isArticleLike && <link rel="preload" as="style" href={url_for("/css/shiki/shiki.css")} onload="this.onload=null;this.rel='stylesheet'" />}
-        {page.encrypt ? <link rel="stylesheet" href={url_for("/css/encrypt.css")} /> : null}
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lekton:ital,wght@0,400;0,700;1,400&display=swap" />
+        {assets.styles.map((href) => (
+          <link rel="stylesheet" href={url_for(href)} />
+        ))}
+        {assets.modulepreloads.map((href) => (
+          <link rel="modulepreload" href={url_for(href)} />
+        ))}
         <Plugins site={site} config={config} helper={helper} page={page} head={true} />
+        {config.feed?.enable !== false && config.feed?.autodiscovery !== false ? (
+          <link rel="alternate" href={url_for(config.feed?.path || "atom.xml")} title={config.title} type="application/atom+xml" />
+        ) : null}
       </head>
     );
   }

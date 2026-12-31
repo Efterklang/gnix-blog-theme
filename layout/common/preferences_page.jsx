@@ -1,8 +1,17 @@
 const { Component } = require("../../include/util/common");
 const { Icon } = require("../../include/util/lucide");
+const SegmentedControl = require("./segmented_control");
 const { CUSTOM_FONT_PRESETS } = require("../../include/util/article_font");
 const { DEFAULT_PREFERENCES, THEME_OPTIONS } = require("../../include/util/theme");
-const { THEME_MODE_OPTIONS, FONT_SIZE_OPTIONS, FONT_TYPE_OPTIONS, FONT_WEIGHT_OPTIONS, ARTICLE_WIDTH_OPTIONS } = require("../../include/util/preference_options");
+const { THEME_MODE_OPTIONS, FONT_TYPE_OPTIONS, FONT_WEIGHT_OPTIONS, ARTICLE_WIDTH_OPTIONS } = require("../../include/util/preference_options");
+
+const WIDTH_SHORT_LABELS = {
+  narrow: "XS",
+  "medium-narrow": "S",
+  medium: "M",
+  "medium-wide": "L",
+  wide: "XL",
+};
 
 const LOREM_IPSUM =
   "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.";
@@ -20,17 +29,10 @@ function translate(helper, key, fallback) {
   return value === key ? fallback : value;
 }
 
-// 节头：坐标式编号（01、02…）+ 节名 + 一行说明
-function renderPanelHeader(index, titleId, title, description) {
+function renderPanelHeader(titleId, title) {
   return (
     <header class="preference-panel__header">
-      <span class="preference-panel__index" aria-hidden="true">
-        {String(index).padStart(2, "0")}
-      </span>
-      <div>
-        <h2 id={titleId}>{title}</h2>
-        <p>{description}</p>
-      </div>
+      <h2 id={titleId} class="text-xs">{title}</h2>
     </header>
   );
 }
@@ -39,30 +41,31 @@ function renderPanelHeader(index, titleId, title, description) {
 function renderRow(label, control, { note, labelFor, modifier } = {}) {
   return (
     <div class={`preference-row${modifier ? ` preference-row--${modifier}` : ""}`}>
-      <div class="preference-row__label">
+      <div class="preference-row__label text-base">
         {labelFor ? <label for={labelFor}>{label}</label> : <span>{label}</span>}
-        {note && <small>{note}</small>}
+        {note && <small class="text-xs">{note}</small>}
       </div>
       {control}
     </div>
   );
 }
 
-// 一条分段条：每个选项一格，文字（或传入的渲染函数的结果）就是格子内容；hookClass 是 preferences.js 找控件用的类名
+// 复用 SegmentedControl 渲染分段条；preferences.js 按 data-* 与类名钩子同步选中状态与滑动指示块
 function renderSegmented(helper, legend, options, { hookClass, dataKey, renderCell }) {
   return (
-    <fieldset class="segmented">
-      <legend class="preference-sr-only">{legend}</legend>
-      {options.map((option) => {
+    <SegmentedControl
+      legend={legend}
+      items={options.map((option) => {
         const label = translate(helper, option.key, option.fallback);
-        const data = { [`data-${dataKey}`]: option.value };
-        return (
-          <button type="button" class={`segmented__cell${hookClass ? ` ${hookClass}` : ""}`} {...data} aria-pressed="false" aria-label={label}>
-            {renderCell ? renderCell(option, label) : label}
-          </button>
-        );
+        return {
+          key: option.value,
+          label,
+          content: renderCell ? renderCell(option, label) : label,
+          className: hookClass,
+          data: { [dataKey]: option.value },
+        };
       })}
-    </fieldset>
+    />
   );
 }
 
@@ -70,31 +73,25 @@ function renderSegmented(helper, legend, options, { hookClass, dataKey, renderCe
 function renderThemeSchemeRow(helper, kind, themes, idPrefix) {
   const isLight = kind === "light";
   const title = translate(helper, isLight ? "preferences.light_theme" : "preferences.dark_theme", isLight ? "Light Theme" : "Dark Theme");
-  const note = translate(
-    helper,
-    isLight ? "preferences.light_scheme_description" : "preferences.dark_scheme_description",
-    isLight ? "Used when Light mode is active" : "Used when Dark mode is active",
-  );
   const selectLabel = translate(helper, isLight ? "preferences.light_scheme" : "preferences.dark_scheme", isLight ? "Light Scheme" : "Dark Scheme");
   const selectId = `${idPrefix}-${kind}-theme-select`;
 
   return renderRow(
     title,
     <span class="theme-scheme-select-shell">
-      <select id={selectId} class="theme-scheme-select" data-theme-scheme-kind={kind} aria-label={selectLabel}>
+      <select id={selectId} class="theme-scheme-select text-sm" data-theme-scheme-kind={kind} aria-label={selectLabel}>
         {themes.map((theme) => (
           <option value={theme.value} selected={theme.value === DEFAULT_PREFERENCES[kind]}>
             {theme.name}
           </option>
         ))}
       </select>
-      <Icon name="chevron-down" size={14} class="theme-scheme-select-chevron" />
     </span>,
-    { note, labelFor: selectId },
+    { labelFor: selectId },
   );
 }
 
-// 设置页：一张清单。刊头（标题、说明、Reset / Back）之下两节——01 Theme、02 Typography——每节若干行，
+// 设置页：一张清单。刊头（标题、Reset / Back）之下是 Theme 和 Typography，每节若干行，
 // 行左标签右控件；控件与顶栏的偏好弹窗同一款分段条（default.css）。preferences.js 按 data-* 与类名钩子找控件
 module.exports = class extends Component {
   render() {
@@ -108,22 +105,20 @@ module.exports = class extends Component {
     const themeTitleId = `${idPrefix}-theme-title`;
     const fontTitleId = `${idPrefix}-font-title`;
     const t = (key, fallback) => translate(helper, key, fallback);
-    const widthTitle = t("preferences.content_width", "Article Width");
 
     return (
       <div class="preference-page" data-preferences-page data-preference-surface="page">
         <div class="preference-shell">
           <header class="preference-page-header">
             <div class="preference-page-heading">
-              <h1 id={`${idPrefix}-title`}>{t("preferences.title", "Preferences")}</h1>
-              <p>{t("preferences.autosave_note", "Changes are saved automatically in this browser.")}</p>
+              <h1 id={`${idPrefix}-title`} class="text-3xl">{t("preferences.title", "Preferences")}</h1>
             </div>
             <div class="preference-header-actions">
-              <button type="button" class="preference-reset-action" aria-label={resetLabel} title={resetLabel} data-preference-reset-all>
+              <button type="button" class="preference-reset-action text-sm" aria-label={resetLabel} title={resetLabel} data-preference-reset-all>
                 <Icon name="rotate-ccw" size={14} />
                 <span>{resetLabel}</span>
               </button>
-              <button type="button" class="preference-back-link" aria-label={backLabel} title={backLabel} data-preference-back data-home-url={homeUrl}>
+              <button type="button" class="preference-back-link text-sm" aria-label={backLabel} title={backLabel} data-preference-back data-home-url={homeUrl}>
                 <Icon name="arrow-left" size={14} />
                 <span>{backLabel}</span>
               </button>
@@ -131,77 +126,80 @@ module.exports = class extends Component {
           </header>
 
           <section id="preferences-appearance" class="preference-panel" aria-labelledby={themeTitleId}>
-            {renderPanelHeader(1, themeTitleId, t("preferences.theme_eyebrow", "Theme"), t("preferences.theme_description", "Use light, dark, or match your system"))}
+            {renderPanelHeader(themeTitleId, t("preferences.theme_eyebrow", "Theme"))}
             {renderRow(t("preferences.theme_mode", "Mode"), renderSegmented(helper, t("preferences.theme_mode", "Mode"), THEME_MODE_OPTIONS, { dataKey: "theme-mode" }))}
             {renderThemeSchemeRow(helper, "light", lightThemes, idPrefix)}
             {renderThemeSchemeRow(helper, "dark", darkThemes, idPrefix)}
           </section>
 
           <section id="preferences-typography" class="preference-panel" aria-labelledby={fontTitleId}>
-            {renderPanelHeader(2, fontTitleId, t("preferences.font_title", "Typography"), t("preferences.typography_description", "Tune article reading density, typeface, and custom web fonts"))}
+            {renderPanelHeader(fontTitleId, t("preferences.font_title", "Typography"))}
 
-            {renderRow(
-              t("preferences.font_size", "Size"),
-              renderSegmented(helper, t("preferences.font_size", "Size"), FONT_SIZE_OPTIONS, {
-                hookClass: "font-size-btn",
-                dataKey: "size",
-                renderCell: () => <span class="font-size-preview">A</span>,
-              }),
-            )}
-
-            {renderRow(t("preferences.weight", "Weight"), renderSegmented(helper, t("preferences.weight", "Weight"), FONT_WEIGHT_OPTIONS, { hookClass: "font-weight-btn", dataKey: "weight" }))}
-
-            {/* 栏宽与字重一样直接选档；窄屏仍可保存偏好，页面实际宽度受视口限制。 */}
-            {renderRow(
-              widthTitle,
-              renderSegmented(helper, widthTitle, ARTICLE_WIDTH_OPTIONS, {
-                hookClass: "font-width-btn",
-                dataKey: "width",
-              }),
-              { note: t("preferences.content_width_description", "Sets the width of articles and this settings page"), modifier: "width" },
-            )}
-
-            {/* 字体族：四张卡片（大「Aa」+ 名字），不是分段条 */}
+            {/* 字体族：仅以真实字体的 Aa 标本展示，不再重复标注 Sans/Serif 等类别名 */}
             {renderRow(
               t("preferences.typeface", "Typeface"),
-              <fieldset class="preference-type-grid">
-                <legend class="preference-sr-only">{t("preferences.typeface", "Typeface")}</legend>
-                {FONT_TYPE_OPTIONS.map(({ value, key, fallback }) => (
-                  <button type="button" class="preference-type-card font-type-btn" data-font={value} aria-pressed="false">
-                    <span class="font-type-preview">Aa</span>
-                    <span class="font-type-name">{t(key, fallback)}</span>
-                  </button>
-                ))}
-              </fieldset>,
-              { modifier: "stacked" },
+              renderSegmented(helper, t("preferences.typeface", "Typeface"), FONT_TYPE_OPTIONS, {
+                hookClass: "font-type-btn",
+                dataKey: "font",
+                renderCell: () => <span class="font-type-preview text-base">Aa</span>,
+              }),
+            )}
+
+            {renderRow(
+              t("preferences.weight", "Weight"),
+              renderSegmented(helper, t("preferences.weight", "Weight"), FONT_WEIGHT_OPTIONS, {
+                hookClass: "font-weight-btn",
+                dataKey: "weight",
+              }),
+            )}
+
+            {renderRow(
+              t("preferences.content_width", "Content Width"),
+              renderSegmented(helper, t("preferences.content_width", "Content Width"), ARTICLE_WIDTH_OPTIONS, {
+                hookClass: "font-width-btn preference-width-btn text-xs",
+                dataKey: "width",
+                renderCell: (option, label) => WIDTH_SHORT_LABELS[option.value] || label,
+              }),
             )}
 
             <div class="preference-row preference-row--stacked">
               <form class="font-custom-form">
                 <details class="font-custom-details font-preset-details">
-                  <summary>{t("preferences.font_presets", "Recommended Fonts")}</summary>
+                  <summary class="text-base">{t("preferences.font_presets", "Recommended Fonts")}</summary>
                   <div class="font-custom-details__body">
                     <fieldset class="font-preset-group">
                       <legend class="preference-sr-only">{t("preferences.font_presets", "Recommended Fonts")}</legend>
-                      <small>{t("preferences.font_presets_description", "Check to download fonts, then enter their names below to use them.")}</small>
                       <div class="font-preset-list">
                         {CUSTOM_FONT_PRESETS.map((preset) => {
                           const { key, fallback } = FONT_TYPE_OPTIONS.find((option) => option.value === preset.type);
                           return (
-                            <label class="font-preset-option">
-                              <input type="checkbox" data-font-preset={preset.id} aria-labelledby={`font-preset-name-${preset.id}`} aria-describedby={`font-preset-status-${preset.id}`} />
-                              <span class="font-preset-copy">
-                                <strong id={`font-preset-name-${preset.id}`}>{preset.name}</strong>
-                                <span>{t(key, fallback)}</span>
-                              </span>
-                              <small class="font-preset-status" id={`font-preset-status-${preset.id}`} data-font-preset-state={preset.id} data-state="idle" aria-live="polite">
-                                {t("preferences.font_preset_idle", "Check to download")}
-                              </small>
-                            </label>
+                            <div key={preset.id} class="font-preset-row" data-font-preset-row={preset.id} data-state="idle">
+                              <div class="font-preset-info">
+                                <strong class="font-preset-name text-base" id={`font-preset-name-${preset.id}`}>{preset.name}</strong>
+                                <span class="font-preset-type text-xs">{t(key, fallback)}</span>
+                              </div>
+                              <div class="font-preset-actions">
+                                <button type="button" class="font-preset-apply text-xs" data-font-preset-apply={preset.id} hidden>
+                                  {t("preferences.apply", "Apply")}
+                                </button>
+                                <label class="font-preset-toggle">
+                                  <input
+                                    type="checkbox"
+                                    class="preference-sr-only"
+                                    data-font-preset={preset.id}
+                                    aria-labelledby={`font-preset-name-${preset.id}`}
+                                    aria-describedby={`font-preset-status-${preset.id}`}
+                                  />
+                                  <span class="font-preset-status text-xs" id={`font-preset-status-${preset.id}`} data-font-preset-state={preset.id} data-state="idle" aria-live="polite">
+                                    {t("preferences.font_preset_idle", "Check to download")}
+                                  </span>
+                                </label>
+                              </div>
+                              <span class="font-preset-progress" aria-hidden="true"></span>
+                            </div>
                           );
                         })}
                       </div>
-                      <p class="font-preset-note">{t("preferences.font_presets_storage", "Font files are cached in this browser for reuse.")}</p>
                       <span
                         hidden
                         data-font-preset-messages
@@ -211,19 +209,20 @@ module.exports = class extends Component {
                         data-uncached={t("preferences.font_preset_uncached", "Loaded")}
                         data-copied={t("preferences.font_preset_copied", "Downloaded · copied “%s”")}
                         data-error={t("preferences.font_preset_error", "Download failed. Uncheck and try again.")}
+                        data-apply={t("preferences.apply", "Apply")}
+                        data-applied={t("palette.current", "Current")}
                       ></span>
                     </fieldset>
                   </div>
                 </details>
-                <details class="font-custom-details" open>
-                  <summary>{t("preferences.custom_fonts", "Custom Fonts")}</summary>
+                <details class="font-custom-details">
+                  <summary class="text-base">{t("preferences.custom_fonts", "Custom Fonts")}</summary>
                   <div class="font-custom-details__body">
-                    <p>{t("preferences.custom_fonts_description", "Load web font CSS and map families")}</p>
-                    <label class="font-custom-field">
+                    <label class="font-custom-field text-sm">
                       <span>{t("preferences.web_font_css", "Web Font CSS URL")}</span>
-                      <small>{t("preferences.font_css_help", "Paste one web font CSS URL per line. Each URL can load one or more font families.")}</small>
+                      <small class="text-xs">{t("preferences.font_css_help", "Paste one web font CSS URL per line. Each URL can load one or more font families.")}</small>
                       <textarea
-                        class="font-custom-imports"
+                        class="font-custom-imports text-sm"
                         name="font-custom-imports"
                         rows="3"
                         placeholder="https://fonts.googleapis.com/css2?family=..."
@@ -232,10 +231,10 @@ module.exports = class extends Component {
                     </label>
                     <div class="font-custom-family-grid">
                       {FONT_TYPE_OPTIONS.map(({ value, key, fallback }) => (
-                        <label class="font-custom-field">
+                        <label class="font-custom-field text-sm">
                           <span>{t(key, fallback)}</span>
                           <input
-                            class="font-custom-family-input"
+                            class="font-custom-family-input text-sm"
                             name={`font-custom-family-${value}`}
                             type="text"
                             data-font-family={value}
@@ -245,19 +244,19 @@ module.exports = class extends Component {
                         </label>
                       ))}
                     </div>
+                    <button type="button" class="font-custom-reset text-sm">
+                      {t("preferences.reset_fonts", "Reset Fonts")}
+                    </button>
                   </div>
                 </details>
-                <button type="button" class="font-custom-reset">
-                  {t("preferences.reset_fonts", "Reset Fonts")}
-                </button>
               </form>
             </div>
 
             <div class="preference-row preference-row--preview">
               <div class="font-preview">
-                <span class="preference-preview-label">{t("preferences.live_preview", "Live Preview")}</span>
-                <div class="font-preview-copy">
-                  <p class="font-preview-title">Lorem Ipsum</p>
+                <span class="preference-preview-label text-xs">{t("preferences.live_preview", "Live Preview")}</span>
+                <div class="font-preview-copy text-base">
+                  <p class="font-preview-title text-lg">Lorem Ipsum</p>
                   <p class="font-preview-excerpt">{LOREM_IPSUM}</p>
                 </div>
               </div>

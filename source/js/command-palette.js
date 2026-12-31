@@ -433,7 +433,7 @@ import {
       section.setAttribute("role", "group");
       if (title) {
         section.setAttribute("aria-label", title);
-        section.appendChild(createElement("header", "", title));
+        section.appendChild(createElement("header", "text-xs", title));
       }
       return section;
     }
@@ -483,7 +483,7 @@ import {
       item.appendChild(content);
 
       const hint = showHint ? resolve(command.hint) : "";
-      if (hint) item.appendChild(createElement("span", "command-palette-item-hint", hint));
+      if (hint) item.appendChild(createElement("span", "command-palette-item-hint text-xs", hint));
       if (command.current?.()) {
         const check = createElement("span", "command-palette-item-check");
         check.setAttribute("role", "img");
@@ -509,7 +509,7 @@ import {
       title.innerHTML = findAndHighlight(doc.title || translation.untitled, keywords, 0, doc._lowerTitle);
       content.appendChild(title);
       if (doc.text) {
-        const preview = createElement("span", "command-palette-item-preview");
+        const preview = createElement("span", "command-palette-item-preview text-xs");
         preview.innerHTML = findAndHighlight(doc.text, keywords, 100, doc._lowerText);
         content.appendChild(preview);
       }
@@ -520,7 +520,7 @@ import {
     function renderTag(tag, keywords) {
       const item = createItem("a", "tag");
       item.href = tag.link;
-      const title = createElement("span", "command-palette-item-title");
+      const title = createElement("span", "command-palette-item-title text-xs");
       title.innerHTML = findAndHighlight(tag.name, keywords, 0, tag._lowerName);
       item.appendChild(title);
       return item;
@@ -586,7 +586,7 @@ import {
       // 数据尚未到达时不急着报「无结果」，fetch 完成后会再渲染一次
       const settled = activeGroup || scope === "commands" || dataset;
       if (!fragment.childElementCount && settled) {
-        fragment.appendChild(createElement("div", "command-palette-empty", translation.noResults));
+        fragment.appendChild(createElement("div", "command-palette-empty text-sm", translation.noResults));
       }
       container.replaceChildren(fragment);
       snapshot = null;
@@ -642,7 +642,7 @@ import {
         input.placeholder = translation.hint;
         return;
       }
-      scopeChip = createElement("button", "command-palette-scope");
+      scopeChip = createElement("button", "command-palette-scope text-xs");
       scopeChip.type = "button";
       scopeChip.title = translation.back;
       scopeChip.appendChild(createIcon("arrow-left", 12));
@@ -691,29 +691,41 @@ import {
       doc._lowerText = doc.text ? doc.text.toLowerCase() : "";
     }
 
-    function fetchData() {
+    async function fetchData() {
       if (dataset || isLoading) return;
       isLoading = true;
-      fetch(config.contentUrl)
-        .then((response) => response.json())
-        .then((json) => {
-          const data = { posts: json.posts || [], pages: json.pages || [], tags: json.tags || [] };
-          data.posts.forEach(prepareDocument);
-          data.pages.forEach(prepareDocument);
-          for (const tag of data.tags) {
-            tag.name = decodeHTML(tag.name);
-            tag.slug = decodeHTML(tag.slug);
-            tag._lowerName = tag.name ? tag.name.toLowerCase() : "";
-            tag._lowerSlug = tag.slug ? tag.slug.toLowerCase() : "";
+      try {
+        const response = await fetch(config.contentUrl);
+        if (!response.ok) throw new Error(`Search index returned HTTP ${response.status}`);
+        const json = await response.json();
+        const data = { posts: json.posts || [], pages: json.pages || [], tags: json.tags || [] };
+        // Budget by elapsed time rather than document count: long articles
+        // cost more to decode. Safari and older browsers retain a timer fallback.
+        let deadline = performance.now() + 8;
+        for (const documents of [data.posts, data.pages]) {
+          for (const doc of documents) {
+            prepareDocument(doc);
+            if (performance.now() >= deadline) {
+              if (typeof window.scheduler?.yield === "function") await window.scheduler.yield();
+              else await new Promise((resolve) => setTimeout(resolve, 0));
+              deadline = performance.now() + 8;
+            }
           }
-          dataset = data;
-          isLoading = false;
-          if (main.matches(":popover-open")) render();
-        })
-        .catch((error) => {
-          console.error("[gnix] Command palette: failed to load content.json", error);
-          isLoading = false;
-        });
+        }
+        for (const tag of data.tags) {
+          tag.name = decodeHTML(tag.name);
+          tag.slug = decodeHTML(tag.slug);
+          tag._lowerName = tag.name ? tag.name.toLowerCase() : "";
+          tag._lowerSlug = tag.slug ? tag.slug.toLowerCase() : "";
+        }
+        dataset = data;
+        isLoading = false;
+        if (main.matches(":popover-open")) render();
+      } catch (error) {
+        console.error("[gnix] Command palette: failed to load content.json", error);
+      } finally {
+        isLoading = false;
+      }
     }
 
     // 索引有上 MB：悬停 / 聚焦到导航条的搜索按钮就开始拉取，点开时数据多半已就绪

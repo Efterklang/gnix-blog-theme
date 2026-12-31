@@ -1,447 +1,1003 @@
 import { decryptJson, forgetPasswords, GARDEN_PASSWORD_KEY, readStoredPassword, storePassword } from "./crypto.js";
-import { runWhenActivated } from "./main.js";
+import { getNavbarBreadcrumb, runWhenActivated } from "./main.js";
+import { createArchivePreviewMotion } from "./archive-preview-motion.js";
 
-// 秘密花园的入口：在归档页（含标签页）的页名上连点三次（见 initArchiveGarden）
 const GARDEN_CLICKS = 3;
-// 年份切片：一枚可以按的年份——点一下滚到上一年（到头绕回最新的一年）；?year= 由脚本写进地址栏，可分享、可后退
+
 function initArchiveYears() {
   const page = document.querySelector(".archive-page");
-  const button = page ? page.querySelector(".archive-year") : null;
-  const groups = page ? [...page.querySelectorAll(".archive-group[data-years]")] : [];
+  const button = page?.querySelector(".archive-year");
+  const groups = page ? [...page.querySelectorAll(".archive-group[data-years]")].map((group) => ({
+    group, items: [...group.querySelectorAll(".archive-item")], badge: group.querySelector(".archive-folio__count"),
+  })) : [];
   if (!button || !groups.length) return;
+  const picker = document.getElementById("archive-year-picker");
+  const options = picker ? [...picker.querySelectorAll("[data-year-option]")] : [];
+  const optionFor = new Map(options.map((option) => [option.dataset.yearOption, option]));
   const value = button.querySelector(".archive-year__value");
   const countEl = page.querySelector("[data-archive-count]");
   const wordEl = page.querySelector("[data-archive-count-word]");
   const groupsBox = page.querySelector(".archive-groups");
-  const counts = new Map(
-    (button.dataset.yearCounts || "")
-      .split(" ")
-      .filter(Boolean)
-      .map((pair) => pair.split(":")),
-  );
+  const counts = new Map((button.dataset.yearCounts || "").split(" ").filter(Boolean).map((entry) => entry.split(":")));
+  const totalCount = button.dataset.totalCount || String([...counts.values()].reduce((sum, count) => sum + Number(count), 0));
   const years = [...counts.keys()].sort((a, b) => Number(b) - Number(a));
-  // 默认当年；当年还没有文章就退到最近的一年
   const thisYear = String(new Date().getFullYear());
   const defaultYear = years.includes(thisYear) ? thisYear : years[0];
+  const allLabel = optionFor.get("all")?.querySelector(".archive-year-picker__label")?.textContent || "All";
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const inertBg = new Set();
   let active = null;
+  let restoreFocus = false;
+  let sliceAnimation = null;
 
-  function roll(year) {
-    // 页码只报两位数，前面一个省略撇（’26、’25）；换数字时淡一下
-    if (value) {
-      value.classList.add("is-rolling");
-      value.textContent = `’${String(year).slice(-2)}`;
-      requestAnimationFrame(() => value.classList.remove("is-rolling"));
+  const isValidSelection = (year) => year === "all" || years.includes(year);
+  const closePicker = () => { if (picker?.matches(":popover-open")) picker.hidePopover(); };
+
+  function focusOption(option) {
+    if (!option) return;
+    for (const item of options) item.tabIndex = item === option ? 0 : -1;
+    option.focus({ preventScroll: true });
+  }
+
+  function setBackgroundInert(open) {
+    if (open) {
+      for (let node = picker; node && node !== document.body; node = node.parentElement) {
+        for (const sibling of node.parentElement?.children || []) {
+          if (sibling === node || sibling.inert || sibling.matches("script, style, link")) continue;
+          inertBg.add(sibling);
+          sibling.inert = true;
+        }
+      }
+    } else {
+      for (const element of inertBg) element.inert = false;
+      inertBg.clear();
     }
-    button.setAttribute("aria-label", `${year} ${button.dataset.switchLabel || ""}`.trim());
   }
 
   function slice(year, { animate = false, push = false } = {}) {
-    if (year === active) return;
+    if (year === active || !isValidSelection(year)) return;
+    sliceAnimation?.cancel();
     active = year;
-    const swap = () => {
-      for (const group of groups) {
-        // 用类而不是 hidden 属性：hidden 被页面样式压住了，类由自己的样式表说了算
-        group.classList.toggle("is-sliced-out", !group.dataset.years.split(" ").includes(year));
+    page.dataset.year = year;
+    for (const { group, items, badge } of groups) {
+      let visibleCount = 0;
+      for (const item of items) {
+        const match = year === "all" || item.dataset.year === year;
+        item.classList.toggle("is-sliced-out", !match);
+        if (match) visibleCount++;
       }
-      roll(year);
-      if (countEl) countEl.textContent = counts.get(year) ?? "";
-      if (wordEl) wordEl.textContent = counts.get(year) === "1" ? "writing" : "writings";
-      // 检视面板跟着换到新切片的第一篇
-      page.dispatchEvent(new CustomEvent("gnix:archive-sliced"));
-    };
-    if (animate && groupsBox) {
-      groupsBox.classList.add("is-slicing");
-      window.setTimeout(() => {
-        swap();
-        requestAnimationFrame(() => groupsBox.classList.remove("is-slicing"));
-      }, 240);
-    } else {
-      swap();
+      group.classList.toggle("is-sliced-out", visibleCount === 0);
+      if (badge) badge.textContent = String(visibleCount).padStart(2, "0");
     }
+    for (const option of options) {
+      const selected = option.dataset.yearOption === year;
+      option.setAttribute("aria-selected", String(selected));
+      option.tabIndex = selected ? 0 : -1;
+    }
+    if (value) value.textContent = year === "all" ? allLabel : `’${year.slice(-2)}`;
+    button.setAttribute("aria-label", `${year === "all" ? allLabel : year} ${button.dataset.switchLabel || ""}`.trim());
+    const count = year === "all" ? totalCount : counts.get(year);
+    if (countEl) countEl.textContent = count;
+    if (wordEl) wordEl.textContent = count === "1" ? "writing" : "writings";
+    page.dispatchEvent(new CustomEvent("gnix:archive-sliced"));
     if (push) {
-      const url = new URL(window.location.href);
+      const url = new URL(location.href);
       url.searchParams.set("year", year);
       history.pushState({ year }, "", url);
     }
+    // Filter immediately. A delayed DOM swap can otherwise outrun Back/Forward
+    // and leave the visible posts disagreeing with the address bar.
+    if (animate && !reducedMotion.matches && groupsBox?.animate) {
+      const easing = getComputedStyle(page).getPropertyValue("--ease-out").trim();
+      sliceAnimation = groupsBox.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 150, easing });
+      sliceAnimation.finished.catch(() => {});
+    }
   }
 
-  button.addEventListener("click", () => {
-    const index = years.indexOf(active);
-    slice(years[(index + 1) % years.length], { animate: true, push: true });
-  });
-
-  window.addEventListener("popstate", () => {
-    const year = new URLSearchParams(window.location.search).get("year");
-    slice(years.includes(year) ? year : defaultYear, { animate: true });
-  });
-
-  // 初始：URL 里合法的年份，否则当年
-  const requested = new URLSearchParams(window.location.search).get("year");
-  slice(years.includes(requested) ? requested : defaultYear);
-}
-
-// 页名的字号由 layout/archive.jsx 里那段内联脚本在首帧之前算好（它必须早于第一次绘制，
-// 否则宽字体下会先溢出再纠正）；这里只负责在栏宽与字体变化时重算
-function initArchiveTitleFit() {
-  const fit = window.__gnixFitArchiveTitle;
-  if (typeof fit !== "function") return;
-
-  fit();
-  const box = document.querySelector(".archive-watermark");
-  // 栏宽随阅读宽度偏好与窗口尺寸变化
-  if (box && "ResizeObserver" in window) new ResizeObserver(fit).observe(box);
-  // 字体换过之后字宽也会变；正文字体是用户可选的
-  document.fonts?.ready.then(fit).catch(() => {});
-  window.addEventListener("gnix:article-font-settings-change", fit);
-}
-
-// popover 不自动维护 aria-expanded（popovertarget 只负责开合），由这里跟随开合状态同步
-function initPopoverTriggers() {
-  document.querySelectorAll("[popovertarget]").forEach((trigger) => {
-    const target = document.getElementById(trigger.getAttribute("popovertarget"));
-    if (!target) return;
-    target.addEventListener("toggle", (event) => {
-      trigger.setAttribute("aria-expanded", event.newState === "open" ? "true" : "false");
+  if (picker && typeof picker.showPopover === "function") {
+    button.addEventListener("click", (event) => {
+      if (picker.matches(":popover-open")) { closePicker(); return; }
+      picker.dataset.input = event.detail === 0 ? "keyboard" : "pointer";
+      picker.showPopover();
     });
+    picker.addEventListener("beforetoggle", (event) => {
+      const open = event.newState === "open";
+      button.setAttribute("aria-expanded", String(open));
+      if (open) {
+        restoreFocus = false;
+        document.getElementById("archive-topic-picker")?.hidePopover?.();
+        document.getElementById("archive-preview-popover")?.hidePopover?.();
+        picker.setAttribute("aria-modal", "true");
+      } else {
+        restoreFocus = picker.contains(document.activeElement);
+        setBackgroundInert(false);
+        picker.removeAttribute("aria-modal");
+      }
+    });
+    picker.addEventListener("toggle", (event) => {
+      const open = event.newState === "open";
+      button.setAttribute("aria-expanded", String(open));
+      if (open) {
+        setBackgroundInert(true);
+        focusOption(optionFor.get(active) || options[0]);
+      } else {
+        setBackgroundInert(false);
+        const anotherPicker = document.querySelector(".archive-topic-picker:popover-open, .archive-preview:popover-open");
+        if (restoreFocus && !anotherPicker) button.focus({ preventScroll: true });
+        restoreFocus = false;
+      }
+    });
+    picker.addEventListener("click", (event) => {
+      const target = event.target.closest?.("[data-year-option]");
+      if (target) {
+        closePicker();
+        slice(target.dataset.yearOption, { animate: event.detail !== 0, push: true });
+      } else if (event.target === picker || event.target.closest?.("[data-year-close]")) closePicker();
+    });
+    picker.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closePicker();
+        return;
+      }
+      if (event.key === "Tab") {
+        const focusable = [...picker.querySelectorAll("button:not([disabled])")].filter((element) => element.tabIndex >= 0 && element.getClientRects().length);
+        const first = focusable[0], last = focusable.at(-1);
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === picker)) { event.preventDefault(); last?.focus({ preventScroll: true }); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus({ preventScroll: true }); }
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey || !options.length) return;
+      const focused = options.indexOf(document.activeElement);
+      const index = focused < 0 ? Math.max(0, options.indexOf(optionFor.get(active))) : focused;
+      if (event.key === "ArrowDown" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        focusOption(options[(index + 1 + options.length) % options.length]);
+      } else if (event.key === "ArrowUp" || event.key === "ArrowRight") {
+        event.preventDefault();
+        focusOption(options[(index - 1 + options.length) % options.length]);
+      } else if (event.key === "Home" || event.key === "End") {
+        event.preventDefault();
+        focusOption(event.key === "Home" ? options[0] : options.at(-1));
+      }
+    });
+  } else {
+    const selections = [...years, "all"];
+    button.addEventListener("click", (event) => slice(selections[(selections.indexOf(active) + 1) % selections.length], { animate: event.detail !== 0, push: true }));
+  }
+
+  reducedMotion.addEventListener("change", () => {
+    if (reducedMotion.matches) sliceAnimation?.cancel();
   });
+  window.addEventListener("popstate", () => {
+    closePicker();
+    const year = new URLSearchParams(location.search).get("year");
+    slice(isValidSelection(year) ? year : defaultYear);
+  });
+  const requested = new URLSearchParams(location.search).get("year");
+  slice(isValidSelection(requested) ? requested : defaultYear);
 }
 
-// 秘密花园：页面的第二种视图，不是浮层。在页名上连点五次进入——页面上没有任何提示，
-// 知道的人自然知道；键盘上敲 garden 也能进。进入后公开清单换成加密清单，
-// 密码解锁后才把构建期加密的条目渲染成列表（见 include/hexo/encrypt.js 的 encrypt_payload），
-// 未解锁前页面源码里只有密文。密码记在本地，之后点进任何一篇加密文章都由 decrypt.js
-// 自动解开（两者共用 crypto.js 的同一个存储键）
 function initArchiveGarden() {
   const page = document.querySelector(".archive-page");
   const panel = document.getElementById("archive-garden");
   if (!page || !panel) return;
-
   const title = document.getElementById("archive-title");
   const titleWord = title?.querySelector(".archive-watermark__word");
-  // 公开视图的页名：进花园时换成 data-garden-title，回来时还原
   const publicTitle = titleWord?.textContent || "";
+  const body = page.querySelector(".archive-body");
   const blob = panel.querySelector(".encrypted-data")?.textContent.trim();
   const form = panel.querySelector(".archive-garden__gate");
   const input = form?.querySelector("input");
+  const submit = form?.querySelector('button[type="submit"]');
   const list = panel.querySelector(".archive-garden__list");
-  const lock = panel.querySelector(".archive-garden__lock");
+  const exitBtn = page.querySelector("[data-garden-exit]");
+  const lockBtn = page.querySelector("[data-garden-lock]");
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   if (!blob || !form || !input || !list) return;
 
   let unlocked = false;
+  let bodyAnimTimer = 0;
 
-  function setView(view) {
+  const swapTitle = (next) => {
+    if (!titleWord || titleWord.textContent === next) return;
+    if (reducedMotion?.matches) {
+      titleWord.textContent = next;
+      return;
+    }
+    titleWord.classList.add("is-swapping");
+    titleWord.textContent = next;
+    requestAnimationFrame(() => titleWord.classList.remove("is-swapping"));
+  };
+
+  const setUnlockedUi = (next) => {
+    unlocked = next;
+    page.dataset.gardenUnlocked = next ? "true" : "false";
+    if (lockBtn) lockBtn.hidden = !next;
+  };
+
+  const setView = (view) => {
     if (page.dataset.view === view) return;
     page.dataset.view = view;
-    // 花园里页名换成它的真名；文案长度变了，字号要按新文案重算（fit 挂在 window 上）
-    if (titleWord) {
-      titleWord.textContent = view === "garden" ? title.dataset.gardenTitle || publicTitle : publicTitle;
-      window.__gnixFitArchiveTitle?.();
-    }
-    if (view !== "garden") return;
-    // 幕帘可能正开着：进花园前先合上，否则它盖在花园上面
-    document.getElementById("archive-topic-picker")?.hidePopover?.();
-    // 触屏不自动聚焦密码框：一聚焦就弹键盘，读者还没决定要不要进
-    if (!window.matchMedia("(hover: hover)").matches) return;
-    (unlocked ? lock : input)?.focus();
-  }
+    swapTitle(view === "garden" ? title?.dataset.gardenTitle || publicTitle : publicTitle);
 
-  function renderPosts(posts) {
-    const items = document.createElement("ol");
-    items.className = "archive-garden__items";
-    posts.forEach((post, index) => {
-      const li = document.createElement("li");
-      li.className = "archive-garden__item";
-      li.style.setProperty("--i", index);
-      const link = document.createElement("a");
-      link.className = "archive-title";
-      link.href = post.url;
-      // 与归档列表同一排法：标题在左列、日期在右列
-      const text = document.createElement("span");
-      text.className = "archive-title__text";
-      // textContent：标题来自解密后的数据，一律当文本插入
-      text.textContent = post.title;
-      const time = document.createElement("time");
-      time.className = "archive-title__date";
-      if (post.dateXml) time.dateTime = post.dateXml;
-      time.textContent = post.date;
-      link.append(text, time);
-      li.appendChild(link);
-      items.appendChild(li);
-    });
-    list.textContent = "";
-    list.appendChild(items);
-  }
+    if (view === "garden") {
+      document.getElementById("archive-topic-picker")?.hidePopover?.();
+      document.getElementById("archive-year-picker")?.hidePopover?.();
+      document.getElementById("archive-preview-popover")?.hidePopover?.();
+      if (matchMedia("(hover: hover)").matches) {
+        requestAnimationFrame(() => (unlocked ? exitBtn : input)?.focus({ preventScroll: true }));
+      }
+      return;
+    }
+
+    if (body && !reducedMotion?.matches) {
+      clearTimeout(bodyAnimTimer);
+      body.classList.remove("is-entering");
+      void body.offsetWidth;
+      body.classList.add("is-entering");
+      bodyAnimTimer = setTimeout(() => body.classList.remove("is-entering"), 280);
+    }
+  };
 
   async function unlock(password) {
     const posts = await decryptJson(password, blob);
     if (!Array.isArray(posts)) throw new Error("unexpected garden payload");
     storePassword(GARDEN_PASSWORD_KEY, password);
-    renderPosts(posts);
-    unlocked = true;
+    const items = document.createElement("ol");
+    items.className = "archive-garden__items";
+    posts.forEach((post, i) => {
+      const li = document.createElement("li");
+      li.className = "archive-garden__item";
+      li.style.setProperty("--i", String(i));
+      const a = document.createElement("a");
+      a.className = "archive-title text-base";
+      a.href = post.url;
+      const text = document.createElement("span");
+      text.className = "archive-title__text";
+      text.textContent = post.title;
+      const time = document.createElement("time");
+      time.className = "archive-title__date text-xs";
+      if (post.dateXml) time.dateTime = post.dateXml;
+      time.textContent = post.date;
+      a.append(text, time);
+      li.append(a);
+      items.append(li);
+    });
+    list.replaceChildren(items);
+    setUnlockedUi(true);
     panel.dataset.state = "unlocked";
   }
 
-  // 入口一：页名连点三次。两次点击间隔超过 900ms 就重新计数，
-  // 免得「偶尔点一下页名」被慢慢攒成一次进入
-  let clicks = 0;
-  let clickTimer = 0;
-  title?.addEventListener("click", (event) => {
-    // 年份上标也在 h1 里：点它是翻年，不算入口的连点
-    if (event.target.closest?.(".archive-year")) return;
+  exitBtn?.addEventListener("click", () => setView("archive"));
+
+  let clicks = 0, clickTimer = 0;
+  title?.addEventListener("click", (e) => {
+    if (e.target.closest?.(".archive-year")) return;
     clearTimeout(clickTimer);
-    clicks += 1;
-    if (clicks < GARDEN_CLICKS) {
-      clickTimer = setTimeout(() => {
-        clicks = 0;
-      }, 900);
-      return;
-    }
+    if (++clicks < GARDEN_CLICKS) { clickTimer = setTimeout(() => { clicks = 0; }, 900); return; }
     clicks = 0;
     setView(page.dataset.view === "garden" ? "archive" : "garden");
   });
 
-  // 入口二：敲 garden（不分大小写）。连点三次是给鼠标的，这条是给键盘的
-  const word = "garden";
   let typed = "";
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
       typed = "";
+      if (page.dataset.view !== "garden" || document.querySelector(":popover-open, dialog[open]")) return;
+      if (document.activeElement === input && input.value) {
+        e.preventDefault();
+        input.value = "";
+        if (panel.dataset.state === "error") panel.dataset.state = "locked";
+        return;
+      }
+      e.preventDefault();
+      setView("archive");
       return;
     }
-    // 只认不带修饰键的单字符，且焦点不在输入框里——否则读者在搜索框里打 garden 也会开门
-    if (event.metaKey || event.ctrlKey || event.altKey || event.key.length !== 1) return;
-    const target = event.target;
-    if (target instanceof HTMLElement && (target.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
-
-    typed = (typed + event.key.toLowerCase()).slice(-word.length);
-    if (typed !== word) return;
-    typed = "";
-    setView("garden");
+    if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return;
+    if (e.target instanceof HTMLElement && (e.target.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
+    typed = (typed + e.key.toLowerCase()).slice(-6);
+    if (typed === "garden") { typed = ""; setView(page.dataset.view === "garden" ? "archive" : "garden"); }
   });
 
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const password = input.value.trim();
-    if (!password) return;
+  input.addEventListener("input", () => {
+    if (panel.dataset.state === "error") panel.dataset.state = "locked";
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (form.getAttribute("aria-busy") === "true") return;
+    const pwd = input.value.trim();
+    if (!pwd) return;
+    form.setAttribute("aria-busy", "true");
+    if (submit) submit.disabled = true;
     try {
-      await unlock(password);
+      await unlock(pwd);
+      input.value = "";
     } catch {
       panel.dataset.state = "error";
       input.value = "";
+      if (!reducedMotion?.matches) {
+        form.classList.remove("is-shaking");
+        void form.offsetWidth;
+        form.classList.add("is-shaking");
+      }
       input.focus();
+    } finally {
+      form.removeAttribute("aria-busy");
+      if (submit) submit.disabled = false;
     }
   });
 
-  lock?.addEventListener("click", () => {
-    // 锁定要连文章页记住的密码一起清掉，否则「锁定」之后已读过的文章仍是开的；
-    // 锁上就退出花园，回到公开清单
+  lockBtn?.addEventListener("click", () => {
     forgetPasswords();
     list.textContent = "";
     input.value = "";
-    unlocked = false;
+    setUnlockedUi(false);
     panel.dataset.state = "locked";
     setView("archive");
   });
 
-  // 进过一次花园就自动开着；密码改过则静默退回门禁，不弹错误
-  const remembered = readStoredPassword(GARDEN_PASSWORD_KEY);
-  if (remembered) unlock(remembered).catch(() => storePassword(GARDEN_PASSWORD_KEY, null));
+  const saved = readStoredPassword(GARDEN_PASSWORD_KEY);
+  if (saved) unlock(saved).catch(() => storePassword(GARDEN_PASSWORD_KEY, null));
 }
 
-// 检视面板：清单右侧常驻的一块，显示悬停（或键盘聚焦）到的那一篇的封面、摘要与标签；
-// 指针离开不清空，停在最后看过的一篇上。载入时不自动挑第一篇（首篇被高亮会像是当前页），
-// 面板先显示占位框（data-empty）；年份切片把当前这一篇切走时也回到占位态。
-// 数据来自每条目里隐藏的 .archive-item__data（构建期渲染）与 data-cover。
-// 悬停带安全三角：指针正从当前这一篇赶往面板时，途中掠过的条目不抢面板（见 isAiming）
-function initArchiveInspector() {
+function initArchivePreview() {
   const page = document.querySelector(".archive-page");
-  const panel = page?.querySelector(".archive-inspector");
-  if (!page || !panel) return;
-  const figure = panel.querySelector(".archive-inspector__cover");
-  const img = panel.querySelector(".archive-inspector__img");
-  const title = panel.querySelector(".archive-inspector__title");
-  const excerpt = panel.querySelector(".archive-inspector__excerpt");
-  const meta = panel.querySelector(".archive-inspector__meta");
-  const groups = page.querySelector(".archive-groups");
-  let current = null;
+  const groups = page?.querySelector(".archive-groups");
+  const preview = document.getElementById("archive-preview-popover");
+  if (!page || !groups || !preview || typeof preview.showPopover !== "function") return;
 
-  // 安全三角的状态：面板所在的那一栏、指针最近的轨迹、被按住还没切过去的条目和它的停留计时
-  const AIM_LOOKBACK = 100; // ms：三角的顶点取指针这么久之前的位置——贴得太近的两点量不出方向
-  const AIM_REST = 150; // ms：指针在被按住的条目上停这么久，就算是真想看它
-  const column = panel.parentElement;
-  const trail = [];
-  let pending = null;
-  let restTimer = 0;
+  const bleedSlots = [...preview.querySelectorAll("[data-bleed-slot]")];
+  const pCounter = preview.querySelector("[data-preview-counter]");
+  const pStage = preview.querySelector("[data-preview-stage]");
+  const pContent = preview.querySelector("[data-preview-content]");
+  const liveRefs = getPaneRefs(pContent);
+  const pFoot = preview.querySelector(".archive-preview__foot");
+  const pNav = preview.querySelector(".archive-preview__nav");
+  const pPrev = preview.querySelector("[data-preview-prev]");
+  const pPrevLabel = preview.querySelector("[data-preview-prev-label]");
+  const pNext = preview.querySelector("[data-preview-next]");
+  const pNextLabel = preview.querySelector("[data-preview-next-label]");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const inertBg = new Set();
+  const warmedCovers = new Set();
 
-  // 蓝点：只有一枚，钉在清单容器上，换条目时滑到新条目标题首行的中线
-  const dot = document.createElement("span");
-  dot.className = "archive-inspect-dot";
-  dot.setAttribute("aria-hidden", "true");
-  dot.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>';
-  groups?.append(dot);
+  let activeItem = null;
+  let coverToken = 0;
+  let bleedSlotIndex = 0;
+  let currentBleedSrc = "";
+  let shouldRestoreFocus = false;
 
-  function placeDot() {
-    if (!groups || !current?.isConnected || current.closest(".is-sliced-out")) {
-      dot.classList.remove("is-placed");
+  const getVisibleItems = () => [...groups.querySelectorAll(".archive-group:not(.is-sliced-out) .archive-item:not(.is-sliced-out)")];
+  const getItemTitle = (item) => item?.querySelector(".archive-title__text")?.textContent?.trim() || "";
+  const cssUrl = (src) => (src ? `url("${String(src).replace(/["\\]/g, "\\$&")}")` : "none");
+  const toArticleContentHref = (href) => {
+    if (!href) return "";
+    try {
+      const url = new URL(href, location.href);
+      if (url.origin !== location.origin || url.hash) return href;
+      return `${href}#article-content`;
+    } catch {
+      return href;
+    }
+  };
+
+  function warmCover(item) {
+    const src = item?.dataset?.cover;
+    if (!src || warmedCovers.has(src) || navigator.connection?.saveData) return;
+    warmedCovers.add(src);
+    const img = new Image();
+    img.decoding = "async";
+    img.src = src;
+  }
+
+  function getItemDateParts(item) {
+    const time = item.querySelector(".archive-title__date");
+    const dt = time?.getAttribute("datetime") || "";
+    const parsed = dt ? new Date(dt) : null;
+    if (parsed && !Number.isNaN(parsed.getTime())) {
+      const shortMonth = parsed.toLocaleDateString("en", { month: "short" });
+      const dayPadded = String(parsed.getDate()).padStart(2, "0");
+      return { fullDate: `${shortMonth} ${dayPadded}, ${parsed.getFullYear()}`, datetime: dt };
+    }
+    const raw = time?.textContent?.trim() || "";
+    const year = item.dataset.year || "";
+    return { fullDate: year ? `${raw}, ${year}` : raw, datetime: dt };
+  }
+
+  function setBleed(src, { soft = false, immediate = false } = {}) {
+    if (!bleedSlots.length) return;
+    const nextSrc = src || "";
+    if (!nextSrc) {
+      currentBleedSrc = "";
+      const instant = immediate || reducedMotion.matches;
+      for (const slot of bleedSlots) {
+        if (instant) slot.style.transition = "none";
+        slot.classList.remove("is-active");
+      }
+      if (instant) requestAnimationFrame(() => requestAnimationFrame(() => {
+        for (const slot of bleedSlots) slot.style.transition = "";
+      }));
       return;
     }
-    const title = current.querySelector(".archive-title");
-    if (!title) return;
-    const styles = getComputedStyle(title);
-    const lineHeight = parseFloat(styles.lineHeight) || parseFloat(styles.fontSize) * 1.45;
-    const y = title.getBoundingClientRect().top - groups.getBoundingClientRect().top + (parseFloat(styles.paddingTop) || 0) + lineHeight / 2 - 7;
-    dot.style.translate = `0 ${Math.round(y)}px`;
-    dot.classList.add("is-placed");
-  }
+    const cur = bleedSlots[bleedSlotIndex];
+    if (nextSrc === currentBleedSrc && cur?.classList.contains("is-active")) return;
+    currentBleedSrc = nextSrc;
 
-  function show(item) {
-    if (!item) return;
-    // 无论从哪条路切过来（悬停、停留计时、键盘聚焦），之前按住的那一篇都作废
-    hold(null);
-    if (item === current) return;
-    current = item;
-    delete panel.dataset.empty;
-    for (const other of page.querySelectorAll(".archive-item[data-inspected]")) delete other.dataset.inspected;
-    item.dataset.inspected = "";
-    placeDot();
+    const nextIndex = bleedSlots.length > 1 ? 1 - bleedSlotIndex : 0;
+    const incoming = bleedSlots[nextIndex];
+    const outgoing = bleedSlots[bleedSlotIndex];
 
-    const cover = item.dataset.cover;
-    if (cover && img) {
-      if (img.getAttribute("src") !== cover) {
-        figure.classList.add("is-loading");
-        img.onload = () => figure.classList.remove("is-loading");
-        img.onerror = () => {
-          figure.hidden = true;
-        };
-        img.src = cover;
+    incoming.style.backgroundImage = cssUrl(nextSrc);
+    if (soft) incoming.dataset.soft = "";
+    else delete incoming.dataset.soft;
+
+    if (immediate || reducedMotion.matches) {
+      incoming.style.transition = "none";
+      if (outgoing && outgoing !== incoming) {
+        outgoing.style.transition = "none";
+        outgoing.classList.remove("is-active");
       }
-      figure.hidden = false;
+      incoming.classList.add("is-active");
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        incoming.style.transition = "";
+        if (outgoing) outgoing.style.transition = "";
+      }));
     } else {
-      figure.hidden = true;
+      incoming.classList.add("is-active");
+      if (outgoing && outgoing !== incoming) outgoing.classList.remove("is-active");
     }
+    bleedSlotIndex = nextIndex;
+  }
 
-    title.textContent = item.querySelector(".archive-title__text")?.textContent || "";
-    const data = item.querySelector(".archive-item__data");
-    const body = data?.querySelector(".archive-item__excerpt");
-    excerpt.replaceChildren(...(body ? [body.cloneNode(true)] : []));
+  function syncActiveRow(item) {
+    if (activeItem && activeItem !== item) delete activeItem.dataset.previewActive;
+    if (item) item.dataset.previewActive = "";
+  }
 
-    // 元信息：一张没有线的小表——Date / Reading / Tags
-    const rows = [];
-    const time = item.querySelector(".archive-title__date");
-    const stamp = time?.getAttribute("datetime");
-    const parsed = stamp ? new Date(stamp) : null;
-    if (parsed && !Number.isNaN(parsed.getTime())) {
-      rows.push(["Date", `${parsed.toLocaleDateString("en", { month: "short" })} ${String(parsed.getDate()).padStart(2, "0")}, ${parsed.getFullYear()}`]);
-    } else if (time?.textContent) rows.push(["Date", time.textContent]);
-    const read = data?.querySelector(".archive-item__read")?.textContent;
-    if (read) rows.push(["Reading", read]);
-    const tags = data ? [...data.querySelectorAll("a.archive-item__tag[href]")] : [];
-    if (tags.length) {
-      const links = document.createDocumentFragment();
-      tags.forEach((tag, index) => {
-        if (index) links.append(document.createTextNode(" · "));
-        links.append(tag.cloneNode(true));
-      });
-      rows.push(["Tags", links]);
+  function setBackgroundInert(active) {
+    if (active) {
+      for (let node = preview; node && node !== document.body; node = node.parentElement) {
+        const parent = node.parentElement;
+        if (!parent) break;
+        for (const sibling of parent.children) {
+          if (sibling === node || sibling.inert || sibling.matches("script, style, link")) continue;
+          inertBg.add(sibling);
+          sibling.inert = true;
+        }
+      }
+    } else {
+      for (const el of inertBg) el.inert = false;
+      inertBg.clear();
     }
-    meta.replaceChildren(
-      ...rows.flatMap(([label, text]) => {
-        const dt = document.createElement("dt");
-        dt.textContent = label;
-        const dd = document.createElement("dd");
-        if (typeof text === "string") dd.textContent = text;
-        else dd.append(text);
-        return [dt, dd];
-      }),
-    );
-    meta.hidden = !rows.length;
   }
 
-  // 回到占位态：没有被检视的条目，面板只剩占位框，箭头收起
-  function reset() {
-    hold(null);
-    current = null;
-    panel.dataset.empty = "";
-    for (const other of page.querySelectorAll(".archive-item[data-inspected]")) delete other.dataset.inspected;
-    placeDot();
+  function getPaneRefs(pane) {
+    return {
+      pCoverLink: pane.querySelector("[data-cover-wrap]"), pFigure: pane.querySelector(".archive-preview__cover"),
+      pLqip: pane.querySelector(".archive-preview__lqip"), pImg: pane.querySelector(".archive-preview__img"),
+      pDate: pane.querySelector(".archive-preview__date"), pReadSep: pane.querySelector("[data-read-sep]"),
+      pRead: pane.querySelector(".archive-preview__read"), pTitleLink: pane.querySelector(".archive-preview__title-link"),
+      pExcerpt: pane.querySelector(".archive-preview__excerpt"), pMeta: pane.querySelector(".archive-preview__meta"),
+    };
   }
 
-  function track(event) {
-    trail.push({ x: event.clientX, y: event.clientY, t: event.timeStamp });
-    // 只留 AIM_LOOKBACK 以内的轨迹，外加窗口之前最近的那一点——trail[0] 就是三角的顶点；
-    // 指针停久了，顶点自然落在它停着的地方
-    while (trail.length > 2 && event.timeStamp - trail[1].t > AIM_LOOKBACK) trail.shift();
+  function getNeighbor(delta) {
+    const visible = getVisibleItems();
+    const index = visible.indexOf(activeItem);
+    return index >= 0 ? visible[index + delta] : null;
   }
 
-  // 安全三角：面板在清单右边，指针从当前这一篇斜着赶过去，会掠过别的条目。以指针片刻之前的位置为顶点、
-  // 面板一栏的左缘（视口里的那一段）为底边画一个三角——指针现在落在三角里，就是正朝面板去
-  function isAiming() {
-    const from = trail[0];
-    const to = trail[trail.length - 1];
-    if (!current?.isConnected || !from || !column) return false;
-    const edge = column.getBoundingClientRect();
-    // 面板一栏没显示（窄屏）、或者指针没在往右走：谈不上赶路
-    if (!edge.width || to.x <= from.x || from.x >= edge.left) return false;
-    // 走完了到左缘那段横向距离的几分之几；同一比例下，三角的上下两条边各升降多少
-    const reach = (to.x - from.x) / (edge.left - from.x);
-    const rise = to.y - from.y;
-    return rise >= (Math.max(edge.top, 0) - from.y) * reach && rise <= (Math.min(edge.bottom, window.innerHeight) - from.y) * reach;
-  }
-
-  // 按住一篇先不切：指针在它上面停满 AIM_REST 才切过去；传 null 即撤销
-  function hold(item) {
-    clearTimeout(restTimer);
-    pending = item;
-    if (item) restTimer = setTimeout(() => show(item), AIM_REST);
-  }
-
-  // 指针在一个条目上：回到当前这一篇就撤销按住的；正赶往面板就按住它；否则立刻切过去
-  function aim(item) {
-    if (item === current) hold(null);
-    else if (isAiming()) hold(item);
-    else show(item);
-  }
-
-  page.addEventListener("pointerover", (event) => {
-    if (event.pointerType === "touch") return;
-    // pointerover 先于同一位置的 pointermove 派发：这一点得先记进轨迹
-    track(event);
-    const item = event.target.closest?.(".archive-item");
-    if (item && page.contains(item)) aim(item);
-    // 指针离开了条目（进了面板，或落在条目之间的空隙）：被按住的那一篇不算数
-    else hold(null);
-  });
-  page.addEventListener(
-    "pointermove",
-    (event) => {
-      if (event.pointerType === "touch") return;
-      track(event);
-      // 还在被按住的条目上：仍朝面板去就接着按（停留计时重来），拐了弯就切过去
-      if (pending) aim(pending);
+  const motion = createArchivePreviewMotion({
+    preview, stage: pStage, content: pContent, reducedMotion, getNeighbor,
+    makePane(item) {
+      const pane = pContent.cloneNode(true);
+      pane.style.cssText = "";
+      pane.querySelectorAll(".archive-preview__cover-link, .archive-preview__copy, .archive-preview__meta").forEach((element) => element.style.removeProperty("transform"));
+      renderPane(item, pane, { ghost: true, immediate: true });
+      return pane;
     },
-    { passive: true },
-  );
-  page.addEventListener("pointerleave", () => hold(null));
-  page.addEventListener("focusin", (event) => {
-    const item = event.target.closest?.(".archive-item");
-    if (item) show(item);
+    commit: (item, options) => populate(item, options),
   });
+
+  function populate(item, { immediate = false } = {}) {
+    if (!item) return;
+    const hadFocus = preview.contains(document.activeElement);
+
+    syncActiveRow(item);
+    activeItem = item;
+
+    const visible = getVisibleItems();
+    const idx = visible.indexOf(item);
+    const total = visible.length;
+    const digits = Math.max(2, String(total).length);
+    if (pCounter) {
+      pCounter.textContent = idx >= 0 ? `${String(idx + 1).padStart(digits, "0")} / ${String(total).padStart(digits, "0")}` : "";
+    }
+
+    const prevItem = idx > 0 ? visible[idx - 1] : null;
+    const nextItem = idx >= 0 && idx < total - 1 ? visible[idx + 1] : null;
+    if (pFoot) pFoot.hidden = total <= 1;
+    if (pNav) pNav.hidden = total <= 1;
+    if (pPrev) {
+      pPrev.disabled = !prevItem;
+      const label = getItemTitle(prevItem);
+      if (pPrevLabel) pPrevLabel.textContent = label;
+      pPrev.setAttribute("aria-label", label ? `Previous: ${label}` : "Previous writing");
+    }
+    if (pNext) {
+      pNext.disabled = !nextItem;
+      const label = getItemTitle(nextItem);
+      if (pNextLabel) pNextLabel.textContent = label;
+      pNext.setAttribute("aria-label", label ? `Next: ${label}` : "Next writing");
+    }
+
+    renderPane(item, pContent, { immediate });
+    if (pStage) pStage.scrollTop = 0;
+    if (hadFocus && !preview.contains(document.activeElement)) preview.focus({ preventScroll: true });
+    warmCover(nextItem);
+    warmCover(prevItem);
+  }
+
+  function renderPane(item, pane, { immediate = false, ghost = false } = {}) {
+    const { pCoverLink, pFigure, pLqip, pImg, pDate, pReadSep, pRead, pTitleLink, pExcerpt, pMeta } = pane === pContent ? liveRefs : getPaneRefs(pane);
+    const itemLink = item.querySelector(".archive-title");
+    const href = itemLink?.getAttribute("href") || "";
+    const readHref = toArticleContentHref(href);
+    const text = getItemTitle(item);
+    const cover = item.dataset.cover || "";
+    const bleed = item.dataset.bleed || cover;
+    const bleedSoft = item.hasAttribute("data-bleed-soft");
+    const token = ghost ? 0 : ++coverToken;
+    const isCurrent = () => ghost ? pane.isConnected : token === coverToken;
+
+    if (cover && pImg && pFigure && pCoverLink) {
+      pImg.fetchPriority = ghost ? "low" : "high";
+      pImg.hidden = false;
+      pCoverLink.href = readHref;
+      pCoverLink.setAttribute("aria-label", text);
+      pImg.alt = text;
+      const lqipSrc = bleed && bleed !== cover ? bleed : "";
+      if (pLqip) {
+        if (lqipSrc) {
+          if (pLqip.getAttribute("src") !== lqipSrc) pLqip.src = lqipSrc;
+          pLqip.hidden = false;
+        } else {
+          pLqip.hidden = true;
+          pLqip.removeAttribute("src");
+        }
+      }
+      if (!ghost) setBleed(bleed, { soft: bleedSoft, immediate });
+
+      if (pImg.getAttribute("src") !== cover) {
+        pFigure.classList.remove("is-instant");
+        pFigure.classList.add("is-loading");
+        const reveal = () => {
+          if (!isCurrent()) return;
+          requestAnimationFrame(() => {
+            if (!isCurrent()) return;
+            pFigure.classList.remove("is-loading");
+          });
+        };
+        pImg.onload = () => {
+          if (typeof pImg.decode === "function") pImg.decode().then(reveal, reveal);
+          else reveal();
+        };
+        pImg.onerror = () => {
+          if (!isCurrent()) return;
+          if (ghost) {
+            pImg.hidden = true;
+            pFigure.classList.remove("is-loading");
+            return;
+          }
+          pCoverLink.hidden = true;
+          if (pLqip) {
+            pLqip.hidden = true;
+            pLqip.removeAttribute("src");
+          }
+          preview.dataset.hasCover = "false";
+          pane.dataset.hasCover = "false";
+          motion.reset();
+          setBleed(null, { immediate: true });
+        };
+        pImg.src = cover;
+        if (pImg.complete && pImg.naturalWidth > 0) {
+          pImg.onload = null;
+          pFigure.classList.add("is-instant");
+          pFigure.classList.remove("is-loading");
+        }
+      } else {
+        pFigure.classList.add("is-instant");
+        pFigure.classList.remove("is-loading");
+      }
+      pCoverLink.hidden = false;
+      pane.dataset.hasCover = "true";
+    } else if (pCoverLink) {
+      pCoverLink.hidden = true;
+      if (pLqip) {
+        pLqip.hidden = true;
+        pLqip.removeAttribute("src");
+      }
+      pane.dataset.hasCover = "false";
+      if (!ghost) setBleed(null, { immediate });
+    }
+    if (!ghost) preview.dataset.hasCover = pane.dataset.hasCover;
+
+    if (pTitleLink) {
+      pTitleLink.textContent = text;
+      pTitleLink.href = readHref;
+    }
+
+    const data = item.querySelector(".archive-item__data");
+    const body = data?.querySelector(".archive-item__excerpt")?.cloneNode(true);
+    if (ghost) body?.querySelectorAll("img, video, iframe, figure, pre").forEach((element) => element.remove());
+    pExcerpt?.replaceChildren(...(body ? [body] : []));
+
+    const read = data?.querySelector(".archive-item__read")?.textContent?.trim() || "";
+    const parts = getItemDateParts(item);
+    if (pDate) {
+      pDate.textContent = parts.fullDate;
+      if (parts.datetime) pDate.dateTime = parts.datetime;
+      else pDate.removeAttribute("datetime");
+    }
+    if (pRead) {
+      pRead.textContent = read;
+      pRead.hidden = !read;
+    }
+    if (pReadSep) pReadSep.hidden = !(parts.fullDate && read);
+
+    const tags = data ? [...data.querySelectorAll("a.archive-item__tag[href]")] : [];
+    const albums = data ? [...data.querySelectorAll("a.archive-item__album[href]")] : [];
+    const metaNodes = [];
+    if (tags.length) {
+      const group = document.createElement("div");
+      group.className = "archive-preview__meta-group";
+      const dt = document.createElement("dt");
+      dt.className = "text-xs";
+      dt.textContent = "Tags";
+      const dd = document.createElement("dd");
+      dd.className = "archive-preview__tags";
+      tags.forEach((tag) => {
+        const link = tag.cloneNode(true);
+        link.className = "archive-preview__tag text-xs";
+        dd.append(link);
+      });
+      group.append(dt, dd);
+      metaNodes.push(group);
+    }
+    if (albums.length) {
+      const group = document.createElement("div");
+      group.className = "archive-preview__meta-group";
+      const dt = document.createElement("dt");
+      dt.className = "text-xs";
+      dt.textContent = albums.length > 1 ? "Albums" : "Album";
+      const dd = document.createElement("dd");
+      dd.className = "archive-preview__albums";
+      albums.forEach((album) => {
+        const link = document.createElement("a");
+        link.className = "archive-preview__album text-xs";
+        link.href = album.getAttribute("href") || "";
+        const label = document.createElement("span");
+        label.textContent = album.textContent.trim();
+        const arrow = document.createElement("span");
+        arrow.className = "archive-preview__album-arrow";
+        arrow.setAttribute("aria-hidden", "true");
+        arrow.textContent = "↗";
+        link.append(label, arrow);
+        dd.append(link);
+      });
+      group.append(dt, dd);
+      metaNodes.push(group);
+    }
+    const hasMeta = metaNodes.length > 0;
+    if (pMeta) {
+      pMeta.replaceChildren(...metaNodes);
+      pMeta.hidden = !hasMeta;
+    }
+    pane.dataset.hasMeta = String(hasMeta);
+    if (!ghost) preview.dataset.hasMeta = String(hasMeta);
+  }
+
+  function step(delta, { animate = true } = {}) {
+    const target = getNeighbor(delta);
+    if (!target) return false;
+    if (animate && !reducedMotion.matches) motion.navigate(target, delta);
+    else {
+      motion.reset();
+      populate(target, { immediate: true });
+    }
+    return true;
+  }
+
+  function openPreview(item) {
+    if (!item) return;
+    const alreadyOpen = preview.matches(":popover-open");
+    motion.reset();
+    populate(item, { immediate: !alreadyOpen });
+    if (!alreadyOpen) preview.showPopover();
+  }
+
+  groups.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const link = e.target.closest?.("a.archive-title");
+    const item = link?.closest?.(".archive-item");
+    if (!link || !item || !groups.contains(item)) return;
+    e.preventDefault();
+    openPreview(item);
+  });
+
+  pPrev?.addEventListener("click", (event) => step(-1, { animate: event.detail !== 0 }));
+  pNext?.addEventListener("click", (event) => step(1, { animate: event.detail !== 0 }));
+
+  preview.addEventListener("click", (e) => {
+    if (e.target.closest?.("a[href]")) {
+      setBackgroundInert(false);
+      return;
+    }
+    if (e.target.closest?.("[data-preview-content], .archive-preview__nav")) return;
+    preview.hidePopover();
+  });
+
+  preview.addEventListener("beforetoggle", (e) => {
+    const open = e.newState === "open";
+    if (open) {
+      shouldRestoreFocus = false;
+      document.getElementById("archive-topic-picker")?.hidePopover?.();
+      document.getElementById("archive-year-picker")?.hidePopover?.();
+      preview.setAttribute("aria-modal", "true");
+    } else {
+      shouldRestoreFocus = preview.contains(document.activeElement);
+      motion.close();
+      preview.removeAttribute("aria-modal");
+    }
+  });
+
+  preview.addEventListener("toggle", (e) => {
+    if (e.newState === "open") {
+      setBackgroundInert(true);
+      preview.focus({ preventScroll: true });
+    } else {
+      setBackgroundInert(false);
+      const restore = activeItem?.querySelector(".archive-title");
+      syncActiveRow(null);
+      if (shouldRestoreFocus || preview.contains(document.activeElement)) {
+        restore?.focus({ preventScroll: true });
+      }
+      shouldRestoreFocus = false;
+      activeItem = null;
+    }
+  });
+
+  preview.addEventListener("keydown", (e) => {
+    if (e.key === "Tab") {
+      const focusable = [...preview.querySelectorAll('a[href], button:not([disabled])')]
+        .filter((el) => !el.hidden && !el.closest("[hidden], [inert]") && el.tabIndex >= 0 && el.getClientRects().length);
+      const first = focusable[0];
+      const last = focusable.at(-1);
+      if (!first) {
+        e.preventDefault();
+        preview.focus({ preventScroll: true });
+      } else if (e.shiftKey && (document.activeElement === first || document.activeElement === preview)) {
+        e.preventDefault();
+        last.focus({ preventScroll: true });
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "ArrowRight" || e.key === "j") {
+      e.preventDefault();
+      step(1, { animate: false });
+    } else if (e.key === "ArrowLeft" || e.key === "k") {
+      e.preventDefault();
+      step(-1, { animate: false });
+    }
+  });
+
   page.addEventListener("gnix:archive-sliced", () => {
-    // 被按住的那一篇可能刚被切走
-    hold(null);
-    if (current?.closest(".is-sliced-out")) reset();
-    // 切片换了，行的位置也换了：下一帧再量
-    requestAnimationFrame(placeDot);
+    if (preview.matches(":popover-open")) preview.hidePopover();
   });
-  window.addEventListener("resize", placeDot, { passive: true });
-  window.addEventListener("gnix:article-font-settings-change", placeDot);
-  document.fonts?.ready.then(placeDot).catch(() => {});
 }
 
-runWhenActivated(() => {
-  initArchiveYears();
-  initArchiveTitleFit();
-  initArchiveInspector();
-  initArchiveGarden();
-  initPopoverTriggers();
-});
+function initArchiveBreadcrumb() {
+  const page = document.querySelector(".archive-page");
+  const hero = page?.querySelector(".archive-hero");
+  const breadcrumb = getNavbarBreadcrumb();
+  const groups = page ? [...page.querySelectorAll(".archive-group")] : [];
+  if (!page || !hero || !breadcrumb || !groups.length) return;
+  let frame = 0;
+  const update = () => {
+    frame = 0;
+    if (hero.getBoundingClientRect().bottom > 80) return breadcrumb.setLabel(null);
+    const line = Math.min(180, innerHeight * 0.25);
+    let cur = "";
+    for (const g of groups) {
+      if (g.classList.contains("is-sliced-out")) continue;
+      if (!cur || g.getBoundingClientRect().top <= line) {
+        const t = g.querySelector(".archive-folio__title")?.textContent?.trim() || "";
+        const y = page.dataset.year === "all" ? g.querySelector(".archive-folio__year")?.textContent?.trim() || "" : "";
+        if (t) cur = `${t.charAt(0).toUpperCase() + t.slice(1)}${y ? ` ${y}` : ""}`;
+      }
+    }
+    breadcrumb.setLabel(cur || null);
+  };
+  window.addEventListener("scroll", () => { if (!frame) frame = requestAnimationFrame(update); }, { passive: true });
+  page.addEventListener("gnix:archive-sliced", () => requestAnimationFrame(update));
+}
+
+function initArchiveTopicPicker() {
+  const picker = document.getElementById("archive-topic-picker");
+  if (!picker) return;
+  const triggers = [...document.querySelectorAll('[aria-controls="archive-topic-picker"]')];
+  const input = picker.querySelector("[data-topic-search]");
+  const clearBtn = picker.querySelector("[data-topic-clear]");
+  const tally = picker.querySelector("[data-topic-tally]");
+  const totalCount = tally?.dataset.total || tally?.textContent?.trim() || "";
+  const body = picker.querySelector(".archive-topic-picker__body");
+  const items = [...picker.querySelectorAll("[data-topic-item]")];
+  const groups = [...picker.querySelectorAll("[data-topic-group]")];
+  const empty = picker.querySelector("[data-topic-empty]");
+  const inertBg = new Set();
+  let lastTrigger = null;
+
+  const syncTriggers = (open) => {
+    triggers.forEach((t) => t.setAttribute("aria-expanded", String(open)));
+  };
+
+  triggers.forEach((t) => {
+    t.addEventListener("click", () => { lastTrigger = t; });
+  });
+
+  const applyFilter = (raw = "") => {
+    const q = raw.trim().toLowerCase();
+    picker.dataset.filtering = q ? "true" : "false";
+    if (clearBtn) clearBtn.hidden = !q;
+    let visibleTotal = 0;
+    let firstMatch = null;
+    for (const item of items) {
+      const match = !q || (item.dataset.topicName || "").includes(q);
+      item.hidden = !match;
+      delete item.dataset.topicFirst;
+      if (match) {
+        visibleTotal++;
+        if (q && !firstMatch) firstMatch = item;
+      }
+    }
+    if (firstMatch) firstMatch.dataset.topicFirst = "";
+    for (const group of groups) {
+      const visibleInGroup = group.querySelectorAll("[data-topic-item]:not([hidden])").length;
+      group.hidden = visibleInGroup === 0;
+      const countEl = group.querySelector("[data-topic-group-count]");
+      if (countEl) countEl.textContent = String(visibleInGroup).padStart(2, "0");
+    }
+    if (tally && totalCount) tally.textContent = q ? `${visibleTotal} / ${totalCount}` : totalCount;
+    if (empty) empty.hidden = visibleTotal > 0;
+  };
+
+  const setBackgroundInert = (active) => {
+    if (active) {
+      for (let node = picker; node && node !== document.body; node = node.parentElement) {
+        const parent = node.parentElement;
+        if (!parent) break;
+        for (const sibling of parent.children) {
+          if (sibling === node || sibling.inert || sibling.matches("script, style, link")) continue;
+          inertBg.add(sibling);
+          sibling.inert = true;
+        }
+      }
+    } else {
+      for (const el of inertBg) el.inert = false;
+      inertBg.clear();
+    }
+  };
+
+  picker.addEventListener("beforetoggle", (e) => {
+    const open = e.newState === "open";
+    syncTriggers(open);
+    if (open) {
+      document.getElementById("archive-preview-popover")?.hidePopover?.();
+      document.getElementById("archive-year-picker")?.hidePopover?.();
+      picker.setAttribute("aria-modal", "true");
+      setBackgroundInert(true);
+    } else {
+      setBackgroundInert(false);
+      picker.removeAttribute("aria-modal");
+      if (picker.contains(document.activeElement)) {
+        (lastTrigger || triggers[0])?.focus({ preventScroll: true });
+      }
+    }
+  });
+
+  picker.addEventListener("toggle", (e) => {
+    const open = e.newState === "open";
+    syncTriggers(open);
+    if (open) {
+      if (body) body.scrollTop = 0;
+      if (input) {
+        input.value = "";
+        applyFilter("");
+        if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
+          requestAnimationFrame(() => input.focus({ preventScroll: true }));
+        } else {
+          picker.focus({ preventScroll: true });
+        }
+      }
+    } else if (input && input.value) {
+      input.value = "";
+      applyFilter("");
+    }
+  });
+
+  input?.addEventListener("input", () => applyFilter(input.value));
+  clearBtn?.addEventListener("click", () => {
+    if (!input) return;
+    input.value = "";
+    applyFilter("");
+    input.focus({ preventScroll: true });
+  });
+
+  picker.addEventListener("keydown", (e) => {
+    if (e.key === "Tab") {
+      const focusable = [...picker.querySelectorAll('a[href], button:not([disabled]), input:not([disabled])')]
+        .filter((el) => !el.hidden && !el.closest("[hidden]") && el.tabIndex >= 0 && el.getClientRects().length);
+      const first = focusable[0], last = focusable.at(-1);
+      if (!first) {
+        e.preventDefault();
+        picker.focus({ preventScroll: true });
+      } else if (e.shiftKey && (document.activeElement === first || document.activeElement === picker)) {
+        e.preventDefault();
+        last.focus({ preventScroll: true });
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    if (document.activeElement === input) {
+      if (e.key === "Enter") {
+        const first = picker.querySelector("[data-topic-item]:not([hidden])");
+        if (first?.href) {
+          e.preventDefault();
+          location.assign(first.href);
+        }
+      } else if (e.key === "ArrowDown") {
+        const first = picker.querySelector("[data-topic-item]:not([hidden])");
+        if (first) {
+          e.preventDefault();
+          first.focus({ preventScroll: true });
+        }
+      } else if (e.key === "Escape" && input.value) {
+        e.preventDefault();
+        e.stopPropagation();
+        input.value = "";
+        applyFilter("");
+      }
+      return;
+    }
+
+    const activeTopic = document.activeElement?.closest?.("[data-topic-item]");
+    if (activeTopic && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      const visible = items.filter((el) => !el.hidden && !el.closest("[hidden]"));
+      const idx = visible.indexOf(activeTopic);
+      if (idx === -1) return;
+      e.preventDefault();
+      if (e.key === "ArrowDown") {
+        visible[(idx + 1) % visible.length]?.focus({ preventScroll: true });
+      } else if (idx === 0 && input) {
+        input.focus({ preventScroll: true });
+      } else {
+        visible[(idx - 1 + visible.length) % visible.length]?.focus({ preventScroll: true });
+      }
+    }
+  });
+
+  syncTriggers(picker.matches(":popover-open"));
+}
+
+runWhenActivated(() => { initArchiveYears(); initArchiveTopicPicker(); initArchivePreview(); initArchiveGarden(); initArchiveBreadcrumb(); });

@@ -27,27 +27,90 @@ Support multiple light and dark themes:
 
 ## Components
 
+### Annotation popovers
+
+Revisits, footnotes and wiki-link previews share the paper-card UI in
+`source/js/components/annotation-popover.js` and `source/css/annotation-popover.css`.
+The shared component owns card structure, anchored positioning, card decks,
+sheet headers and scroll locking; each feature keeps its own triggers and content.
+
+```js
+import { createAnnotationPopover, positionAnnotationPopover } from "./components/annotation-popover.js";
+
+const preview = createAnnotationPopover({ variant: "preview", onClose: closePreview });
+preview.title.textContent = title;
+preview.title.hidden = false;
+preview.body.textContent = excerpt;
+document.body.append(preview.element);
+preview.element.showPopover();
+positionAnnotationPopover(preview.element, link, { preferredPlacement: "top" });
+```
+
+`prepareAnnotationPopover(element, { sheetTitle, closeLabel, onClose })` reuses
+server-rendered cards or wraps a footnote's existing nodes without cloning its
+links. The `note` variant retains the full, scrollable body; `preview` limits the
+title to two lines and the body to three. Set `data-sheet="true"` for the shared
+bottom sheet and pair `setAnnotationSheetLock(element, true)` on open with
+`setAnnotationSheetLock(element, false)` on every close path. Article assets load
+and preload the component automatically.
+
+### Image groups
+
+Use an `image-group` fence for a horizontal photo sheet. `rows` fixes the
+number of rows, while each row packs photographs by their natural widths.
+Rows scroll together horizontally without aligning columns or adding gaps
+to compensate for narrower images.
+Images and captions render at build time, including responsive sources and
+placeholders, so the sheet also works without JavaScript.
+
+````markdown
+```image-group rows=2 mobile-rows=1 gap=0.75rem label="旅行照片"
+![山间步道](https://example.com/trail.jpg)
+![湖边](https://example.com/lake.jpg)
+![远山](https://example.com/mountains.jpg)
+![树林](https://example.com/forest.jpg)
+![日落](https://example.com/sunset.jpg)
+![夜色](https://example.com/night.jpg)
+```
+````
+
+| Option | Behavior |
+| --- | --- |
+| `rows` | Visible rows; defaults to 1. Each row packs images left to right; rows follow source order and share one scroller. Rows take precedence over columns. |
+| `mobile-rows` | Rows when the group is 480px wide or narrower; defaults to 1. |
+| `columns` (or `cols`) | Opt into a fixed-column grid when `rows` is omitted. |
+| `mobile-columns` | Narrow-screen columns for an explicit grid; defaults to 1. |
+| `height` | Image height on wide screens, e.g. `240px`; otherwise it adapts to the row count. Narrow screens use a bounded height. |
+| `gap` | Space between images, e.g. `12px` or `0.75rem`. |
+| `label` | Accessible name; quote labels containing spaces. |
+
+Only Markdown images, blank lines, and image reference definitions are accepted
+inside the fence. Counts must be integers from 1 to 100; fewer images use fewer
+rows to avoid empty space. Invalid content or options produce a build error
+with the source path. Images retain their full composition and transparent
+empty space. No custom HTML or explicit script tag is needed in articles.
+
+Captions appear inside the photograph near its bottom on hover or keyboard
+focus, over a gradient, matching the original Image Group treatment. Escape
+dismisses a caption. Touch readers can tap an image and read its caption in
+the fullscreen preview. Left/Right and Home/End scroll a focused sheet; arrow
+keys and touch swipes navigate the preview. Escape closes the preview and
+restores focus. Image groups have no footer, navigation controls or autoplay.
+
 ### Mermaid diagrams
 
-Mermaid fences render at build time as inline SVG using
-[agentic-mermaid](https://github.com/adewale/agentic-mermaid), requiring Node.js
-22 or later. Diagrams inherit the site's colors and fonts and retain the
-pan, zoom and copy controls. The fullscreen-preview button opens a viewport-sized
-dialog with the same controls. Escape or the close button returns to the article
-and restores its previous zoom and pan; inside the preview, arrow keys pan,
-`+` / `-` zoom and `0` resets the view. Gantt, pie, mindmap and Git graphs can now render
-at build time alongside flowcharts, sequence diagrams, class diagrams and ER
-diagrams.
+Mermaid fences render at build time as inline SVG with
+[Pele](https://pele.run/), requiring Node.js 22 or later. Diagrams inherit the
+site's colors and fonts. The browser only handles pan, zoom, source copying and
+fullscreen previews; no diagram-rendering runtime is loaded.
 
-`markdown_exit.mermaid_options.render` passes options through to
-`agentic-mermaid` (for example `style`, `padding` or `font`). The defaults use a
-transparent background, theme CSS variables and no external font imports.
-Unsupported syntax or renderer errors produce a warning and fall back to
-browser-side Mermaid; set `markdown_exit.mermaid_options.fallback: false` to
-display the source as a code block instead.
+The fullscreen button opens a native dialog with the same controls. Escape or
+the close button returns to the page and restores its previous view. Inside the
+preview, arrow keys pan, `+` / `-` zoom and `0` resets the view.
 
-Cached SVGs from the previous renderer remain styled. Regenerate cached
-Markdown in Hexo's database to render existing posts with agentic-mermaid.
+`markdown_exit.mermaid_options.render` passes options through to Pele. Defaults
+use theme fonts and responsive SVGs. Rendering failures stop generation with
+the diagram type and source path; there is no browser-side Mermaid fallback.
 
 ### Responsive images and metadata cache
 
@@ -108,9 +171,13 @@ image markup to appear; the metadata cache can be retained across that rebuild.
 ## Links
 
 - Change log: http://vluv.space/change
-- Live Preview for Markdown: http://vluv.space/test_markdown/
-- Live Preview for Components: https://vluv.space/test_components/
-- Live Preview for Flavoured Markdown & HTML Element: https://vluv.space/test_flavored_md/
+- Labs: https://vluv.space/labs/
+- Markdown: https://vluv.space/labs/markdown/
+- Shiki: https://vluv.space/labs/shiki/
+- pele/mermaid: https://vluv.space/labs/mermaid/
+- Components: https://vluv.space/labs/components/
+- Flavoured Markdown & HTML Elements: https://vluv.space/labs/elements/
+- RaTeX: https://vluv.space/labs/math/
 
 
 ## Credit

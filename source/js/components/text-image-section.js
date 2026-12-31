@@ -62,7 +62,7 @@ class TextImageSection extends HTMLElement {
         font-family: var(--ti-font-family, inherit);
         font-size: var(--ti-font-size, inherit);
         color: var(--ti-color, inherit);
-        line-height: var(--type-paragraph-leading, 1.7);
+        line-height: var(--prose-leading, 1.72);
       }
 
       text-image-section > .ti-figure {

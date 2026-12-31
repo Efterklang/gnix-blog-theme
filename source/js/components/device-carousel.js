@@ -170,7 +170,7 @@ class DeviceCarousel extends HTMLElement {
       }
 
       .showcase-label {
-        font-size: var(--type-caption-size);
+        font-size: var(--text-xs);
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.1em;
@@ -198,7 +198,7 @@ class DeviceCarousel extends HTMLElement {
 
       .showcase-meta {
         font-family: var(--font-mono, 'Maple Mono', 'Fira Code', monospace);
-        font-size: var(--type-caption-size);
+        font-size: var(--text-xs);
         color: var(--sub-text-color, #bac4de);
         padding: 0.5rem 0.75rem;
         background: var(--mantle, #181825);

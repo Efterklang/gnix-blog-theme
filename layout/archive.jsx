@@ -1,9 +1,13 @@
+const { renderToStaticMarkup } = require("inferno-server");
 const { Component, isValidDate, parseISO, formatMonthDay } = require("../include/util/common");
+const { escapeHTML } = require("../include/util/text");
 const ArticleMedia = require("./common/article_media");
+const ArchiveYearPicker = require("./common/archive_year_picker");
 const { Icon } = require("../include/util/lucide");
 const { filterByLanguage, getDefaultLanguageKey } = require("../include/util/i18n");
 const { isEncrypted } = require("../include/hexo/encrypt");
 const { withImageParams } = require("../include/util/image");
+const { getPostAlbums } = require("../include/util/gallery");
 
 const COMMON_TOPIC_LIMIT = 12;
 // 城市标签：中文名与拼音都认，大小写不敏感；新城市直接往这里加
@@ -89,9 +93,68 @@ function groupPostsBySeason(posts) {
   }, []);
 }
 
-function getTopicTags(siteTags, page, config, helper) {
+const siteArchiveCache = new WeakMap();
+
+function getSiteArchiveStats(site, langKey, config, helper) {
+  if (!site) return null;
+  let perLang = siteArchiveCache.get(site);
+  if (!perLang) {
+    perLang = new Map();
+    siteArchiveCache.set(site, perLang);
+  }
+  const cacheKey = langKey || "";
+  if (perLang.has(cacheKey)) return perLang.get(cacheKey);
+
+  const i18nEnabled = helper.is_i18n_enabled();
+  const sitePosts = collectPosts(i18nEnabled ? filterByLanguage(site.posts, langKey, config || {}) : site.posts);
+  const publicPostCount = sitePosts.filter((post) => !isEncrypted(post)).length;
+
+  const baseTopicTags = collectTags(site.tags)
+    .map((tag) => {
+      if (!tag?.length) return null;
+      const posts = i18nEnabled ? filterByLanguage(tag.posts, langKey, config || {}) : tag.posts;
+      const count = posts?.length || 0;
+      if (!count) return null;
+      return {
+        name: tag.name,
+        count,
+        url: helper.localized_tag_url(tag, langKey),
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+
+  let sharedGarden = perLang.get("__garden__");
+  if (!sharedGarden) {
+    const gardenPosts = collectPosts(i18nEnabled ? filterByLanguage(site.posts, getDefaultLanguageKey(config), config || {}) : site.posts)
+      .filter((post) => isEncrypted(post))
+      .sort((a, b) => b.date.valueOf() - a.date.valueOf());
+    const gardenBlob = gardenPosts.length
+      ? helper.encrypt_payload(
+          JSON.stringify(
+            gardenPosts.map((post) => {
+              const parts = getPostDateParts(post.date, helper.date_xml, helper.date);
+              return { title: post.title, url: helper.url_for(post.link || post.path), date: `${parts.label}, ${post.date.year()}`, dateXml: parts.xml };
+            }),
+          ),
+        )
+      : null;
+    sharedGarden = { gardenCount: gardenPosts.length, gardenBlob };
+    perLang.set("__garden__", sharedGarden);
+  }
+
+  const entry = { publicPostCount, baseTopicTags, ...sharedGarden };
+  perLang.set(cacheKey, entry);
+  return entry;
+}
+
+function getTopicTags(siteTags, page, config, helper, site) {
   const langKey = helper.language_key(page);
   const currentTag = page.tag;
+  const cached = getSiteArchiveStats(site, langKey, config, helper);
+  if (cached) {
+    return cached.baseTopicTags.map((tag) => ({ ...tag, current: currentTag === tag.name }));
+  }
 
   return collectTags(siteTags)
     .map((tag) => {
@@ -128,74 +191,15 @@ function getPostTags(post, tagUrl) {
     .map((tag) => ({ name: tag.name, url: tagUrl(tag) }));
 }
 
-const TITLE_FIT_SCRIPT = `(function() {
-  function fit() {
-    var page = document.querySelector(".archive-page");
-    var title = page && page.querySelector(".archive-watermark");
-    var box = page && (page.querySelector(".archive-hero__title") || page.querySelector(".archive-hero"));
-    if (!title || !box) return;
-    var style = getComputedStyle(box);
-    var narrow = window.innerWidth < 1024;
-    // 窄屏上刊头注记换到标题下方横排（见 archive.css），不再占标题那一行的宽度
-    var notes = narrow ? null : page.querySelector(".archive-masthead");
-    var available = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - (notes ? notes.getBoundingClientRect().width + parseFloat(getComputedStyle(notes).marginLeft) : 0);
-    if (available <= 0) return;
-    title.style.fontSize = "100px";
-    var range = document.createRange();
-    range.selectNodeContents(title);
-    var ink = range.getBoundingClientRect().width / 100;
-    var gutter = parseFloat(getComputedStyle(page).getPropertyValue("--grid-gutter")) || 24;
-    var share = narrow ? 1 : (5 * (available - 7 * gutter) / 8 + 4 * gutter) / available;
-    title.style.fontSize = ink > 0 ? Math.min(available * share / ink, window.innerHeight * 0.36) + "px" : "";
-    var masthead = page.querySelector(".archive-masthead");
-    if (masthead && narrow) {
-      masthead.style.fontSize = "";
-      masthead.style.marginTop = "";
-    }
-    // 桌面：刊头注记锁在大字右侧，高度严格等于大写 A 的字高（cap height）——
-    // 用 canvas 量出当前字号下「A」在基线以上的高度；最长的一柱按比例缩放到正好这么长；
-    // 再借一枚贴在基线上的零高探针，把注记的顶边对齐到大写字母的顶线
-    if (notes) {
-      var word = title.querySelector(".archive-watermark__word");
-      var probe = word && word.querySelector(".archive-watermark__baseline");
-      if (word && !probe) {
-        probe = document.createElement("span");
-        probe.className = "archive-watermark__baseline";
-        probe.setAttribute("aria-hidden", "true");
-        word.appendChild(probe);
-      }
-      var ws = getComputedStyle(word || title);
-      var canvas = fit.canvas || (fit.canvas = document.createElement("canvas"));
-      var ctx = canvas.getContext("2d");
-      ctx.font = ws.fontStyle + " " + ws.fontWeight + " " + ws.fontSize + " " + ws.fontFamily;
-      var cap = ctx.measureText("A").actualBoundingBoxAscent || parseFloat(ws.fontSize) * 0.72;
-      var REF = 11;
-      notes.style.fontSize = REF + "px";
-      notes.style.marginTop = "0px";
-      var cols = notes.children;
-      var tallest = 0;
-      for (var i = 0; i < cols.length; i++) tallest = Math.max(tallest, cols[i].getBoundingClientRect().height);
-      if (tallest > 0) notes.style.fontSize = Math.max(6, (REF * cap) / tallest) + "px";
-      if (probe) {
-        var holder = notes.parentElement;
-        var holderTop = holder.getBoundingClientRect().top + parseFloat(getComputedStyle(holder).paddingTop);
-        notes.style.marginTop = probe.getBoundingClientRect().top - cap - holderTop + "px";
-      }
-    }
-  }
-  window.__gnixFitArchiveTitle = fit;
-  fit();
-  fit();
-})();`;
-
 // 季节组：迁移为带微小序列计数的标题风格（如 Autumn / 02）
-function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, formatReadTime, coverSrc, tagUrl, url_for, date_xml, date }) {
+function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, formatReadTime, coverInfo, tagUrl, albumsFor, url_for, date_xml, date }) {
   const countStr = String(posts.length).padStart(2, "0");
   return (
     <section id={sectionId} class={`archive-group ${marker}`} data-years={years} aria-labelledby={`${sectionId}-title`}>
       <h2 id={`${sectionId}-title`} class="archive-group__header">
-        <a class="archive-group__link archive-folio" href={`#${sectionId}`} aria-label={`${title} ${yearLabel}`}>
+        <a class="archive-group__link archive-folio text-xs" href={`#${sectionId}`} aria-label={`${title} ${yearLabel}`}>
           <span class="archive-folio__title">{title}</span>
+          <span class="archive-folio__year">{yearLabel}</span>
           <span class="archive-folio__sep">/</span>
           <span class="archive-folio__count">{countStr}</span>
         </a>
@@ -205,6 +209,7 @@ function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, 
           const postDate = getPostDateParts(post.date, date_xml, date);
           const excerpt = post.excerpt ? post.excerpt.trim() : null;
           const readMinutes = excerpt ? estimateReadMinutes(post._content) : 0;
+          const media = coverInfo(post.cover);
           return (
             <ArticleMedia
               key={post.path}
@@ -212,9 +217,13 @@ function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, 
               title={post.title}
               date={postDate.label}
               dateXml={postDate.xml}
+              year={post.date.year()}
               excerpt={excerpt}
-              cover={coverSrc(post.cover)}
+              cover={media.src}
+              coverBleed={media.bleed}
+              coverBleedSoft={media.soft}
               tags={getPostTags(post, tagUrl)}
+              albums={albumsFor(post)}
               readTime={readMinutes ? formatReadTime(readMinutes) : null}
             />
           );
@@ -224,76 +233,198 @@ function renderSeasonGroup({ posts, title, yearLabel, years, marker, sectionId, 
   );
 }
 
-function renderTopicItem(tag, index) {
+function renderTopicItem(tag, { variant = "row" } = {}) {
+  const sizeClass = variant === "primary" ? "text-base" : "text-sm";
   return (
-    <a key={tag.url} class="archive-topic-list__item" style={`--i:${index}`} href={tag.url} aria-current={tag.current ? "page" : null}>
-      <span class="archive-topic-list__name">{tag.name}</span>
-      <span class="archive-topic-list__count">{tag.count}</span>
+    <a
+      key={tag.url}
+      class={`archive-topic__item archive-topic__item--${variant} ${sizeClass}`}
+      data-topic-item
+      data-topic-name={String(tag.name).toLowerCase()}
+      href={tag.url}
+      aria-current={tag.current ? "page" : null}
+    >
+      <span class="archive-topic__lead">
+        <span class="archive-topic__dot" aria-hidden="true"></span>
+        <span class="archive-topic__name">{tag.name}</span>
+      </span>
+      <span class="archive-topic__count text-xs">{tag.count}</span>
     </a>
   );
 }
 
-function renderTopicPicker({ tags: allTags, allPosts, topicListLabel, closeLabel, commonLabel, cityLabel, restLabel }) {
+function renderTopicPickerShell({ tags: allTags, allPosts, topicListLabel, closeLabel, filterLabel, emptyLabel, commonLabel, cityLabel, restLabel }) {
   const cities = allTags.filter((tag) => isCityTag(tag.name)).sort((a, b) => b.count - a.count || String(a.name).localeCompare(String(b.name)));
   const tags = allTags.filter((tag) => !isCityTag(tag.name));
   const byCount = [...tags].sort((a, b) => b.count - a.count || String(a.name).localeCompare(String(b.name)));
   const common = byCount.slice(0, COMMON_TOPIC_LIMIT);
   const commonNames = new Set(common.map((tag) => tag.name));
   const rest = tags.filter((tag) => !commonNames.has(tag.name));
-  const base = allPosts ? 1 : 0;
+  let bandIndex = 0;
 
   return (
-    <div id="archive-topic-picker" class="archive-topic-picker" popover="auto">
-      <div class="archive-topic-picker__body">
-        <header class="archive-topic-picker__head">
-          <h2 class="archive-topic-picker__title archive-micro">{topicListLabel}</h2>
-          <button type="button" class="archive-topic-picker__close" popovertarget="archive-topic-picker" popovertargetaction="hide" aria-label={closeLabel}>
-            <Icon name="x" size={18} />
-          </button>
-        </header>
-        <nav class="archive-topic-list" aria-label={topicListLabel}>
-          <h3 class="archive-topic-list__band archive-micro">{commonLabel}</h3>
+    <div class="archive-topic-picker__shell">
+      <header class="archive-topic-picker__head">
+        <div class="archive-topic-picker__heading">
+          <h2 class="archive-topic-picker__title text-2xl">{topicListLabel}</h2>
+          <span class="archive-topic-picker__tally text-xs" data-topic-tally data-total={String(allTags.length)}>
+            {allTags.length}
+          </span>
+        </div>
+        <div class="archive-topic-picker__actions">
           {allPosts ? (
-            <a class="archive-topic-list__item archive-topic-list__item--all" style="--i:0" href={allPosts.url} aria-current={allPosts.current ? "page" : null}>
-              <span class="archive-topic-list__name">{allPosts.name}</span>
-              <span class="archive-topic-list__count">{allPosts.count}</span>
+            <a class="archive-topic-picker__all text-xs" href={allPosts.url} aria-current={allPosts.current ? "page" : null}>
+              <span>{allPosts.name}</span>
+              <span class="archive-topic__count text-xs">{allPosts.count}</span>
             </a>
           ) : null}
-          {common.map((tag, index) => renderTopicItem(tag, base + index))}
-          {cities.length ? <h3 class="archive-topic-list__band archive-micro">{cityLabel}</h3> : null}
-          {cities.map((tag, index) => renderTopicItem(tag, base + common.length + index))}
-          {rest.length ? <h3 class="archive-topic-list__band archive-micro">{restLabel}</h3> : null}
-          {rest.map((tag, index) => renderTopicItem(tag, base + common.length + cities.length + index))}
-        </nav>
+          <button
+            type="button"
+            class="archive-topic-picker__close"
+            popovertarget="archive-topic-picker"
+            popovertargetaction="hide"
+            aria-label={closeLabel}
+          >
+            <Icon name="x" size={18} />
+          </button>
+        </div>
+      </header>
+
+      <div class="archive-topic-picker__filter">
+        <Icon name="search" size={15} class="archive-topic-picker__search-icon" />
+        <input
+          type="search"
+          class="archive-topic-picker__search text-lg"
+          data-topic-search
+          placeholder={filterLabel}
+          aria-label={filterLabel}
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button type="button" class="archive-topic-picker__clear" data-topic-clear aria-label={closeLabel} hidden>
+          <Icon name="x" size={14} />
+        </button>
       </div>
+
+      <nav class="archive-topic-picker__body" aria-label={topicListLabel}>
+        {common.length ? (
+          <section
+            class="archive-topic-picker__section archive-topic-picker__section--primary"
+            style={`--band:${bandIndex++}`}
+            data-topic-group
+            aria-label={commonLabel}
+          >
+            <header class="archive-topic-picker__section-head">
+              <h3 class="archive-topic-picker__label text-xs">{commonLabel}</h3>
+              <span class="archive-topic-picker__section-count text-xs" data-topic-group-count>
+                {String(common.length).padStart(2, "0")}
+              </span>
+            </header>
+            <div class="archive-topic-picker__grid archive-topic-picker__grid--primary">
+              {common.map((tag) => renderTopicItem(tag, { variant: "primary" }))}
+            </div>
+          </section>
+        ) : null}
+
+        {cities.length ? (
+          <section
+            class="archive-topic-picker__section archive-topic-picker__section--cities"
+            style={`--band:${bandIndex++}`}
+            data-topic-group
+            aria-label={cityLabel}
+          >
+            <header class="archive-topic-picker__section-head">
+              <h3 class="archive-topic-picker__label text-xs">{cityLabel}</h3>
+              <span class="archive-topic-picker__section-count text-xs" data-topic-group-count>
+                {String(cities.length).padStart(2, "0")}
+              </span>
+            </header>
+            <div class="archive-topic-picker__chips">{cities.map((tag) => renderTopicItem(tag, { variant: "chip" }))}</div>
+          </section>
+        ) : null}
+
+        {rest.length ? (
+          <section
+            class="archive-topic-picker__section archive-topic-picker__section--rest"
+            style={`--band:${bandIndex++}`}
+            data-topic-group
+            aria-label={restLabel}
+          >
+            <header class="archive-topic-picker__section-head">
+              <h3 class="archive-topic-picker__label text-xs">{restLabel}</h3>
+              <span class="archive-topic-picker__section-count text-xs" data-topic-group-count>
+                {String(rest.length).padStart(2, "0")}
+              </span>
+            </header>
+            <div class="archive-topic-picker__grid archive-topic-picker__grid--compact">
+              {rest.map((tag) => renderTopicItem(tag, { variant: "row" }))}
+            </div>
+          </section>
+        ) : null}
+
+        <p class="archive-topic-picker__empty text-sm" data-topic-empty hidden>
+          {emptyLabel}
+        </p>
+      </nav>
     </div>
   );
 }
 
-function renderGarden({ title, count, placeholder, unlockLabel, lockLabel, errorLabel, blob }) {
+function renderTopicPicker(opts, stats, currentTag) {
+  if (stats) {
+    if (!stats.topicPickerBaseHtml) {
+      stats.topicPickerBaseHtml = renderToStaticMarkup(
+        renderTopicPickerShell({
+          ...opts,
+          tags: stats.baseTopicTags,
+          allPosts: opts.allPosts ? { ...opts.allPosts, current: false } : null,
+        }),
+      );
+    }
+    let html = stats.topicPickerBaseHtml;
+    if (!currentTag) {
+      html = html.replace('class="archive-topic-picker__all text-xs"', 'class="archive-topic-picker__all text-xs" aria-current="page"');
+    } else {
+      const marker = `data-topic-name="${escapeHTML(String(currentTag).toLowerCase())}"`;
+      html = html.replace(marker, `${marker} aria-current="page"`);
+    }
+    return (
+      <div
+        id="archive-topic-picker"
+        class="archive-topic-picker"
+        popover="auto"
+        role="dialog"
+        tabindex="-1"
+        aria-label={opts.topicListLabel}
+        dangerouslySetInnerHTML={{ __html: html }}
+      ></div>
+    );
+  }
+  return (
+    <div id="archive-topic-picker" class="archive-topic-picker" popover="auto" role="dialog" tabindex="-1" aria-label={opts.topicListLabel}>
+      {renderTopicPickerShell(opts)}
+    </div>
+  );
+}
+
+function renderGarden({ title, placeholder, unlockLabel, errorLabel, blob }) {
   return (
     <section id="archive-garden" class="archive-garden" data-state="locked" aria-label={title}>
-      <header class="archive-garden__header">
-        <span class="archive-garden__count">{count}</span>
-      </header>
       <form class="gate archive-garden__gate" autocomplete="off">
         <div class="gate__field">
-          <span class="gate__mark" aria-hidden="true">
+          <span class="gate__mark text-xs" aria-hidden="true">
             ✳
           </span>
-          <input class="gate__input" type="password" name="password" placeholder={placeholder} aria-label={placeholder} enterkeyhint="done" autocomplete="off" />
-          <button class="gate__submit" type="submit">
+          <input class="gate__input text-base" type="password" name="password" placeholder={placeholder} aria-label={placeholder} enterkeyhint="done" autocomplete="current-password" required />
+          <button class="gate__submit text-xs" type="submit">
             {unlockLabel}
           </button>
         </div>
-        <p class="gate__error" role="alert">
+        <p class="gate__error text-xs" role="alert">
           {errorLabel}
         </p>
       </form>
       <div class="archive-garden__list"></div>
-      <button class="archive-garden__lock archive-micro" type="button">
-        {lockLabel}
-      </button>
       <div class="encrypted-data" hidden>
         {blob}
       </div>
@@ -311,44 +442,37 @@ module.exports = class extends Component {
     const visiblePosts = collectPosts(page.posts).filter((post) => !isEncrypted(post));
     const totalVisiblePosts = visiblePosts.length;
 
-    const sitePosts = collectPosts(helper.is_i18n_enabled() ? filterByLanguage(site?.posts, langKey, config || {}) : site?.posts);
-    const publicPostCount = sitePosts.filter((post) => !isEncrypted(post)).length;
-
-    const gardenPosts = collectPosts(helper.is_i18n_enabled() ? filterByLanguage(site?.posts, getDefaultLanguageKey(config), config || {}) : site?.posts)
-      .filter((post) => isEncrypted(post))
-      .sort((a, b) => b.date.valueOf() - a.date.valueOf());
+    const stats = getSiteArchiveStats(site, langKey, config, helper);
+    const publicPostCount = stats ? stats.publicPostCount : 0;
+    const gardenCount = stats ? stats.gardenCount : 0;
+    const gardenBlob = stats ? stats.gardenBlob : null;
 
     const groups = groupPostsBySeason(visiblePosts);
-    const topicTags = getTopicTags(site?.tags, page, config, helper);
+    const topicTags = getTopicTags(site?.tags, page, config, helper, site);
 
     const yearCounts = new Map();
     for (const post of visiblePosts) yearCounts.set(post.date.year(), (yearCounts.get(post.date.year()) || 0) + 1);
     const archiveYears = [...yearCounts].map(([year, count]) => ({ year, count })).sort((a, b) => b.year - a.year);
-    const yearList = archiveYears.map(({ year }) => year);
+    const yearList = archiveYears.map(({ year }) => String(year));
     const buildYear = String(new Date().getFullYear());
     const defaultYearIndex = Math.max(0, yearList.indexOf(yearList.includes(buildYear) ? buildYear : yearList[0]));
+    const defaultYear = yearList[defaultYearIndex];
+    const hasYearSwitcher = !isTagPage && archiveYears.length > 1;
 
     const writingsWord = totalVisiblePosts === 1 ? "writing" : "writings";
-    const topicsWord = topicTags.length === 1 ? "topic" : "topics";
-    const gardenCountLabel = `${gardenPosts.length} ${helper._p("archive.writing", gardenPosts.length)}`;
+    const gardenCountLabel = `${gardenCount} ${gardenCount === 1 ? "writing" : "writings"}`;
     const formatReadTime = (minutes) => `${minutes} min`;
 
-    const coverSrc = (cover) => {
-      if (!cover) return null;
-      const src = url_for(cover);
-      return helper.image_resize_supported(src) ? withImageParams(src, { w: 900 }) : src;
+    const coverInfo = (cover) => {
+      if (!cover) return { src: null, bleed: null, soft: false };
+      const raw = url_for(cover);
+      const canResize = helper.image_resize_supported(raw);
+      const src = canResize ? withImageParams(raw, { w: 1200 }) : raw;
+      const meta = typeof helper.image_metadata === "function" ? helper.image_metadata(raw) : null;
+      if (meta?.dataURL) return { src, bleed: meta.dataURL, soft: false };
+      if (canResize) return { src, bleed: withImageParams(raw, { w: 48, q: 35 }), soft: true };
+      return { src, bleed: src, soft: true };
     };
-
-    const gardenBlob = gardenPosts.length
-      ? helper.encrypt_payload(
-          JSON.stringify(
-            gardenPosts.map((post) => {
-              const parts = getPostDateParts(post.date, date_xml, date);
-              return { title: post.title, url: url_for(post.link || post.path), date: `${parts.label}, ${post.date.year()}`, dateXml: parts.xml };
-            }),
-          ),
-        )
-      : null;
 
     const articleList = groups.map((group) =>
       renderSeasonGroup({
@@ -359,8 +483,9 @@ module.exports = class extends Component {
         marker: group.season.toLowerCase(),
         sectionId: getSectionId(group),
         formatReadTime,
-        coverSrc,
+        coverInfo,
         tagUrl: (tag) => helper.localized_tag_url(tag, helper.language_key(page)),
+        albumsFor: (post) => getPostAlbums(post, site?.data?.gallery, helper, page),
         url_for,
         date_xml,
         date,
@@ -368,88 +493,176 @@ module.exports = class extends Component {
     );
 
     return (
-      <main class="archive-page" data-view="archive">
+      <main class="archive-page" data-view="archive" data-garden-unlocked="false" data-year={hasYearSwitcher ? defaultYear : "all"}>
         <div class="archive-hero">
           <div class="archive-hero__title">
-            <h1 id="archive-title" class="archive-watermark" data-garden-title="Secret Archive 🫥">
+            <h1 id="archive-title" class="archive-watermark text-3xl" data-garden-title="Secret Archive">
               <span class="archive-watermark__word">{ARCHIVE_TITLE}</span>
-              {!isTagPage && archiveYears.length > 1 ? (
+              {gardenBlob ? (
+                <span class="archive-watermark__mark text-base" aria-hidden="true">
+                  ✳
+                </span>
+              ) : null}
+              {hasYearSwitcher ? (
                 <button
                   type="button"
-                  class="archive-year"
+                  class="archive-year text-lg"
                   data-year-counts={archiveYears.map(({ year, count }) => `${year}:${count}`).join(" ")}
+                  data-total-count={String(totalVisiblePosts)}
                   data-switch-label={helper.__("archive.year_switch")}
-                  aria-label={`${yearList[defaultYearIndex]} ${helper.__("archive.year_switch")}`}
+                  aria-haspopup="dialog"
+                  aria-expanded="false"
+                  aria-controls="archive-year-picker"
+                  aria-label={`${defaultYear} ${helper.__("archive.year_switch")}`}
                 >
-                  <span class="archive-year__value">{`’${String(yearList[defaultYearIndex]).slice(-2)}`}</span>
+                  <span class="archive-year__value">{`’${defaultYear.slice(-2)}`}</span>
                 </button>
               ) : null}
             </h1>
 
-            {/* 刊头注记：完全独立的两列纵排，间距舒适 */}
-            <div class="archive-masthead">
-              <p class="archive-masthead__col archive-masthead__stat">
+            {/* 刊头注记：公开归档与秘密归档共用同一基线与右侧操作区 */}
+            <div class="archive-masthead text-sm">
+              <p class="archive-masthead__col archive-masthead__stat archive-masthead__stat--public">
                 {isTagPage ? <span class="archive-masthead__subject">{page.tag} </span> : null}
                 <span class="archive-masthead__count">
                   <span data-archive-count>{totalVisiblePosts}</span> <span data-archive-count-word>{writingsWord}</span>
                 </span>
               </p>
-              <button
-                type="button"
-                class="archive-masthead__col archive-masthead__topics"
-                popovertarget="archive-topic-picker"
-                aria-expanded="false"
-                aria-controls="archive-topic-picker"
-                aria-label={`${topicTags.length} ${topicsWord}`}
-              >
-                <span class="archive-masthead__count">{topicTags.length}</span> {topicsWord}
-              </button>
+              {gardenBlob ? <p class="archive-masthead__col archive-masthead__stat archive-masthead__stat--garden">{gardenCountLabel}</p> : null}
+              {gardenBlob ? (
+                <div class="archive-masthead__controls">
+                  <button
+                    type="button"
+                    class="archive-garden-action archive-garden-action--lock text-sm"
+                    data-garden-lock
+                    title={helper.__("encrypt.garden_lock")}
+                    aria-label={helper.__("encrypt.garden_lock")}
+                    hidden
+                  >
+                    <Icon name="lock" size={13} />
+                    <span>{helper.__("encrypt.garden_lock")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="archive-garden-action archive-garden-action--back text-sm"
+                    data-garden-exit
+                    title={ARCHIVE_TITLE}
+                    aria-label={ARCHIVE_TITLE}
+                  >
+                    <Icon name="arrow-left" size={14} />
+                    <span>{ARCHIVE_TITLE}</span>
+                  </button>
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
-        <script dangerouslySetInnerHTML={{ __html: TITLE_FIT_SCRIPT }} />
 
-        {renderTopicPicker({
-          tags: topicTags,
-          allPosts: {
-            name: helper.__("archive.all_posts"),
-            count: publicPostCount,
-            url: helper.localized_url_for(config.archive_generator?.path || "archive"),
-            current: !isTagPage,
+        {hasYearSwitcher ? (
+          <ArchiveYearPicker
+            years={archiveYears}
+            selected={defaultYear}
+            label={helper.__("archive.year_switch")}
+            closeLabel={helper.__("article.close")}
+            allLabel={helper.__("archive.all_posts")}
+          />
+        ) : null}
+
+        {renderTopicPicker(
+          {
+            tags: topicTags,
+            allPosts: {
+              name: "All Posts",
+              count: publicPostCount,
+              url: helper.localized_url_for(config.archive_generator?.path || "archives"),
+              current: !isTagPage,
+            },
+            topicListLabel: "Topics",
+            closeLabel: "Close",
+            filterLabel: "Filter…",
+            emptyLabel: "No results",
+            commonLabel: "Most used",
+            cityLabel: "Cities",
+            restLabel: "All topics",
           },
-          topicListLabel: helper._p("common.tag", Infinity),
-          closeLabel: helper.__("article.close"),
-          commonLabel: helper.__("archive.common_topics"),
-          cityLabel: helper.__("archive.city_topics"),
-          restLabel: helper.__("archive.all_topics"),
-        })}
+          stats,
+          page.tag,
+        )}
 
         {gardenBlob
           ? renderGarden({
               title: helper.__("encrypt.garden"),
-              count: gardenCountLabel,
               placeholder: helper.__("encrypt.placeholder"),
               unlockLabel: helper.__("encrypt.unlock"),
-              lockLabel: helper.__("encrypt.garden_lock"),
               errorLabel: helper.__("encrypt.error"),
               blob: gardenBlob,
             })
           : null}
 
-        {/* 核心展示区：左侧按季度编排，右侧 Inspector 带纵向左边框 */}
+        {/* 核心展示区：按季度编排，点击任意篇目展开全屏沉浸式预览 */}
         <div class="archive-body">
           <div class="archive-groups">{articleList}</div>
-          <div class="archive-inspector-col">
-            <aside class="archive-inspector" aria-live="polite" data-empty>
-              <p class="archive-inspector__placeholder">Point at a writing to preview it</p>
-              <figure class="archive-inspector__cover" hidden>
-                <img class="archive-inspector__img" alt="" decoding="async" />
-              </figure>
-              <p class="archive-inspector__title"></p>
-              <div class="archive-inspector__excerpt"></div>
-              <dl class="archive-inspector__meta"></dl>
-            </aside>
+        </div>
+
+        {/* 全屏沉浸式文章预览（氛围漫染无卡片画布 + 封面图版 + 摘要与元数据账本 + 连续翻阅） */}
+        <div
+          id="archive-preview-popover"
+          class="archive-preview"
+          popover="auto"
+          role="dialog"
+          tabindex="-1"
+          aria-label="Article preview"
+          data-has-cover="false"
+          data-has-meta="false"
+        >
+          <div class="archive-preview__bleed" aria-hidden="true">
+            <div class="archive-preview__bleed-layer" data-bleed-slot="0"></div>
+            <div class="archive-preview__bleed-layer" data-bleed-slot="1"></div>
           </div>
+
+          <header class="archive-preview__bar">
+            <span class="archive-preview__counter text-xs" data-preview-counter></span>
+          </header>
+
+          <div class="archive-preview__stage" data-preview-stage>
+            <article class="archive-preview__content" data-preview-content>
+              <a class="archive-preview__cover-link" data-cover-wrap hidden>
+                <figure class="archive-preview__cover">
+                  <img class="archive-preview__lqip" alt="" aria-hidden="true" decoding="async" />
+                  <img class="archive-preview__img" alt="" decoding="async" />
+                </figure>
+              </a>
+              <div class="archive-preview__copy">
+                <div class="archive-preview__copy-main">
+                  <div class="archive-preview__dateline text-xs">
+                    <time class="archive-preview__date"></time>
+                    <span class="archive-preview__sep" data-read-sep aria-hidden="true" hidden>
+                      ·
+                    </span>
+                    <span class="archive-preview__read" hidden></span>
+                  </div>
+                  <h2 class="archive-preview__title text-xl">
+                    <a class="archive-preview__title-link"></a>
+                  </h2>
+                  <div class="archive-preview__excerpt text-base"></div>
+                </div>
+                <dl class="archive-preview__meta" hidden></dl>
+              </div>
+            </article>
+          </div>
+
+          <footer class="archive-preview__foot">
+            <div class="archive-preview__nav">
+              <button type="button" class="archive-preview__step archive-preview__step--prev text-sm" data-preview-prev aria-label="Previous writing">
+                <Icon name="arrow-left" size={15} />
+                <span class="archive-preview__step-label" data-preview-prev-label></span>
+              </button>
+              <button type="button" class="archive-preview__step archive-preview__step--next text-sm" data-preview-next aria-label="Next writing">
+                <span class="archive-preview__step-label" data-preview-next-label></span>
+                <Icon name="arrow-right" size={15} />
+              </button>
+            </div>
+          </footer>
         </div>
       </main>
     );

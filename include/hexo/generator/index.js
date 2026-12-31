@@ -1,6 +1,12 @@
-const util = require("hexo-util");
+const util = require("../../util/text");
 const { filterByLanguage, getLanguageBasePath, getLanguageKeys, getLocalizedTagPath, isI18nEnabled } = require("../../util/i18n");
 const { isEncrypted } = require("../encrypt");
+
+function stripHeavyBlocks(html) {
+  return String(html || "")
+    .replace(/<figure\b[^>]*class=["'][^"']*\bshiki\b[^"']*["'][^>]*>[\s\S]*?<\/figure>/gi, " ")
+    .replace(/<(?:pre|svg|style|script)\b[^>]*>[\s\S]*?<\/(?:pre|svg|style|script)>/gi, " ");
+}
 
 function minify(str) {
   return util
@@ -12,10 +18,17 @@ function minify(str) {
     });
 }
 
+function extractSearchText(html) {
+  // 搜索索引保留完整正文；预览的截断与命中位置高亮由命令面板处理。
+  // 仅为块级元素补空格，避免相邻段落或表格单元的英文单词粘连。
+  const cleaned = stripHeavyBlocks(html).replace(/<\/(?:p|li|div|h[1-6]|blockquote|td|th)>|<br\b[^>]*>/gi, " ");
+  return minify(cleaned);
+}
+
 function mapPost(post, url_for) {
   return {
     title: util.escapeHTML(String(post.title || "")).trim(),
-    text: minify(post.content),
+    text: extractSearchText(post.content || post.excerpt),
     link: url_for(post.path),
   };
 }
@@ -88,6 +101,8 @@ module.exports = (hexo) => {
   }
 
   require("./home")(hexo);
+  // English-only demos are generated independently of post/page collections.
+  require("../labs")(hexo);
 
   const archiveConfig = hexo.theme.config.archive_generator || {};
   if (archiveConfig.enabled !== false) {
@@ -100,6 +115,7 @@ module.exports = (hexo) => {
   }
 
   require("./preferences")(hexo);
+  require("./gallery")(hexo);
 
   // 文章双链图：graph.json 与 /graph/
   require("./graph")(hexo);
