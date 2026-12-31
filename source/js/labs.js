@@ -1,18 +1,54 @@
-// Keep the current/focused preview fully visible in the small-screen link rail.
-const nav = document.querySelector(".labs-nav");
+import { getNavbarBreadcrumb, runWhenActivated } from "./main.js";
 
-if (nav) {
-  const reveal = (link) => {
-    if (!link || nav.scrollWidth <= nav.clientWidth) return;
-    const bounds = nav.getBoundingClientRect();
-    const item = link.getBoundingClientRect();
-    const left = item.left < bounds.left ? item.left - bounds.left : item.right > bounds.right ? item.right - bounds.right : 0;
-    if (left) nav.scrollBy({ left, behavior: "instant" });
+runWhenActivated(() => {
+  const panel = document.getElementById("labs-panel");
+  const trigger = getNavbarBreadcrumb()?.trigger;
+  if (!panel || trigger?.dataset.navbarBreadcrumb !== "labs") return;
+  const docked = window.matchMedia("(min-width: 1280px)");
+  const revealCurrentLink = () => {
+    const link = panel.querySelector('[aria-current="page"]');
+    if (!link) return;
+    const scroller = docked.matches ? panel : panel.querySelector(".labs-nav");
+    const bounds = scroller.getBoundingClientRect();
+    const rect = link.getBoundingClientRect();
+    if (rect.top < bounds.top || rect.bottom > bounds.bottom) {
+      scroller.scrollTop += rect.top - bounds.top - (scroller.clientHeight - rect.height) / 2;
+    }
   };
-  nav.addEventListener("focusin", (event) => {
-    if (event.target instanceof Element) reveal(event.target.closest("a"));
+
+  const syncState = () => {
+    const expanded = docked.matches ? !panel.hasAttribute("data-collapsed") : panel.matches(":popover-open");
+    trigger.setAttribute("aria-expanded", String(expanded));
+    if (docked.matches) {
+      panel.removeAttribute("role");
+      trigger.removeAttribute("aria-haspopup");
+    } else {
+      panel.setAttribute("role", "dialog");
+      trigger.setAttribute("aria-haspopup", "dialog");
+    }
+  };
+
+  // Match the article panel: a popover on small screens, a docked rail on wide ones.
+  trigger.addEventListener("click", (event) => {
+    if (!docked.matches) return;
+    event.preventDefault();
+    panel.toggleAttribute("data-collapsed");
+    syncState();
+    if (!panel.hasAttribute("data-collapsed")) requestAnimationFrame(revealCurrentLink);
   });
-  const activeLink = nav.querySelector('[aria-current="page"]');
-  reveal(activeLink);
-  window.addEventListener("resize", () => reveal(nav.contains(document.activeElement) ? document.activeElement.closest("a") : activeLink), { passive: true });
-}
+  panel.addEventListener("toggle", (event) => {
+    syncState();
+    if (event.newState !== "open") return;
+    if (trigger.matches(":focus-visible")) panel.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
+    requestAnimationFrame(revealCurrentLink);
+  });
+  panel.addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (event.target.closest("a[href]") && panel.matches(":popover-open")) panel.hidePopover();
+  });
+  docked.addEventListener("change", () => {
+    if (docked.matches && panel.matches(":popover-open")) panel.hidePopover();
+    syncState();
+  });
+  syncState();
+});

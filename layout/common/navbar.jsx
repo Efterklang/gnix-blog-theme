@@ -147,6 +147,15 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
     };
   }
 
+  if (page.labs && page.lab) {
+    breadcrumb = {
+      kind: "labs",
+      target: "labs-panel",
+      label: page.labsDemos?.find((demo) => demo.slug === page.lab)?.navLabel || page.title || "Labs",
+      title: "Browse Labs",
+    };
+  }
+
   if (page.gallery) {
     breadcrumb = {
       kind: "gallery",

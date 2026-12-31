@@ -10,7 +10,7 @@ module.exports = class extends Component {
     return (
       <main class="labs-page" lang="en" aria-labelledby="labs-title">
         {page.lab ? (
-          <header class="labs-rail">
+          <aside id="labs-panel" class="labs-rail popup-card" popover="auto" role="dialog" aria-label="Lab previews">
             <a class="labs-nav__home" href={url_for("/labs/")}>
               <Icon name="arrow-left" size={14} />
               <span>Labs</span>
@@ -26,7 +26,7 @@ module.exports = class extends Component {
                 ))}
               </ul>
             </nav>
-          </header>
+          </aside>
         ) : null}
         <div class="labs-main">
           <h1 class="labs-title text-2xl" id="labs-title">{page.title}</h1>

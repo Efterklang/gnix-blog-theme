@@ -4,6 +4,12 @@ const CHANGELOG_DATA = [
     items: [
       {
         date: "12.31",
+        cn: ["Labs 手机端改用面包屑切换预览"],
+        en: ["Use breadcrumbs to switch Labs previews on mobile"],
+        category: "uiux",
+      },
+      {
+        date: "12.31",
         cn: ["简化更新日志界面，新增搜索并统一历史文案"],
         en: ["Streamline changelog UI, add search and unify historical entries"],
         category: "uiux",
