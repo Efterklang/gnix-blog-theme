@@ -159,6 +159,9 @@ function initNavbarMenu() {
   const inertBg = new Set();
   let kbOpen = false;
   trigger.addEventListener("click", (e) => { kbOpen = e.detail === 0; });
+  menu.addEventListener("click", (e) => {
+    if (!e.target.closest(".navbar-menu__item, .navbar-menu__exit")) menu.hidePopover();
+  });
   menu.addEventListener("beforetoggle", (e) => {
     const open = e.newState === "open";
     trigger.setAttribute("aria-expanded", String(open));
@@ -214,6 +217,9 @@ function getNavbarBreadcrumb() {
       labelEl.classList.add("is-swapping");
       labelEl.textContent = v;
       requestAnimationFrame(() => labelEl.classList.remove("is-swapping"));
+    },
+    setLabelVisible(visible) {
+      labelEl?.closest(".navbar-breadcrumb__slot")?.toggleAttribute("hidden", !visible);
     },
     reset({ animate = true } = {}) { this.setMeta(defaultMeta); this.setLabel(defaultLabel, { animate }); },
   };

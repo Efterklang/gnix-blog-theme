@@ -239,7 +239,15 @@ function escapeHtml(code) {
 function createShikiTools(lang, title, { lang: showLang, title: showTitle, wrapToggle, copyButton }) {
   let left = '<div class="left">';
   if (showLang && lang) left += `<span class="code-lang">${escapeHtml(lang.toUpperCase())}</span>`;
-  if (showTitle && title) left += `<span class="code-title">${escapeHtml(title)}</span>`;
+  if (showTitle && title) {
+    const escapedTitle = escapeHtml(title);
+    const separator = Math.max(title.lastIndexOf("/"), title.lastIndexOf("\\"));
+    if (separator >= 0 && separator < title.length - 1) {
+      left += `<span class="code-title code-title--path" title="${escapedTitle}"><span class="code-title__path">${escapeHtml(title.slice(0, separator + 1))}</span><span class="code-title__filename">${escapeHtml(title.slice(separator + 1))}</span></span>`;
+    } else {
+      left += `<span class="code-title" title="${escapedTitle}">${escapedTitle}</span>`;
+    }
+  }
   left += "</div>";
   let right = '<div class="right">';
   if (wrapToggle) right += `\n${SVG_WRAP}`;

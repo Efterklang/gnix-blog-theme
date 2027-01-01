@@ -1,5 +1,6 @@
 const { promises: fs } = require("node:fs");
 const path = require("node:path");
+const { displayUrl } = require("./gallery");
 
 const DEFAULT_OPTIONS = {
   progressive: { enable: true, srcset_widths: [400, 600, 800, 1200, 2000, 3000] },
@@ -12,11 +13,13 @@ const DEFAULT_OPTIONS = {
 
 function resolveOptions(options = {}, baseDir = process.cwd()) {
   const cachePath = options.cache_path === undefined ? DEFAULT_OPTIONS.cache_path : options.cache_path;
+  const galleryPath = options.gallery_path === false ? null : options.gallery_path || "source/_data/gallery.json";
   return {
     ...DEFAULT_OPTIONS,
     ...options,
     progressive: { ...DEFAULT_OPTIONS.progressive, ...options.progressive },
     cache_path: cachePath ? path.resolve(baseDir, cachePath) : null,
+    gallery_path: galleryPath ? path.resolve(baseDir, galleryPath) : null,
     concurrency: Math.max(1, Math.floor(Number(options.concurrency) || DEFAULT_OPTIONS.concurrency)),
     request_timeout: Math.max(1, Number(options.request_timeout) || DEFAULT_OPTIONS.request_timeout),
   };
@@ -61,22 +64,57 @@ class ImageMetadata {
   constructor(options = {}, baseDir) {
     this.options = resolveOptions(options, baseDir);
     this.records = new Map();
+    this.galleryRecords = new Map();
+    this.gallerySignature = "";
     this.pending = new Map();
     this.queue = [];
     this.active = 0;
     this.version = 0;
     this.savedVersion = 0;
     this.saving = Promise.resolve();
-    this.ready = this.load();
+    this.ready = Promise.all([this.load(), this.loadGallery()]);
   }
 
   supports(src) {
-    return supportsImage(src, this.options);
+    if (supportsImage(src, this.options)) return true;
+    if (!this.options.progressive.enable) return false;
+    try {
+      const url = new URL(src);
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || [...url.searchParams.keys()].some((key) => key.toLowerCase().startsWith("x-amz-"))) return false;
+      if (this.options.ignore_formats.some((format) => url.pathname.toLowerCase().endsWith("." + format.toLowerCase()))) return false;
+      return this.galleryRecords.has(cacheKey(src));
+    } catch (_) { return false; }
   }
 
   get(src) {
     if (!this.supports(src)) return null;
+    const gallery = this.galleryRecords.get(cacheKey(src));
+    if (gallery) {
+      const source = new URL(gallery.source);
+      for (const [key, value] of new URL(src).searchParams) if (key !== "fmt" || value !== "auto") source.searchParams.set(key, value);
+      return { ...gallery, source: source.href };
+    }
     return this.records.get(cacheKey(src)) ?? null;
+  }
+
+  async loadGallery() {
+    if (!this.options.gallery_path || !this.options.progressive.enable) return;
+    try {
+      const stat = await fs.stat(this.options.gallery_path);
+      const signature = stat.mtimeMs + ":" + stat.size;
+      if (signature === this.gallerySignature) return;
+      const data = JSON.parse(await fs.readFile(this.options.gallery_path, "utf8"));
+      const records = new Map();
+      for (const photo of data.photos || []) {
+        if (!validMetadata(photo)) continue;
+        try { records.set(cacheKey(photo.originalUrl), { width: photo.width, height: photo.height, dataURL: photo.placeholder || "", source: displayUrl(photo) }); } catch (_) {}
+      }
+      this.galleryRecords = records;
+      this.gallerySignature = signature;
+    } catch (error) {
+      if (error.code === "ENOENT") { this.galleryRecords.clear(); this.gallerySignature = ""; }
+      else console.warn("[ImageCache] Unable to read gallery metadata:", error.message);
+    }
   }
 
   async load() {
@@ -142,6 +180,8 @@ class ImageMetadata {
     try {
       await this.ready;
       if (!this.supports(src)) return null;
+      const gallery = this.galleryRecords.has(cacheKey(src)) && this.get(src);
+      if (gallery) return gallery;
       const key = cacheKey(src);
       const cached = this.records.get(key);
       if (cached) return cached;

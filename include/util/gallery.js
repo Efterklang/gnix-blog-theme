@@ -161,6 +161,7 @@ function getGalleryIndex(gallery) {
     }
     return [topic.id, selected.slice(0, 3).map((photo) => ({
       src: thumbUrl(photo, 480), placeholder: photo.placeholder || "", title: photo.title, date: photo.date,
+      width: photo.width, height: photo.height,
     }))];
   }));
   index = {
@@ -194,7 +195,7 @@ function enhanceGalleryLinks(content, gallery, helper) {
     const chinese = String(helper.language_locale()).startsWith("zh");
     const label = topics.map((item) => chinese ? item.title : item.titleEn).join(" · ");
     const labelHtml = url.hostname === "gallery.vluv.space" || !text.trim() ? escapeHTML(label) : text;
-    return `<a ${attributes} class="gallery-topic-link" href="${escapeHTML(helper.localized_url_for(target))}" data-gallery-preview="${escapeHTML(JSON.stringify(preview))}"><span>${labelHtml}</span><span class="gallery-topic-link__arrow" aria-hidden="true">↗</span></a>`;
+    return `<a ${attributes} class="gallery-topic-link" href="${escapeHTML(helper.localized_url_for(target))}" data-gallery-preview="${escapeHTML(JSON.stringify(preview))}">${labelHtml}</a>`;
   });
 }
 

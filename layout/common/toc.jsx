@@ -7,6 +7,6 @@ module.exports = class extends Component {
   render() {
     const { content, encrypt } = this.props;
     if (!content && !encrypt) return null;
-    return <nav id="toc" class="article-toc" aria-label="Table of contents" dangerouslySetInnerHTML={{ __html: content || "" }} />;
+    return <nav id="toc" class="reading-nav" aria-label="Table of contents" dangerouslySetInnerHTML={{ __html: content || "" }} />;
   }
 };

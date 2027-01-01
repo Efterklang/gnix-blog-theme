@@ -13,8 +13,21 @@ const DEMOS = [
   { slug: "math", legacy: "math_preview", title: "RaTeX" },
 ];
 
+function getPreviewSource(slug, text) {
+  if (slug === "markdown") return "**Bold** _Italic_ ~~Strikethrough~~";
+  if (slug === "shiki") return text.match(/^```python[^\n]*\n[\s\S]*?^```[ \t]*$/m)?.[0] || "";
+  if (slug === "mermaid") {
+    const diagrams = text.match(/^```mermaid[^\n]*\n[\s\S]*?^```[ \t]*$/gm) || [];
+    return diagrams.find((diagram) => /^sequenceDiagram\b/m.test(diagram)) || diagrams[0] || "";
+  }
+  if (slug === "elements") return text.split(/^## Task Lists\s*$/m)[1]?.split(/^## /m)[0]?.trim() || "";
+  if (slug === "components") return text.match(/^```image-group[^\n]*\n[\s\S]*?^```[ \t]*$/m)?.[0] || "";
+  return slug === "math" ? text.match(/^\$\$[ \t]*\n[\s\S]*?^\$\$[ \t]*$/m)?.[0] || "" : "";
+}
+
 module.exports = (hexo) => {
   let content = null;
+  let previews = [];
   const fullConfig = Object.assign({}, hexo.config, hexo.config.theme_config, hexo.theme.config);
   const prefixes = new Set(["", "en/", ...getLanguageKeys(fullConfig).map((key) => getLanguageBasePath(fullConfig, key))]);
   const demos = DEMOS.map(({ slug, title, navLabel }) => ({ slug, title, navLabel, url: `/labs/${slug}/` }));
@@ -24,13 +37,16 @@ module.exports = (hexo) => {
     // disk cache. This also works with the standalone server's minimal engine.
     const renderer = hexo.extend.renderer.get("md");
     if (typeof renderer?.fn !== "function") throw new Error("Labs requires the theme Markdown renderer.");
-    content = await Promise.all(DEMOS.map(async (demo) => {
+    const rendered = await Promise.all(DEMOS.map(async (demo) => {
       const source = path.join(__dirname, "content", `${demo.slug}.md`);
       const text = await fsp.readFile(source, "utf8");
       let html = await renderer.fn.call(hexo, { text, path: source });
       if (hexo.config.external_link?.enable !== false) html = applyExternalLinks(html, hexo.config.url);
-      return html;
+      const preview = await renderer.fn.call(hexo, { text: getPreviewSource(demo.slug, text), path: source });
+      return { html, preview };
     }));
+    content = rendered.map(({ html }) => html);
+    previews = rendered.map(({ preview }) => preview);
   }
 
   // Prepare before the generator pass so Shiki's shared token stylesheet also
@@ -69,7 +85,9 @@ module.exports = (hexo) => {
 
   hexo.extend.generator.register("labs", async () => {
     if (!content) await renderContent();
-    const routes = [page("labs/", "Labs")];
+    const index = page("labs/", "Labs", null, previews.join("\n"));
+    index.data.labsDemos = demos.map((demo, position) => ({ ...demo, preview: previews[position] }));
+    const routes = [index];
     DEMOS.forEach((demo, index) => {
       routes.push(page(`labs/${demo.slug}/`, demo.title, demo.slug, content[index]));
     });

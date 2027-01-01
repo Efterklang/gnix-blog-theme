@@ -298,6 +298,9 @@
   .preference-page :is(button, select, summary, input, .font-preset-progress, .font-preset-status::before) { transition: none; animation: none; }
   .preference-page .segmented__cell:active:not(:disabled) { transform: none; }
 }
+@media (pointer: coarse), (max-width: 768px) {
+  .theme-scheme-select, .font-custom-field :is(input, textarea) { font-size: 1rem; }
+}
 @media (max-width: 640px) {
   .preference-page-header { grid-template-areas: "title action"; grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.5rem; align-items: end; }
   .preference-header-actions { gap: 0.125rem; padding-bottom: 0; }
@@ -315,5 +318,4 @@
   .font-custom-reset { min-height: 2.5rem; }
   .font-custom-family-grid { grid-template-columns: 1fr; }
   .font-preset-row { flex-wrap: wrap; }
-  .font-custom-field :is(input, textarea) { font-size: 1rem; }
 }

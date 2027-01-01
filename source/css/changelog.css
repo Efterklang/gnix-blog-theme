@@ -1,14 +1,17 @@
 .main-content:has(> .changelog-page) { max-width: none; padding: var(--editorial-top) var(--page-margin) 4rem; }
-.changelog-page { min-width: 0; max-width: var(--article-max-width); margin-inline: auto; }
-x-changelog { display: block; color: var(--prose-text-color); font-family: var(--font-sans-serif); }
+.changelog-page { min-width: 0; max-width: min(100%, 44rem); margin-inline: auto; container: changelog / inline-size; }
+x-changelog {
+  --changelog-scroll-offset: calc(var(--navbar-height) + env(safe-area-inset-top) + 1rem);
+  display: block;
+  color: var(--prose-text-color);
+  font-family: var(--font-sans-serif);
+}
 x-changelog *, x-changelog *::before, x-changelog *::after { box-sizing: border-box; }
 x-changelog [hidden] { display: none !important; }
 x-changelog a { text-decoration: none; }
-.changelog-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem 2rem; margin-block-end: 3rem; }
-.changelog-header__title { display: grid; gap: 0.375rem; }
-.changelog-header h1 { margin: 0; color: var(--title-text-color); font-weight: var(--font-weight-semibold); }
-.changelog-total { color: var(--sub-text-color); font-variant-numeric: tabular-nums; }
-.changelog-toolbar { display: flex; flex: 1 1 15rem; align-items: center; justify-content: flex-end; gap: 0.75rem; max-width: 18rem; }
+.changelog-header { display: grid; gap: 1.5rem; margin-block-end: 2.5rem; }
+.changelog-header h1 { margin: 0; color: var(--title-text-color); font-weight: var(--font-weight-semibold); letter-spacing: -0.03em; overflow-wrap: anywhere; text-wrap: balance; }
+.changelog-toolbar { display: flex; align-items: center; gap: 1rem; min-width: 0; }
 .changelog-search { flex: 1; min-width: 0; }
 .changelog-search__label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .changelog-search input {
@@ -23,12 +26,10 @@ x-changelog a { text-decoration: none; }
   background: transparent;
   color: var(--title-text-color);
   font-family: inherit;
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
   &::placeholder { color: var(--sub-text-color); opacity: 1; }
   &:focus-visible { outline: 2px solid var(--title-text-color); outline-offset: 3px; border-radius: 2px; }
 }
-.changelog-filter-trigger, .changelog-reset {
+.changelog-reset {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -42,29 +43,27 @@ x-changelog a { text-decoration: none; }
   background: transparent;
   color: var(--title-text-color);
   font-family: inherit;
-  line-height: var(--text-sm-leading);
   cursor: pointer;
 }
-.changelog-filter-trigger { text-decoration: underline; text-underline-offset: 0.22em; text-decoration-thickness: from-font; }
-.changelog-reset, .changelog-filter-count { color: var(--sub-text-color); }
-.changelog-filter-count { font-variant-numeric: tabular-nums; text-decoration: none; }
+.changelog-reset { color: var(--sub-text-color); text-decoration: underline; text-underline-offset: 0.22em; }
 .changelog-nav-popover, .changelog-nav-popover:popover-open {
   --popup-inset: var(--popup-top) auto auto var(--page-margin);
-  --popup-width: 18rem;
-  --popup-padding: 0.75rem;
+  --popup-width: 22rem;
+  --popup-padding: 1rem;
   --popup-radius: var(--radius-sm);
   --popup-origin: top left;
   max-height: calc(100dvh - var(--changelog-popup-top, var(--popup-top)) - 1rem - env(safe-area-inset-bottom));
   color: var(--prose-text-color);
   scrollbar-width: thin;
+  container: changelog-menu / inline-size;
 }
 .changelog-popover__head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block-end: 1rem; }
 .changelog-popover__head h2 { margin: 0; color: var(--title-text-color); font-weight: var(--font-weight-medium); }
 .changelog-popover__close { flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin: -0.5rem -0.5rem -0.5rem 0; padding: 0; border: 0; border-radius: 2px; background: transparent; color: var(--sub-text-color); cursor: pointer; }
-.changelog-popover__section { min-width: 0; margin: 0 0 1.25rem; padding: 0; border: 0; }
+.changelog-popover__section { min-width: 0; margin: 0 0 1rem; padding: 0; border: 0; }
 .changelog-popover__section legend { margin: 0 0 0.375rem; padding: 0; color: var(--sub-text-color); font-weight: var(--font-weight-regular); }
 .changelog-popover__years { display: flex; flex-wrap: wrap; gap: 0 0.5rem; }
-.changelog-popover__filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 0.75rem; }
+.changelog-popover__filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 0.75rem; }
 .changelog-popover__filters [data-filter="all"] { grid-column: 1 / -1; justify-self: start; }
 .changelog-popover__chip {
   display: inline-flex;
@@ -78,51 +77,54 @@ x-changelog a { text-decoration: none; }
   background: transparent;
   color: var(--prose-text-color);
   font-family: inherit;
-  line-height: var(--text-sm-leading);
   cursor: pointer;
   &[aria-pressed="true"] { color: var(--title-text-color); font-weight: var(--font-weight-medium); text-decoration: underline; text-underline-offset: 0.22em; text-decoration-thickness: from-font; }
 }
 .changelog-popover__chip span { margin-inline-start: auto; color: var(--sub-text-color); font-variant-numeric: tabular-nums; }
 .changelog-popover__month-section summary { display: flex; align-items: center; width: fit-content; min-height: 2.75rem; min-width: 2.75rem; color: var(--title-text-color); text-decoration: underline; text-underline-offset: 0.22em; cursor: pointer; }
 .changelog-popover__month-section summary::-webkit-details-marker { display: none; }
-.changelog-popover__nav { display: grid; gap: 0.75rem; padding-block-start: 0.5rem; }
+.changelog-popover__nav { display: grid; gap: 1rem; padding-block-start: 0.5rem; }
 .changelog-popover__year-label { display: block; padding: 0.25rem; color: var(--sub-text-color); font-variant-numeric: tabular-nums; }
-.changelog-popover__months { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 0.5rem; }
-.changelog-popover__month { display: flex; align-items: center; justify-content: space-between; gap: 0.25rem; min-height: 2.75rem; padding: 0.25rem; color: var(--prose-text-color); line-height: var(--text-sm-leading); }
+.changelog-popover__months { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 0.75rem; }
+.changelog-popover__month { display: flex; align-items: center; justify-content: space-between; gap: 0.25rem; min-height: 2.75rem; padding: 0.25rem; color: var(--prose-text-color); }
 .changelog-popover__month[aria-current] { color: var(--title-text-color); font-weight: var(--font-weight-medium); text-decoration: underline; text-underline-offset: 0.22em; text-decoration-thickness: from-font; }
 .changelog-popover__month > span:last-child { color: var(--sub-text-color); font-weight: var(--font-weight-regular); font-variant-numeric: tabular-nums; }
 .changelog-nav-empty { margin: 0.5rem 0; color: var(--sub-text-color); }
-.changelog-month { scroll-margin-top: calc(var(--navbar-height) + env(safe-area-inset-top) + 1rem); }
-.changelog-month + .changelog-month { margin-block-start: 3.5rem; }
-.changelog-month__head { margin-block-end: 1.25rem; }
-.changelog-month__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; margin: 0; color: var(--title-text-color); font-weight: var(--font-weight-medium); }
-.changelog-month__year { color: var(--sub-text-color); font-weight: var(--font-weight-regular); font-variant-numeric: tabular-nums; }
-.changelog-days { display: grid; gap: 1.75rem; }
-.changelog-day { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); align-items: baseline; gap: 1rem; scroll-margin-top: calc(var(--navbar-height) + env(safe-area-inset-top) + 1rem); }
-.changelog-day__date { display: inline-flex; align-items: center; min-height: 1.5rem; color: var(--sub-text-color); font-variant-numeric: tabular-nums; }
-.changelog-day__items { display: grid; gap: 0.75rem; min-width: 0; }
-.changelog-entry { min-width: 0; scroll-margin-top: calc(var(--navbar-height) + env(safe-area-inset-top) + 1rem); }
-.changelog-entry-title { margin: 0 0 0.375rem; color: var(--title-text-color); font-weight: var(--font-weight-medium); }
-.changelog-body { min-width: 0; color: var(--prose-text-color); font-size: var(--text-base); font-weight: var(--font-weight-regular); line-height: var(--text-base-leading); overflow-wrap: anywhere; text-wrap: pretty; }
+.changelog-timeline, .changelog-month { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem; min-width: 0; }
+.changelog-month { scroll-margin-top: var(--changelog-scroll-offset); }
+.changelog-month:not(:nth-child(1 of .changelog-month:not([hidden]))) { border-block-start: 1px solid var(--rule); padding-block-start: 2.5rem; }
+.changelog-day { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; min-width: 0; scroll-margin-top: var(--changelog-scroll-offset); }
+.changelog-day__heading { margin: 0; color: var(--sub-text-color); font-size: var(--text-base); line-height: 1.6; font-weight: var(--font-weight-medium); letter-spacing: 0; overflow-wrap: anywhere; }
+.changelog-day__date { display: inline-flex; align-items: baseline; gap: 0.5rem; min-height: 2.25rem; color: inherit; font-variant-numeric: tabular-nums; }
+.changelog-day__date time { white-space: nowrap; }
+.changelog-day__year { color: var(--sub-text-color); font-size: var(--text-sm); font-weight: var(--font-weight-regular); }
+.changelog-day__items { display: grid; gap: 0.75rem; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.changelog-entry { min-width: 0; scroll-margin-top: var(--changelog-scroll-offset); }
+.changelog-entry-title { margin: 0 0 0.375rem; color: var(--title-text-color); font-size: inherit; font-weight: var(--font-weight-medium); text-wrap: pretty; }
+.changelog-body { min-width: 0; color: var(--body-text-color); font-size: var(--text-lg); font-weight: var(--font-weight-regular); line-height: 1.65; overflow-wrap: anywhere; text-wrap: pretty; text-autospace: normal; line-break: strict; }
 .changelog-body p { margin: 0; }
-.changelog-body p + p { margin-block-start: 0.5rem; }
+.changelog-body p + p { margin-block-start: 0.375rem; }
 .changelog-body a { color: inherit; text-decoration: underline; text-decoration-thickness: from-font; text-underline-offset: 0.22em; }
 .changelog-empty { min-height: 10rem; padding-block-start: 2rem; color: var(--sub-text-color); }
 .changelog-empty p { margin: 0 0 0.5rem; }
 .changelog-empty button { min-height: 2.75rem; padding: 0; border: 0; border-radius: 2px; background: transparent; color: var(--title-text-color); font: inherit; text-decoration: underline; text-underline-offset: 0.22em; cursor: pointer; }
 x-changelog :is(a, button, summary):focus-visible { outline: 2px solid var(--title-text-color); outline-offset: 3px; border-radius: 2px; }
-@media (max-width: 600px) {
-  .changelog-header { display: block; margin-block-end: 2.25rem; }
-  .changelog-toolbar { max-width: none; margin-block-start: 1rem; }
-  .changelog-search input { font-size: 16px; }
-  .changelog-month + .changelog-month { margin-block-start: 2.75rem; }
-  .changelog-month__head { margin-block-end: 0.75rem; }
-  .changelog-day { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+@container changelog-menu (max-width: 18rem) {
+  .changelog-popover__filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container changelog-menu (max-width: 14rem) {
+  .changelog-popover__filters { grid-template-columns: minmax(0, 1fr); }
+}
+@container changelog (max-width: 36rem) {
+  .changelog-header { gap: 1rem; margin-block-end: 2rem; }
+  .changelog-timeline, .changelog-month { gap: 2rem; }
+  .changelog-search input { font-size: 1rem; }
 }
 @media (pointer: coarse) {
+  .changelog-search input { font-size: 1rem; }
   .changelog-day__date { min-height: 2.75rem; }
 }
 @media (hover: hover) and (pointer: fine) {
-  .changelog-popover__chip:hover, .changelog-popover__month:hover { color: var(--title-text-color); text-decoration: underline; text-underline-offset: 0.22em; }
-  .changelog-filter-trigger:hover, .changelog-reset:hover, .changelog-popover__close:hover, .changelog-day__date:hover { color: var(--title-text-color); }
+  .changelog-popover__chip:hover, .changelog-popover__month:hover, .changelog-day__date:hover { color: var(--title-text-color); text-decoration: underline; text-underline-offset: 0.22em; }
+  .changelog-reset:hover, .changelog-popover__close:hover { color: var(--title-text-color); }
 }

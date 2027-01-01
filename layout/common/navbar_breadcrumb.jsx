@@ -24,6 +24,7 @@ module.exports = class NavbarBreadcrumb extends Component {
           aria-haspopup="dialog"
           aria-controls={target}
           aria-expanded="false"
+          aria-label={kind === "article" || kind === "labs" ? title || label : undefined}
           title={title || label}
           data-navbar-breadcrumb={kind}
           data-filter-sheet-trigger={kind === "gallery" ? "" : undefined}

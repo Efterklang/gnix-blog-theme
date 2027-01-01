@@ -4,12 +4,12 @@ Typography uses a single 7-step utility scale modeled after Tailwind CSS. Set fo
 
 | Class | Token | Size | Line height | Tracking | Use |
 | --- | --- | --- | --- | --- | --- |
-| `.text-xs` | `--text-xs` | `0.75rem` (12 px) | `1.4` | — | Captions, dates, counts, mono metadata, tags, section labels, footer |
+| `.text-xs` | `--text-xs` | `0.75rem` (12 px) | `1.4` | — | Captions, dates, counts, mono metadata, tags, section labels, footer, inline prose code |
 | `.text-sm` | `--text-sm` | `0.8125rem` (13 px) | `1.45` | — | Compact UI controls, buttons, selects, segmented controls, breadcrumbs, TOC, command palette |
-| `.text-base` | `--text-base` | `0.875rem` (14 px) | `1.6` | — | Article prose and lead, Home biography, post lists, settings row labels, comments, annotation text, code, prose `h4`–`h6` |
+| `.text-base` | `--text-base` | `0.875rem` (14 px) | `1.6` | — | Article prose and lead, Home biography, post lists, settings row labels, comments, annotation text, code blocks, prose `h4`–`h6` |
 | `.text-lg` | `--text-lg` | `1rem` (16 px) | `1.4` | `-0.01em` | Dialog/popover/inspector titles, handwritten annotation quote, status values, preview headings, prose `h3` |
-| `.text-xl` | `--text-xl` | `1.25rem` (20 px) | `1.3` | `-0.02em` | Overlay/card titles, archive preview title, prose `h2` |
-| `.text-2xl` | `--text-2xl` | `1.5rem` (24 px) | `1.2` | `-0.025em` | Major section/overlay headings (topic picker, changelog month), long article titles, prose `h1` |
+| `.text-xl` | `--text-xl` | `1.25rem` (20 px) | `1.3` | `-0.02em` | Overlay/card titles, archive preview title, changelog date groups, prose `h2` |
+| `.text-2xl` | `--text-2xl` | `1.5rem` (24 px) | `1.2` | `-0.025em` | Major section/overlay headings (topic picker), long article titles, prose `h1` |
 | `.text-3xl` | `--text-3xl` | `clamp(1.75rem, 1.5rem + 0.8vw, 2rem)` (28–32 px) | `1.1` | `-0.03em` | Unified page titles (`<h1>`) across Home, Archive, Gallery, Changelog, Preferences, Graph, and Article |
 
 ## Rules
@@ -28,7 +28,15 @@ Typography uses a single 7-step utility scale modeled after Tailwind CSS. Set fo
 - **Keep the outline intact:** `h1` / `h2` use weight 600; lower levels use weight 500. Consecutive parent/child headings are valid and stay in the author's source and TOC. Do not merge them automatically or replace them with decorative labels.
 - **Reading ink is not metadata ink:** `--prose-text-color` blends the theme's existing primary and secondary text colors. Prose, quotes, leads and annotation text use it; dates and captions retain the secondary color. No theme hues change.
 - **Mixed-script spacing is progressive:** `text-autospace: normal` adds Chinese/Latin and Chinese/number spacing without rewriting the author's text. Code, keyboard shortcuts and sample output opt out. Chinese headings use normal tracking and prose uses strict punctuation breaking.
-- **Wrap for the role:** Headings balance; paragraphs, list items, leads and annotation paragraphs use `pretty` to reduce lonely endings. Prose remains start-aligned, never forced to justify. Code preserves its whitespace and uses the 14 px step.
-- **No new default font downloads:** The default sans stack names CJK fallbacks explicitly; the serif stack uses the existing Gentium faces with local CJK fallbacks. Custom font imports and presets continue to work unchanged.
+- **Wrap for the role:** Headings balance; paragraphs, list items, leads and annotation paragraphs use `pretty` to reduce lonely endings. Prose remains start-aligned, never forced to justify. Inline prose code uses the 12 px step; code blocks preserve whitespace at 14 px, and code in headings inherits the heading size. Code-path captions shorten the directory first and keep the filename visible; the full path remains in the text and native tooltip.
+- **Default family roles:** The sans stack names local CJK fallbacks explicitly; the serif stack uses Gentium with local CJK fallbacks. Handwritten text uses Caveat WOFF2 subsets and LXGW WenKai's unicode-range subsets before local cursive fallbacks. Language controls use `system-ui` independently of custom reading fonts. Custom font imports and presets continue to work unchanged; emphasis may synthesize italic when the chosen family has no italic face.
 
-Reference: [Typography — cuvii.dev](https://cuvii.dev/notes/zh/typography/). Apply its hierarchy and spacing principles within the site's existing density and reading preferences, not as fixed dimensions to copy.
+## Changelog stream
+
+- **One reading edge:** The 64 rem listing is independent of the article-width preference. Title/count form the first header row, search/filter the second. Complete date headings and their update lists follow one continuous vertical flow on every screen size.
+- **Dates are the record unit:** Each date heading includes month, day and year. Ranges keep a separate valid `<time>` for each endpoint. Months remain grouping and fragment targets for search/navigation, but do not add another visible heading or sidebar. Classification stays in Filter, not in an extra column or trailing label.
+- **Roles:** Page title 28–32 px / 600; date headings 20 px / 500; copy 14 px / 400; result count 13 px / 400. Real entries use native list markers. Numeric dates use tabular figures; Chinese/English reading leading stays 1.75/1.65.
+- **Group rhythm:** Entry gaps are 8 px; date groups are separated by 32 px and a quiet rule, with 20 px inset after the rule. The first visible group has no extra rule or inset below the search row. Paragraphs inside an entry remain 6 px apart. No panels, decorative numbering or invented release headings are added.
+- **Keep navigation functional:** Existing month/day/update fragments survive. Month navigation focuses its first visible date heading, including when filtering hides the month's original first day. The filter menu adapts from three to two to one column relative to available width and text size.
+
+Reference: [Typography — cuvii.dev](https://cuvii.dev/skills/typography/). Apply its hierarchy and spacing principles within the site's existing density and reading preferences, not as fixed dimensions to copy.

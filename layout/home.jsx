@@ -1,11 +1,12 @@
 const { Component, formatMonthDay, isValidDate, parseISO } = require("../include/util/common");
 const { Icon } = require("../include/util/lucide");
+const { SketchIcon, SketchArrow } = require("./common/sketch");
 const { filterByLanguage } = require("../include/util/i18n");
 const { isEncrypted } = require("../include/hexo/encrypt");
 
-const EMPTY_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
 const LEDGER_YEAR_LIMIT = 5;
 const CITY_LIMIT = 5;
+const SKETCH_ICON_NAMES = { gallery: "camera", wiki: "book-open", labs: "flask-conical", email: "mail" };
 
 const CITY_LABELS = {
   上海: "Shanghai",
@@ -92,10 +93,6 @@ function getCityTopics(siteTags, { page, config, helper }) {
     .slice(0, CITY_LIMIT);
 }
 
-function getQingdaoPolaroids() {
-  return QINGDAO_POLAROIDS.map((item) => ({ ...item, placeholder: "" }));
-}
-
 function linkAttrs(href, helper, langKey) {
   const target = String(href);
   const attrs = { href: /^(?:mailto|tel):/i.test(target) ? target : helper.localized_url_for(target, langKey) };
@@ -121,7 +118,10 @@ module.exports = class extends Component {
     }
     const years = [...yearCounts].map(([year, count]) => ({ year, count })).sort((a, b) => b.year - a.year);
     const cities = getCityTopics(site?.tags, { page, config, helper });
-    const polaroids = getQingdaoPolaroids();
+    const polaroids = QINGDAO_POLAROIDS.map((source) => {
+      const photo = site?.data?.gallery?.photos?.find((item) => item.id === source.id);
+      return { ...source, width: photo?.width, height: photo?.height, placeholder: photo?.placeholder };
+    });
 
     const archiveUrl = ensureSlash(helper.localized_url_for(config.archive_generator?.path || "archives", langKey));
     const yearUrl = (year) => `${archiveUrl}?year=${year}`;
@@ -134,7 +134,6 @@ module.exports = class extends Component {
     const yearsLeaf = {
       kind: "years",
       key: "archive-years",
-      url: archiveUrl,
       meta: totalWritingsLabel,
       rows: years.slice(0, LEDGER_YEAR_LIMIT).map(({ year, count }) => ({
         key: String(year),
@@ -202,73 +201,11 @@ module.exports = class extends Component {
       },
     ];
 
-    const renderSketchIcon = (id) => {
-      if (id === "gallery") {
-        return (
-          <svg class="home-sketch__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3.6 9.3C3.5 7.9 4.5 7.2 6.1 7.2l1.8-.1c.7-1.6 1.4-2.2 2.8-2.2h2.8c1.3 0 2 .7 2.5 2.2l2 .1c1.6.1 2.4.9 2.3 2.4l-.1 7.4c0 1.5-.9 2.2-2.4 2.2l-11.8-.1c-1.6 0-2.4-.8-2.4-2.3Z" />
-            <path d="M12.1 10.1c2-.1 3.2 1.3 3.1 3.2-.1 1.9-1.4 3-3.3 2.9-1.8-.1-3-1.4-2.9-3.3.1-1.7 1.4-2.7 3.1-2.8Z" />
-            <path d="M17.4 10.1h.1" />
-          </svg>
-        );
-      }
-      if (id === "wiki") {
-        return (
-          <svg class="home-sketch__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 6.8C9.8 5.3 6.5 5.1 3.6 6.1l.1 11.6c2.9-1 6.1-.7 8.3.7 2.2-1.4 5.4-1.7 8.3-.7l.1-11.6c-2.8-1-6.2-.8-8.4.7Z" />
-            <path d="M12 6.8v11.6" />
-            <path d="M14.6 9.9c1.2-.2 2.3-.1 3.3.1M14.6 12.9c1.1-.1 2.2 0 3.1.2" />
-          </svg>
-        );
-      }
-      if (id === "labs") {
-        return (
-          <svg class="home-sketch__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M9 3.6h6.1M10 3.7l.1 5.4-5.3 8.1c-.8 1.3-.2 2.3 1.3 2.3l11.8-.1c1.5 0 2-1.1 1.2-2.4l-5.2-7.8V3.7" />
-            <path d="M7.3 13.5c1.8-.6 3.2.6 4.9.4 1.4-.1 2.4-.7 4.4-.2M10.2 16.8h.1M14.3 16.3h.1" />
-          </svg>
-        );
-      }
-      return (
-        <svg class="home-sketch__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3.5 6.7c0-.9.8-1.4 2-1.4l13.2.1c1.2 0 1.9.6 1.8 1.7l-.1 10.1c0 1-.8 1.6-2 1.6l-13-.1c-1.2 0-1.9-.7-1.9-1.8Z" />
-          <path d="M4.2 6.5c3.2 2.7 5.9 5 7.9 6.2 2.1-1.4 4.8-3.7 7.8-6.3" />
-        </svg>
-      );
-    };
+    const renderSketchIcon = (id) => <SketchIcon name={SKETCH_ICON_NAMES[id] || "mail"} class="home-sketch__icon" />;
 
-    const renderSketchArrow = (id) => {
-      if (id === "gallery") {
-        return (
-          <svg class="home-sketch__arrow" viewBox="0 0 42 36" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path class="home-sketch__shaft" pathLength="1" d="M26 33C17 28 11 20 13 6" />
-            <path class="home-sketch__tip" pathLength="1" d="M8.5 11.5L13 5.5L18 11" />
-          </svg>
-        );
-      }
-      if (id === "wiki") {
-        return (
-          <svg class="home-sketch__arrow" viewBox="0 0 46 36" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path class="home-sketch__shaft" pathLength="1" d="M6 33C14 22 23 13 37 8" />
-            <path class="home-sketch__tip" pathLength="1" d="M30.5 6L37.5 7.8L33.5 13.8" />
-          </svg>
-        );
-      }
-      if (id === "labs") {
-        return (
-          <svg class="home-sketch__arrow" viewBox="0 0 90 36" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path class="home-sketch__shaft" pathLength="1" d="M3 33C20 23 40 13 78 7" />
-            <path class="home-sketch__tip" pathLength="1" d="M71.5 4.5L78.5 7L74 13" />
-          </svg>
-        );
-      }
-      return (
-        <svg class="home-sketch__arrow" viewBox="0 0 54 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path class="home-sketch__shaft" pathLength="1" d="M3 14C16 7 32 19 47 11" />
-          <path class="home-sketch__tip" pathLength="1" d="M41.5 7.5L48 10.8L43.5 16.5" />
-        </svg>
-      );
-    };
+    const renderSketchArrow = (id) => (
+      <SketchArrow variant={id} class="home-sketch__arrow" shaftClass="home-sketch__shaft" tipClass="home-sketch__tip" />
+    );
 
     const secondaryLinks = [
       ["Changelog", "change", "internal"],
@@ -314,10 +251,9 @@ module.exports = class extends Component {
                   <a
                     class="home-trigger home-trigger--qingdao"
                     href={qingdaoGalleryUrl}
-                    data-home-popover="home-qingdao-polaroids"
-                    data-home-placement="top"
+                    data-gallery-preview={JSON.stringify(polaroids)}
                     aria-haspopup="dialog"
-                    aria-controls="home-qingdao-polaroids"
+                    aria-controls="fullscreen-preview"
                     aria-expanded="false"
                   >
                     Qingdao
@@ -329,10 +265,9 @@ module.exports = class extends Component {
                   <a
                     class="home-trigger home-trigger--archives"
                     href={archiveUrl}
-                    data-home-popover="home-archives-leaves"
-                    data-home-placement="bottom"
+                    data-home-preview="home-archives-preview"
                     aria-haspopup="dialog"
-                    aria-controls="home-archives-leaves"
+                    aria-controls="fullscreen-preview"
                     aria-expanded="false"
                   >
                     archives
@@ -384,121 +319,30 @@ module.exports = class extends Component {
           </nav>
         </section>
 
-        {/* Archives 书笺：桌面悬停扇形展开年份索引与去过的城市两张卡片；触屏点击打开横向预览窗。 */}
-        <div
-          id="home-archives-leaves"
-          class="home-fan home-leaves"
-          popover="manual"
-          role="dialog"
-          aria-label="Archive collections"
-          data-home-card="archives"
-        >
-          <header class="home-fan__sheet-head">
-            <div class="home-fan__sheet-title text-base">
-              <span>Archive</span>
-              <span class="home-fan__sheet-meta text-xs">{totalWritingsLabel}</span>
-            </div>
-            <button type="button" class="home-sheet-close" data-home-close aria-label="Close">
-              <Icon name="x" size={18} />
-            </button>
-          </header>
-
-          <div class="home-fan__deck">
-            {archiveLeaves.map((leaf, index) => (
-              <section
-                key={leaf.key}
-                class="home-fan__card home-leaf home-leaf--ledger"
-                style={`--slot:${index}`}
-                aria-label={leaf.kind === "years" ? "Years" : "Places"}
-              >
-                <div class="home-leaf__head text-xs">
-                  <span class="home-leaf__date">{leaf.meta}</span>
-                </div>
-                {leaf.kind === "years" ? (
-                  <a class="home-leaf__title home-leaf__title--link text-xl" href={leaf.url}>
-                    <span>Archive</span>
-                    <span class="home-leaf__arrow text-xs" aria-hidden="true">
-                      ↗
-                    </span>
-                  </a>
-                ) : (
-                  <span class="home-leaf__title text-xl">Places</span>
-                )}
-                <div class="home-leaf__body home-leaf__body--ledger">
-                  <ul class="home-leaf__ledger">
-                    {leaf.rows.map((row) => (
-                      <li key={row.key}>
-                        <a class="home-leaf__ledger-row" href={row.url}>
-                          <span class="home-leaf__ledger-label text-base">{row.label}</span>
-                          <span class="home-leaf__ledger-count text-xs">{row.count}</span>
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+        {/* The shared overlay receives these server-rendered archive links on demand. */}
+        <template id="home-archives-preview">
+          <div class="fullscreen-preview__deck home-archive-preview">
+            {archiveLeaves.map((leaf) => (
+              <section key={leaf.key} class="fullscreen-preview__item home-archive-preview__group" aria-label={leaf.kind === "years" ? "Years" : "Places"}>
+                <header class="home-archive-preview__head">
+                  <h2 class="home-archive-preview__title text-xl">{leaf.kind === "years" ? "Years" : "Places"}</h2>
+                  <span class="home-archive-preview__meta text-xs">{leaf.meta}</span>
+                </header>
+                <ul class="home-archive-preview__list">
+                  {leaf.rows.map((row) => (
+                    <li key={row.key}>
+                      <a class="home-archive-preview__row" href={row.url} aria-label={`${row.label}: ${row.count} ${row.count === 1 ? "writing" : "writings"}`}>
+                        <span class="home-archive-preview__label text-base">{row.label}</span>
+                        <span class="home-archive-preview__count text-xs">{row.count}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
               </section>
             ))}
           </div>
-
-          <a class="home-fan__more text-sm" href={archiveUrl}>
-            <span>All writings</span>
-            <span aria-hidden="true">↗</span>
-          </a>
-        </div>
-
-        {/* Qingdao 拍立得：桌面悬停扇形展开三张青岛照片；触屏点击打开照片预览选择窗口。 */}
-        <div
-          id="home-qingdao-polaroids"
-          class="home-fan home-polaroids"
-          popover="manual"
-          role="dialog"
-          aria-label="Qingdao photographs"
-          data-home-card="qingdao"
-        >
-          <header class="home-fan__sheet-head">
-            <div class="home-fan__sheet-title text-base">
-              <span>Qingdao</span>
-              <span class="home-fan__sheet-meta text-xs">Shandong</span>
-            </div>
-            <button type="button" class="home-sheet-close" data-home-close aria-label="Close">
-              <Icon name="x" size={18} />
-            </button>
-          </header>
-
-          <div class="home-fan__deck">
-            {polaroids.map((photo, index) => (
-              <a
-                key={photo.id}
-                class="home-fan__card home-polaroid"
-                href={qingdaoGalleryUrl}
-                style={`--slot:${index}`}
-                aria-label={`${photo.title} · ${photo.date}`}
-              >
-                <span
-                  class="home-polaroid__frame"
-                  style={photo.placeholder ? `background-image:url('${photo.placeholder}')` : undefined}
-                >
-                  <img
-                    class="home-polaroid__img"
-                    src={EMPTY_IMAGE}
-                    data-src={photo.src}
-                    alt={photo.title}
-                    decoding="async"
-                  />
-                </span>
-                <span class="home-polaroid__caption">
-                  <span class="home-polaroid__title text-base">{photo.title}</span>
-                  <span class="home-polaroid__date text-xs">{photo.date}</span>
-                </span>
-              </a>
-            ))}
-          </div>
-
-          <a class="home-fan__more text-sm" href={qingdaoGalleryUrl}>
-            <span>Qingdao in Gallery</span>
-            <span aria-hidden="true">↗</span>
-          </a>
-        </div>
+          <a class="fullscreen-preview__more text-sm" href={archiveUrl}>All writings</a>
+        </template>
       </main>
     );
   }

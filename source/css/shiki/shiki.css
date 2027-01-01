@@ -1,6 +1,9 @@
 .code-lang, .code-title { min-width: 0; font-family: var(--font-mono); font-size: var(--text-xs); line-height: 1; color: color-mix(in oklab, var(--sub-text-color) 72%, transparent); }
 .code-lang { flex-shrink: 0; letter-spacing: 0.08em; text-transform: uppercase; }
-.code-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+.code-title--path { display: inline-flex; }
+.code-title__path { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.code-title__filename { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 code span { font-style: var(--shiki-light-font-style); font-weight: var(--shiki-light-font-weight); }
 span.tab { display: inline-block; tab-size: 2; }
 :is([data-theme="tokyo_night"]) code span { font-style: var(--shiki-tokyo-font-style) !important; font-weight: var(--shiki-tokyo-font-weight) !important; color: var(--shiki-tokyo) !important; }

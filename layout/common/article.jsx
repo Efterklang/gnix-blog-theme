@@ -1,8 +1,11 @@
-const { Component, Fragment, formatMonthDay, getWordCount, isValidDate } = require("../../include/util/common");
+const { Component, Fragment, formatMonthDay, isValidDate } = require("../../include/util/common");
 const { Icon } = require("../../include/util/lucide");
 const Comment = require("./comment");
 const ArticleCover = require("./article_cover");
 const Toc = require("./toc");
+const ArticleNavigation = require("./article_navigation");
+const { getArticleNeighbors, getGalleryCoverPhoto, estimateReadMinutes, getOpeningExcerpt } = require("../../include/util/article_opening");
+const { withImageParams } = require("../../include/util/image");
 const { enhanceGalleryLinks, getPostAlbums } = require("../../include/util/gallery");
 
 // 文末「Send me an email」的收件人（主题只给一个人用，与首页 home.jsx 同一个地址）
@@ -28,11 +31,11 @@ function titleMeasure(title) {
 // - text：阅读栏，居中。封面、日期栏、标题、导语、正文与文末都落在它的左右两缘之内——整页只有这一条阅读轴；
 // - index / margin：左右两条同宽的边栏，让阅读栏居中；宽表格与 side note 伸进右手的 margin。
 // <1280 两条边栏收起，只剩 text 一栏。
-// 首屏：有封面 6:6（左标题、导语、规格行，右封面）；无封面 8:4（左大标题与导语，右一张规格表）。
-// 目录 #article-panel：<1280 由顶栏语境钮弹出；≥1280 常驻在左手 index 栏，随页面吸顶
+// 首屏沿用归档预览的封面、摘要与元数据排版，文章之间使用原生链接切换。
+// 正文继续保持居中的阅读栏，桌面目录吸顶在左侧。
 module.exports = class extends Component {
   render() {
-    const { config, helper, page, site } = this.props;
+    const { config, helper, page, site, allowUnpublished = false } = this.props;
     const { url_for } = helper;
 
     const cover = page.cover ? url_for(page.cover) : null;
@@ -43,60 +46,23 @@ module.exports = class extends Component {
     const tocContent = isPost ? helper.toc(page.content, { class: "toc", list_number: false }) : "";
     const hasToc = !!tocContent || !!page.encrypt;
 
-    // 首屏底部的规格行：发布日期、阅读时长、标签——读者落座前要看的几项；有封面时排在标题下，无封面时是右侧的规格表
     const tags = typeof page.tags?.toArray === "function" ? page.tags.toArray().filter((tag) => tag?.name) : [];
-    const wordCount = getWordCount(page._content);
-    const readMinutes = Math.ceil(wordCount / 200);
-    const wordLabel = wordCount >= 1000 ? `${(wordCount / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(wordCount);
-    const tagLink = (tag) => (
-      <a key={tag.name} rel="tag" href={helper.localized_tag_url(tag, helper.language_key(page))}>
-        {tag.name}
-      </a>
-    );
+    const readMinutes = estimateReadMinutes(page._content);
+    const zh = String(helper.language_locale(page)).startsWith("zh");
+    const readLabel = zh ? "阅读全文" : "Read article";
+    const tagsLabel = helper.__("article.tags");
+    const topLabel = zh ? "返回顶部" : "Back to top";
+    const emailLabel = zh ? "发送邮件" : "Send me an email";
     const albums = isPost ? getPostAlbums(page, site?.data?.gallery, helper, page) : [];
-    const dateline = isPost
-      ? [
-          page.date ? ["Published", <time datetime={helper.date_xml(page.date)}>{formatDate(page.date, helper)}</time>] : null,
-          readMinutes > 0 ? ["Reading", `${readMinutes} min · ${wordLabel}`] : null,
-          tags.length
-            ? [
-                "Tags",
-                <span class="article-dateline__tags">
-                  {tags.slice(0, 3).map(tagLink)}
-                  {/* 超过 3 个的标签折叠进「+N」，点开就地展开 */}
-                  {tags.length > 3 ? (
-                    <details class="article-dateline__more">
-                      <summary aria-label={`${tags.length - 3} more tags`}>+{tags.length - 3}</summary>
-                      {tags.slice(3).map(tagLink)}
-                    </details>
-                  ) : null}
-                </span>,
-              ]
-            : null,
-          albums.length
-            ? [
-                albums.length > 1 ? "Albums" : "Album",
-                <span class="article-dateline__tags">
-                  {albums.map((album) => (
-                    <a key={album.id} href={album.url}>
-                      {album.title} ↗
-                    </a>
-                  ))}
-                </span>,
-              ]
-            : null,
-        ].filter(Boolean)
-      : [];
-
-    const datelineList = dateline.length ? (
-      <dl class="article-dateline">
-        {dateline.map(([label, value]) => (
-          <div key={label} class="article-dateline__item">
-            <dt class="article-dateline__label text-xs">{label}</dt>
-            <dd class="article-dateline__value text-xs">{value}</dd>
-          </div>
-        ))}
-      </dl>
+    const neighbors = isPost ? getArticleNeighbors(page, site?.posts, config, { allowUnpublished }) : { previous: null, next: null };
+    const excerpt = getOpeningExcerpt(page.excerpt);
+    const coverMetadata = cover ? helper.image_metadata(cover) : null;
+    const coverPhoto = cover ? getGalleryCoverPhoto(cover, site?.data?.gallery) : null;
+    const wash = isPost && cover ? coverPhoto?.placeholder || coverMetadata?.dataURL || (helper.image_resize_supported(cover) ? withImageParams(cover, { w: 48, q: 35 }) : null) : null;
+    const metadata = isPost && tags.length ? (
+      <nav class="article-opening__tags" aria-label={tagsLabel}>
+        {tags.map((tag) => <a class="article-opening__tag text-sm" key={tag.name} rel="tag" href={helper.localized_tag_url(tag, helper.language_key(page))}>{`#${tag.name}`}</a>)}
+      </nav>
     ) : null;
 
     const isLongTitle = titleMeasure(page.title) > 44;
@@ -116,28 +82,49 @@ module.exports = class extends Component {
     return (
       <Fragment>
         <article class={articleClass}>
-          <header class="article-opening">
-            <div class="article-opening__main">
-              {page.title !== "" ? <h1 class={`article-title ${isLongTitle ? "text-2xl" : "text-3xl"}`}>{page.title}</h1> : null}
-              {page.excerpt && <div class="article-lead text-base" dangerouslySetInnerHTML={{ __html: page.excerpt }}></div>}
-              {cover ? datelineList : null}
-            </div>
-            {cover ? (
-              <div class="article-opening__side">
-                <ArticleCover page={page} cover={cover} helper={helper} />
+          {isPost ? (
+            <header class="article-opening">
+              {wash ? <div class="article-opening__wash" aria-hidden="true" style={{ backgroundImage: "url(" + JSON.stringify(wash) + ")" }} /> : null}
+              <div class="article-opening__stage">
+                <div class="article-opening__content">
+                  {cover ? (
+                    <a class="article-opening__cover-link" href="#article-content" aria-label={readLabel + "：" + page.title}>
+                      <ArticleCover page={page} cover={cover} helper={helper} photo={coverPhoto} />
+                    </a>
+                  ) : null}
+                  <div class="article-opening__copy">
+                    <div class="article-opening__main">
+                      <div class="article-opening__dateline text-xs">
+                        {page.date ? <time datetime={helper.date_xml(page.date)}>{formatDate(page.date, helper)}</time> : null}
+                        {page.date && readMinutes ? <span aria-hidden="true">·</span> : null}
+                        {readMinutes ? <span>{readMinutes} min</span> : null}
+                      </div>
+                      {page.title !== "" ? <h1 class="article-title text-xl">{page.title}</h1> : null}
+                      {excerpt ? <div class="article-lead text-base" dangerouslySetInnerHTML={{ __html: excerpt }} /> : null}
+                    </div>
+                    {metadata}
+                  </div>
+                </div>
               </div>
-            ) : dateline.length ? (
-              <div class="article-opening__side article-opening__sheet">
-                <span class="article-opening__sheet-label text-xs">Metadata</span>
-                {datelineList}
+              <ArticleNavigation neighbors={neighbors} helper={helper} page={page} archiveUrl={archiveUrl} album={albums[0]} opening />
+            </header>
+          ) : (
+            <header class="article-opening">
+              <div class="article-opening__main">
+                {page.title !== "" ? <h1 class={"article-title " + (isLongTitle ? "text-2xl" : "text-3xl")}>{page.title}</h1> : null}
+                {page.excerpt ? <div class="article-lead text-base" dangerouslySetInnerHTML={{ __html: page.excerpt }} /> : null}
               </div>
-            ) : null}
-          </header>
+              {cover ? <div class="article-opening__side"><ArticleCover page={page} cover={cover} helper={helper} /></div> : null}
+            </header>
+          )}
 
           {/* 目录：<1280 是顶栏语境钮弹出的卡片；≥1280 常驻在左手 index 栏 */}
           {isPost && hasToc && (
-            <aside id="article-panel" popover="auto" class="article-panel popup-card" aria-label="Table of contents">
-              <div class="article-panel__page">
+            <aside id="article-panel" popover="auto" class="article-panel reading-panel" aria-label="Table of contents">
+              <div class="reading-panel__bar">
+                <button type="button" class="reading-panel__close" popovertarget="article-panel" popovertargetaction="hide">Close</button>
+              </div>
+              <div class="reading-panel__scroll">
                 <Toc content={tocContent} encrypt={page.encrypt} />
               </div>
             </aside>
@@ -146,29 +133,20 @@ module.exports = class extends Component {
           <div id="article-content" class="content" dangerouslySetInnerHTML={{ __html: enhanceGalleryLinks(page.content, site?.data?.gallery, helper) }}></div>
 
           {isPost && (
-            <footer class="article-end" lang="en">
-              <div class="article-end__closing">
-                <p class="article-end__thanks text-sm">Thanks for reading.</p>
-                <a class="article-end__action article-end__action--archive text-xs" href={archiveUrl}>
-                  <Icon name="arrow-left" size={16} />
-                  Back to archive
-                </a>
-                <button type="button" class="article-end__action article-end__action--top text-xs" data-action="scroll-top">
-                  Back to top
-                  <Icon name="arrow-up" size={16} />
-                </button>
-              </div>
-              <nav class="article-end__actions" aria-label="After reading">
+            <footer class="article-end">
+              <ArticleNavigation neighbors={neighbors} helper={helper} page={page} archiveUrl={archiveUrl} />
+              <nav class="article-end__actions" aria-label={zh ? "阅读后的操作" : "After reading"}>
                 {hasComment && (
-                  <button type="button" class="article-end__action article-end__action--comments text-xs" popovertarget="article-comment-popover">
-                    <Icon name="message-circle" size={16} />
-                    Comments
+                  <button type="button" class="article-end__action article-end__action--comments" popovertarget="article-comment-popover" aria-label={helper.__("article.comments")} title={helper.__("article.comments")}>
+                    <Icon name="message-circle" size={18} />
                   </button>
                 )}
-                <a class="article-end__action article-end__action--email text-xs" href={mailto}>
-                  <Icon name="mail" size={16} />
-                  Send me an email
+                <a class="article-end__action article-end__action--email" href={mailto} aria-label={emailLabel} title={emailLabel}>
+                  <Icon name="mail-plus" size={18} />
                 </a>
+                <button type="button" class="article-end__action article-end__action--top" data-action="scroll-top" aria-label={topLabel} title={topLabel}>
+                  <Icon name="arrow-up" size={18} />
+                </button>
               </nav>
             </footer>
           )}

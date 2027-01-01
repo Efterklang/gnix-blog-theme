@@ -9,6 +9,7 @@ function getPageAssets(page, helper) {
   const styles = ["/css/default.css"];
   const modules = ["/js/main.js"];
   const dependencies = [];
+  if (article || (page.labs && page.lab)) styles.push("/css/reading-nav.css");
 
   if (isChangelogPage(page)) {
     styles.push("/css/changelog.css");
@@ -17,10 +18,12 @@ function getPageAssets(page, helper) {
   } else if (article || (page.labs && page.lab)) {
     styles.push("/css/article.css", "/css/annotation-popover.css");
     modules.push("/js/article.js");
+    if (article && helper.is_post()) modules.push("/js/article-opening.js");
     dependencies.push("/js/scroll-reveal.js", "/js/wiki-link.js", "/js/components/annotation-popover.js");
     if (page.encrypt || /gallery\.vluv\.space|\/gallery\/|gallery-topic-link/.test(content)) {
-      styles.push("/css/gallery-preview.css");
+      styles.push("/css/fullscreen-preview.css", "/css/gallery-preview.css");
       modules.push("/js/gallery-preview.js");
+      dependencies.push("/js/components/fullscreen-preview.js");
     }
     if (page.encrypt || /class=["'][^"']*\bcallout\b/.test(content)) styles.push("/css/callout_blocks.css");
     if (page.encrypt || /class=["'][^"']*\bshiki\b/.test(content)) styles.push("/css/shiki/shiki.css", "/css/shiki/tokens.css");
@@ -34,8 +37,9 @@ function getPageAssets(page, helper) {
   if (page.status) styles.push("/css/status.css");
   if (page.preferences) styles.push("/css/preferences.css");
   if (page.home) {
-    styles.push("/css/home.css");
-    modules.push("/js/home.js");
+    styles.push("/css/home.css", "/css/fullscreen-preview.css", "/css/gallery-preview.css");
+    modules.push("/js/home.js", "/js/gallery-preview.js");
+    dependencies.push("/js/components/fullscreen-preview.js");
   }
   if (page.gallery) {
     styles.push("/css/gallery.css");
@@ -47,6 +51,11 @@ function getPageAssets(page, helper) {
     }
   }
   if (page.labs) {
+    if (!page.lab) {
+      styles.push("/css/article.css");
+      if (/class=["'][^"']*\bshiki\b/.test(content)) styles.push("/css/shiki/shiki.css", "/css/shiki/tokens.css");
+      if (content.includes("mermaid-container")) styles.push("/css/optional/mermaid.css");
+    }
     styles.push("/css/labs.css");
     if (page.lab) modules.push("/js/labs.js");
     if (/class=["'][^"']*\baccordion-item\b/.test(content)) styles.push("/css/optional/accordion.css");

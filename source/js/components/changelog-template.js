@@ -1,6 +1,6 @@
 // Shared by the site renderer and browser so both use the same markup.
 const ChangelogTemplate = (() => {
-  const version = "3";
+  const version = "8";
   const categories = ["Feat", "uiux", "Perf", "fix", "refactor", "other"];
   const categoryAliases = { feature: "Feat", style: "uiux" };
   const typeNames = { Feat: "New", uiux: "UI", Perf: "Perf", fix: "Fix", refactor: "Refactor", other: "Other" };
@@ -16,7 +16,6 @@ const ChangelogTemplate = (() => {
     reset: "Reset",
     close: "Close filters",
     clear: "Clear filters",
-    count: (n) => `${n} ${n === 1 ? "update" : "updates"}`,
     empty: "No matching updates",
   };
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -66,7 +65,9 @@ const ChangelogTemplate = (() => {
     const months = [...monthGroups.keys()];
     const monthDate = (month) => new Date(`${month}-01T00:00:00Z`);
     const shortMonth = (month) => shortMonthFmt.format(monthDate(month));
-    const dayLabel = (item) => item.dates.map((date, index) => `${index === 0 || date.month !== item.dates[index - 1].month ? `${shortMonth(date.month)} ` : ""}${String(date.dayNum).padStart(2, "0")}`).join(/[-–—]/.test(item.date) ? "–" : ", ");
+    const dateSeparator = (item) => /[-–—]/.test(item.date) ? "–" : ", ";
+    const dayLabel = (item) => item.dates.map((date, index) => `${index === 0 || date.month !== item.dates[index - 1].month ? `${shortMonth(date.month)} ` : ""}${String(date.dayNum).padStart(2, "0")}`).join(dateSeparator(item));
+    const dayTimes = (item) => item.dates.map((date, index) => `<time datetime="${date.iso}">${index === 0 || date.month !== item.dates[index - 1].month ? `${shortMonth(date.month)} ` : ""}${String(date.dayNum).padStart(2, "0")}</time>`).join(dateSeparator(item));
     const yearButtons = `<fieldset class="changelog-popover__section"><legend class="text-xs">${ui.years}</legend><div class="changelog-popover__years"><button type="button" class="changelog-popover__chip text-sm" data-year-btn="all" data-changelog-control aria-pressed="true" disabled>${ui.all}</button>${years.map((year) => `<button type="button" class="changelog-popover__chip text-sm" data-year-btn="${year}" data-changelog-control aria-pressed="false" disabled>${year}</button>`).join("")}</div></fieldset>`;
     const filterButtons = `<fieldset class="changelog-popover__section"><legend class="text-xs">${ui.categories}</legend><div class="changelog-popover__filters"><button type="button" class="changelog-popover__chip text-sm" data-filter="all" data-changelog-control aria-pressed="true" disabled>${ui.all}</button>${categories.map((category) => `<button type="button" class="changelog-popover__chip text-sm" data-filter="${category}" data-changelog-control aria-pressed="false" disabled>${typeNames[category]}<span class="text-xs" data-category-count="${category}">${categoryCounts[category]}</span></button>`).join("")}</div></fieldset>`;
     const monthLinks = years.map((year) => `<div class="changelog-popover__year-group" data-nav-year="${year}"><span class="changelog-popover__year-label text-xs">${year}</span><div class="changelog-popover__months">${months.filter((month) => month.startsWith(`${year}-`)).map((month) => `<a class="changelog-popover__month text-sm" href="#month-${month}" data-month-link="${month}"><span>${shortMonth(month)}</span><span class="text-xs" data-month-count="${month}">${monthGroups.get(month).length}</span></a>`).join("")}</div></div>`).join("");
@@ -76,30 +77,29 @@ const ChangelogTemplate = (() => {
       for (const item of group) {
         const last = days[days.length - 1];
         if (last && last.anchor === item.anchor) last.items.push(item);
-        else days.push({ iso: item.iso, anchor: item.anchor, dates: item.dates, label: dayLabel(item), items: [item] });
+        else days.push({ iso: item.iso, anchor: item.anchor, dates: item.dates, label: dayLabel(item), times: dayTimes(item), items: [item] });
       }
-      const daysHtml = days.map((day) => `<div class="changelog-day" id="day-${escapeHtml(day.anchor)}" data-day="${day.dates.map((date) => date.iso).join(" ")}"><div class="changelog-day__rail"><a class="changelog-day__date text-xs" href="#day-${encodeURIComponent(day.anchor)}" aria-label="${day.dates.length > 1 ? `${day.label}, ${day.iso.slice(0, 4)}` : day.iso}"><time datetime="${day.iso}">${day.label}</time></a></div><div class="changelog-day__items">${day.items.map((item) => {
-        const content = item[lang] || item.cn || [];
-        const title = item.title?.[lang];
-        return `<article class="changelog-entry" id="${item.id}" data-category="${escapeHtml(item.category)}"><div class="changelog-body">${title ? `<h3 class="changelog-entry-title text-base">${escapeHtml(title)}</h3>` : ""}${content.map((paragraph) => `<p>${paragraph}</p>`).join("")}</div></article>`;
-      }).join("")}</div></div>`).join("");
-      return `<section class="changelog-month" id="month-${month}" data-month="${month}" data-month-label="${shortMonth(month)} ${month.slice(0, 4)}" data-year="${month.slice(0, 4)}" aria-labelledby="heading-${month}"><header class="changelog-month__head"><h2 id="heading-${month}" class="changelog-month__title text-lg">${longMonthFmt.format(monthDate(month))}<span class="changelog-month__year text-sm">${month.slice(0, 4)}</span></h2></header><div class="changelog-days">${daysHtml}</div></section>`;
+      const daysHtml = days.map((day, index) => {
+        const headingId = index === 0 ? `heading-${month}` : `heading-day-${encodeURIComponent(day.anchor)}`;
+        return `<div class="changelog-day" id="day-${escapeHtml(day.anchor)}" data-day="${day.dates.map((date) => date.iso).join(" ")}"><h2 class="changelog-day__heading" id="${headingId}" lang="en"><a class="changelog-day__date" href="#day-${encodeURIComponent(day.anchor)}"><span>${day.times}</span><span class="changelog-day__year">${day.iso.slice(0, 4)}</span></a></h2><ul class="changelog-day__items">${day.items.map((item) => {
+          const content = item[lang] || item.cn || [];
+          const title = item.title?.[lang];
+          return `<li class="changelog-entry" id="${item.id}" data-category="${escapeHtml(item.category)}"><div class="changelog-body">${title ? `<h3 class="changelog-entry-title">${escapeHtml(title)}</h3>` : ""}${content.map((paragraph) => `<p>${paragraph}</p>`).join("")}</div></li>`;
+        }).join("")}</ul></div>`;
+      }).join("");
+      return `<section class="changelog-month" id="month-${month}" data-month="${month}" data-month-label="${shortMonth(month)} ${month.slice(0, 4)}" data-year="${month.slice(0, 4)}" aria-label="${longMonthFmt.format(monthDate(month))} ${month.slice(0, 4)}">${daysHtml}</section>`;
     }).join("");
 
     return `
-      <header class="changelog-header">
-        <div class="changelog-header__title">
-          <h1 class="text-2xl">${ui.title}</h1>
-          <output class="changelog-total text-xs" aria-live="polite" aria-atomic="true">${ui.count(items.length)}</output>
-        </div>
+      <header class="changelog-header" lang="en">
+        <h1 class="text-3xl">${ui.title}</h1>
         <div class="changelog-toolbar">
-          <label class="changelog-search"><span class="changelog-search__label">${ui.search}</span><input type="search" name="q" placeholder="${ui.search}" autocomplete="off" aria-controls="changelog-feed" data-changelog-search data-changelog-control disabled></label>
-          <button type="button" class="changelog-filter-trigger text-sm" popovertarget="changelog-nav-popover" aria-haspopup="dialog" aria-expanded="false" aria-label="${ui.nav}" data-changelog-control disabled>Filter<span class="changelog-filter-count text-xs" data-filter-count aria-hidden="true" hidden></span></button>
+          <label class="changelog-search"><span class="changelog-search__label">${ui.search}</span><input type="search" class="text-sm" name="q" placeholder="${ui.search}" autocomplete="off" aria-controls="changelog-feed" data-changelog-search data-changelog-control disabled></label>
           <button type="button" class="changelog-reset text-sm" data-clear hidden>${ui.reset}</button>
         </div>
       </header>
-      <div id="changelog-nav-popover" class="popup-card changelog-nav-popover" popover="auto" role="dialog" aria-labelledby="changelog-filters-title">
-        <header class="changelog-popover__head"><h2 class="text-base" id="changelog-filters-title">${ui.filters}</h2><button type="button" class="changelog-popover__close" popovertarget="changelog-nav-popover" popovertargetaction="hide" aria-label="${ui.close}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
+      <div id="changelog-nav-popover" class="popup-card changelog-nav-popover" lang="en" popover="auto" role="dialog" aria-labelledby="changelog-filters-title">
+        <header class="changelog-popover__head"><h2 class="text-lg" id="changelog-filters-title">${ui.filters}</h2><button type="button" class="changelog-popover__close" popovertarget="changelog-nav-popover" popovertargetaction="hide" aria-label="${ui.close}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
         ${yearButtons}${filterButtons}
         <details class="changelog-popover__month-section"><summary class="text-sm">${ui.months}</summary><nav class="changelog-popover__nav" aria-label="${ui.months}">${monthLinks}</nav><p class="changelog-nav-empty text-sm" hidden>${ui.empty}</p></details>
       </div>

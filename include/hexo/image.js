@@ -1,10 +1,12 @@
 const { ImageMetadata } = require("../util/image");
+const path = require("node:path");
 
 const services = new WeakMap();
 
 module.exports = function getImageMetadata(hexo) {
   if (services.has(hexo)) return services.get(hexo);
-  const images = new ImageMetadata(hexo.config.markdown_exit?.image_options, hexo.base_dir);
+  const imageOptions = hexo.config.markdown_exit?.image_options || {};
+  const images = new ImageMetadata({ ...imageOptions, gallery_path: imageOptions.gallery_path ?? path.join(hexo.source_dir, "_data", "gallery.json") }, hexo.base_dir);
   services.set(hexo, images);
 
   hexo.extend.helper.register("image_metadata", (src) => images.get(src));
@@ -14,6 +16,7 @@ module.exports = function getImageMetadata(hexo) {
   // sharing both the disk cache and in-flight requests with Markdown images.
   hexo.extend.filter.register("before_generate", async () => {
     await images.ready;
+    await images.loadGallery();
     if (process.env.NODE_ENV === "development") return;
     const covers = new Set();
     for (const model of ["Post", "Page"]) {

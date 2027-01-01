@@ -9,6 +9,7 @@ const { renderToStaticMarkup } = require("inferno-server");
 const { Component } = require("../../include/util/common");
 const { getLanguageOptions } = require("../../include/util/i18n");
 const { Icon } = require("../../include/util/lucide");
+const { getLinkIcon } = require("../../include/util/navigation_icon");
 
 const paletteShellCache = new Map();
 
@@ -32,26 +33,6 @@ const TYPEFACE_OPTIONS = [
   ["mono", "preferences.typeface_mono", "Monospace", "monospace code 等宽"],
   ["handwriting", "preferences.typeface_handwriting", "Handwriting", "hand cursive script 手写"],
 ];
-
-// 导航命令按菜单名或路径挑图标，自上而下取首个命中；都不中时首页用 house，其余用箭头。
-// 这里出现的图标须同时列在 source/js/command-palette.js 的 ICONS 中
-const LINK_ICONS = [
-  [/friend|link|友链/i, "link"],
-  [/archive|归档/i, "archive"],
-  [/tag|标签/i, "tags"],
-  [/categor|分类/i, "folder"],
-  [/about|关于/i, "user-round"],
-  [/rss|atom|feed|订阅/i, "rss"],
-  [/status|状态/i, "activity"],
-  [/post|blog|article|文章|博客/i, "newspaper"],
-];
-
-function getLinkIcon(name, target) {
-  const text = `${name} ${target}`;
-  const match = LINK_ICONS.find(([pattern]) => pattern.test(text));
-  if (match) return match[1];
-  return /^\/?$/.test(target) ? "house" : "arrow-right";
-}
 
 // 按键提示：方向键与回车画成图标，其余是要按下 / 输入的字符本身
 const KEY_HINTS = [

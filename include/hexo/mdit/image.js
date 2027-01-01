@@ -125,15 +125,15 @@ module.exports = function image(md, userOptions = {}, images = new ImageMetadata
     const src = token.attrGet("src");
     const parsedAlt = parseObsidianImageAlt(token.content);
 
-    if (process.env.NODE_ENV === "development" || !images.supports(src)) {
+    if (!images.supports(src)) {
       return renderStandardImage(imageRule, tokens, idx, info, env, self, parsedAlt);
     }
 
-    const progressiveData = await images.fetch(src);
+    const progressiveData = process.env.NODE_ENV === "development" ? images.get(src) : await images.fetch(src);
     if (!progressiveData) {
       return renderStandardImage(imageRule, tokens, idx, info, env, self, parsedAlt);
     }
 
-    return buildProgressiveImageHTML(parsedAlt, src, options, progressiveData.width, progressiveData.height, progressiveData.dataURL);
+    return buildProgressiveImageHTML(parsedAlt, progressiveData.source || src, options, progressiveData.width, progressiveData.height, progressiveData.dataURL);
   };
 };

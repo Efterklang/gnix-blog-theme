@@ -1,7 +1,25 @@
 const { Component, Fragment, cacheComponent } = require("../../include/util/common");
 const { Icon } = require("../../include/util/lucide");
+const { getLinkIcon } = require("../../include/util/navigation_icon");
 const { isChangelogPage } = require("../../include/util/changelog");
 const NavbarBreadcrumb = require("./navbar_breadcrumb");
+const { SketchIcon, SketchArrow } = require("./sketch");
+
+const MENU_DESCRIPTIONS = {
+  house: ["Recent posts", "and a little about me."],
+  "book-open": ["Essays", "and technical notes."],
+  camera: ["Photographs", "from my travels."],
+  coffee: ["Notes", "from everyday life."],
+  "link-2": ["Friends", "and favorite sites."],
+  "flask-conical": ["Small experiments", "for the web."],
+  compass: ["Visit a random", "independent blog."],
+  archive: ["Browse", "the writing archive."],
+  tags: ["Browse writings", "by topic."],
+  folder: ["Browse writings", "by category."],
+  "user-round": ["A little", "about the author."],
+  rss: ["Follow new posts", "in your feed reader."],
+  activity: ["Recent updates", "and activity."],
+};
 
 // 一条顶栏，所有尺寸同一份标记：左侧站名缩写 + 统一面包屑组件，右侧偏好与搜索。顶栏吸顶常驻。
 // 首页、归档与 Gallery 共用这份顶栏；站名入口与 Exit 保持同一位置、同一点击范围。
@@ -62,8 +80,7 @@ class Navbar extends Component {
             ) : null}
           </div>
         </nav>
-        {/* 栏目页：整屏的一张纸。Exit 与顶栏站名在同一位置；下面是大字栏目名，不编号，
-            一律墨色、悬停变灰；外链带一枚斜箭头 */}
+        {/* 栏目文字保持原色；悬停或键盘聚焦时，用与 Home 同源的手绘图形展示英文批注。 */}
         {names.length ? (
           <div class="navbar-menu" id="navbar-menu" popover="auto" role="dialog" tabindex="-1" aria-label={menuTitle}>
             <div class="navbar-menu__bar">
@@ -75,17 +92,39 @@ class Navbar extends Component {
               {names.map((name, index) => {
                 const item = menu[name];
                 const external = /^https?:\/\//.test(item.url);
+                const descriptionId = `navbar-menu-description-${index}`;
                 return (
                   <a
                     class={`navbar-menu__item${item.active ? " is-active" : ""}`}
                     style={`--i:${index}`}
                     href={item.url}
+                    aria-label={name}
+                    aria-describedby={item.description ? descriptionId : null}
                     aria-current={item.active ? "page" : null}
                     target={external ? "_blank" : null}
                     rel={external ? "noopener" : null}
                   >
                     <span class="navbar-menu__name">{name}</span>
-                    {external ? <Icon name="arrow-up-right" size={28} /> : null}
+                    {external ? <SketchIcon name="arrow-up-right" class="navbar-menu__external" /> : null}
+                    <span
+                      class="navbar-menu__note"
+                      id={descriptionId}
+                      role={item.description ? "tooltip" : null}
+                      aria-hidden={item.description ? null : "true"}
+                      lang="en"
+                    >
+                      <SketchArrow class="navbar-menu__arrow" />
+                      <span class="navbar-menu__description">
+                        {item.description ? (
+                          <Fragment>
+                            <span class="navbar-menu__description-line">{item.description[0]}</span>{" "}
+                            <span class="navbar-menu__description-line navbar-menu__description-line--last">
+                              {item.description[1]} <SketchIcon name={item.icon} class="navbar-menu__icon" />
+                            </span>
+                          </Fragment>
+                        ) : <SketchIcon name={item.icon} class="navbar-menu__icon" />}
+                      </span>
+                    </span>
                   </a>
                 );
               })}
@@ -111,7 +150,8 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
       // Labs has one English-only canonical route, independent of site language.
       const url = /^\/?labs(?:\/|$)/.test(rawValue) ? helper.url_for(rawValue) : helper.localized_url_for(rawValue, langKey);
       const active = rawValue === "/" ? currentPath === url : currentPath === url || currentPath.startsWith(url);
-      menu[name] = { url, active };
+      const icon = getLinkIcon(name, rawValue);
+      menu[name] = { url, active, icon, description: MENU_DESCRIPTIONS[icon] || null };
     });
   }
 
@@ -151,6 +191,8 @@ module.exports = cacheComponent(Navbar, "common.navbar", (props) => {
     breadcrumb = {
       kind: "labs",
       target: "labs-panel",
+      meta: "0%",
+      metaModifier: "progress",
       label: page.labsDemos?.find((demo) => demo.slug === page.lab)?.navLabel || page.title || "Labs",
       title: "Browse Labs",
     };

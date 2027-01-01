@@ -845,7 +845,7 @@ const tocDocked = () => window.matchMedia("(min-width: 1280px)").matches;
 // 把当前小节滚进列表的可见范围（只滚目录自己）
 function revealCurrentTocLink(panel) {
   const link = panel.querySelector(".toc-link.is-current");
-  const scroller = link?.closest(".article-panel__page");
+  const scroller = link?.closest(".reading-panel__scroll");
   if (!link || !scroller) return;
   const bounds = scroller.getBoundingClientRect();
   const rect = link.getBoundingClientRect();
@@ -855,10 +855,28 @@ function revealCurrentTocLink(panel) {
 }
 
 const TOC_COLLAPSED_KEY = "gnix:toc-collapsed";
+let currentArticleSection = null;
+
+function syncArticlePanelState(panel) {
+  const docked = tocDocked();
+  const expanded = docked ? !panel.hasAttribute("data-collapsed") : panel.matches(":popover-open");
+  const breadcrumb = getNavbarBreadcrumb();
+  const trigger = breadcrumb?.trigger;
+  trigger?.setAttribute("aria-expanded", String(expanded));
+  breadcrumb?.setLabel(currentArticleSection, { animate: false });
+  breadcrumb?.setLabelVisible(!(docked && expanded));
+  if (docked) {
+    panel.removeAttribute("role");
+    trigger?.removeAttribute("aria-haspopup");
+  } else {
+    panel.setAttribute("role", "dialog");
+    trigger?.setAttribute("aria-haspopup", "dialog");
+  }
+}
 
 function setDockedCollapsed(panel, collapsed) {
   panel.toggleAttribute("data-collapsed", collapsed);
-  getNavbarBreadcrumb()?.trigger.setAttribute("aria-expanded", String(!collapsed));
+  syncArticlePanelState(panel);
   try {
     if (collapsed) localStorage.setItem(TOC_COLLAPSED_KEY, "1");
     else localStorage.removeItem(TOC_COLLAPSED_KEY);
@@ -878,7 +896,10 @@ function toggleArticlePanel() {
     return;
   }
   if (panel.matches(":popover-open")) panel.hidePopover();
-  else panel.showPopover();
+  else {
+    panel.showPopover();
+    (panel.querySelector(".toc-link.is-current") || panel.querySelector(".toc-link") || panel.querySelector(".reading-panel__close"))?.focus({ preventScroll: true });
+  }
 }
 
 function initArticlePanel() {
@@ -899,22 +920,27 @@ function initArticlePanel() {
     collapsed = localStorage.getItem(TOC_COLLAPSED_KEY) === "1";
   } catch (_) {}
   panel.toggleAttribute("data-collapsed", collapsed);
-  if (tocDocked()) trigger?.setAttribute("aria-expanded", String(!collapsed));
+  syncArticlePanelState(panel);
 
   panel.addEventListener("toggle", (event) => {
     const open = event.newState === "open";
-    trigger?.setAttribute("aria-expanded", String(open));
+    syncArticlePanelState(panel);
     if (open) requestAnimationFrame(() => revealCurrentTocLink(panel));
   });
 
-  // 点目录项：跳转照常，弹出的卡片收起
+  // 链接照常跳转；全屏目录的空白区域关闭 overlay。
   panel.addEventListener("click", (event) => {
-    if (event.target.closest(".toc-link") && panel.matches(":popover-open")) panel.hidePopover();
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !panel.matches(":popover-open")) return;
+    const action = event.target.closest("a[href], button");
+    if (!action || action.matches("a[href]")) panel.hidePopover();
+    if (!action) trigger?.focus({ preventScroll: true });
   });
 
   // 视口变宽进入常驻态时，收起还开着的卡片
   window.matchMedia("(min-width: 1280px)").addEventListener("change", (event) => {
     if (event.matches && panel.matches(":popover-open")) panel.hidePopover();
+    syncArticlePanelState(panel);
+    if (event.matches && !panel.hasAttribute("data-collapsed")) requestAnimationFrame(() => revealCurrentTocLink(panel));
   });
 }
 
@@ -963,11 +989,10 @@ function initTocSpy() {
   const setContext = (link) => {
     if (!breadcrumb) return;
     const topItem = link?.closest(".toc-item") && topItems.find((item) => item.contains(link));
-    if (!topItem) {
-      breadcrumb.setLabel(null);
-      return;
-    }
-    breadcrumb.setLabel(topItem.querySelector(":scope > .toc-link")?.textContent.trim() || null);
+    currentArticleSection = topItem?.querySelector(":scope > .toc-link")?.textContent.trim() || null;
+    const panel = document.getElementById("article-panel");
+    if (panel) syncArticlePanelState(panel);
+    else breadcrumb.setLabel(currentArticleSection);
   };
 
   let currentId = null;
@@ -1011,7 +1036,7 @@ let cleanupReadingProgress = () => {};
 function initReadingProgress() {
   cleanupReadingProgress();
   cleanupReadingProgress = () => {};
-  const content = document.getElementById("article-content");
+  const content = document.getElementById("article-content") || document.getElementById("labs-content");
   const breadcrumb = getNavbarBreadcrumb();
   const navbar = document.querySelector(".navbar");
   if (!content || !breadcrumb?.metaEl || !navbar) return;
@@ -1061,18 +1086,49 @@ function initReadingProgress() {
   update();
 }
 
+let cleanupBodyGate = () => {};
+
 function initPage() {
-  if (document.querySelector("image-group")) import("./components/image-group.js").catch(handleLazyAssetError);
-  initArticleReveal();
-  handleMermaid();
-  addHighlightTool();
-  document.querySelectorAll(".content img").forEach(markImageZoomable);
-  document.querySelectorAll("image-group").forEach((gallery) => gallery.shadowRoot?.querySelectorAll("img").forEach(markImageZoomable));
+  cleanupBodyGate();
   initArticlePanel();
   initScrollTop();
-  initTocSpy();
   initReadingProgress();
   initArticleCommentPopover();
+  const content = document.getElementById("article-content");
+  let initialized = false;
+  const initializeBody = () => {
+    if (initialized) return;
+    initialized = true;
+    cleanupBodyGate();
+    if (content) content.dataset.articleBodyReady = "";
+    if (document.querySelector("image-group")) import("./components/image-group.js").catch(handleLazyAssetError);
+    initArticleReveal();
+    handleMermaid();
+    addHighlightTool();
+    document.querySelectorAll(".content img").forEach(markImageZoomable);
+    document.querySelectorAll("image-group").forEach((gallery) => gallery.shadowRoot?.querySelectorAll("img").forEach(markImageZoomable));
+    initTocSpy();
+  };
+  if (!content || !document.querySelector(".article--post > .article-opening") || location.hash || content.getBoundingClientRect().top < innerHeight) {
+    initializeBody();
+    return;
+  }
+  const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting && entry.intersectionRect.height > 0)) initializeBody(); });
+  const onClick = (event) => {
+    const link = event.target.closest?.("a[href]");
+    if (link && (link.hash === "#article-content" || link.closest("#article-panel"))) initializeBody();
+  };
+  const onHash = () => { if (location.hash) initializeBody(); };
+  document.addEventListener("gnix:article-reading", initializeBody, { once: true });
+  document.addEventListener("click", onClick, true);
+  window.addEventListener("hashchange", onHash);
+  observer.observe(content);
+  cleanupBodyGate = () => {
+    observer.disconnect();
+    document.removeEventListener("gnix:article-reading", initializeBody);
+    document.removeEventListener("click", onClick, true);
+    window.removeEventListener("hashchange", onHash);
+  };
 }
 
 // #region boot

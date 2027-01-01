@@ -70,18 +70,21 @@ class Changelog extends HTMLElement {
     this.querySelectorAll("[data-changelog-control]").forEach((control) => { control.disabled = false; });
     this._search = this.querySelector("[data-changelog-search]");
     this._search.value = this._query || "";
-    this._months = [...this.querySelectorAll(".changelog-month")].map((element) => ({
-      element,
-      link: this.querySelector(`[data-month-link="${element.dataset.month}"]`),
-      days: [...element.querySelectorAll(".changelog-day")].map((day) => ({
-        element: day,
-        entries: [...day.querySelectorAll(".changelog-entry")].map((entry) => ({
-          element: entry,
-          category: entry.dataset.category,
-          text: normalize(`${entry.textContent} ${window.__CHANGELOG_TEMPLATE__.typeNames[entry.dataset.category]} ${day.dataset.day} ${element.dataset.monthLabel}`),
+    this._months = [...this.querySelectorAll(".changelog-month")].map((element) => {
+      const monthLabel = `${element.getAttribute("aria-label")} ${element.dataset.monthLabel}`;
+      return {
+        element,
+        link: this.querySelector(`[data-month-link="${element.dataset.month}"]`),
+        days: [...element.querySelectorAll(".changelog-day")].map((day) => ({
+          element: day,
+          entries: [...day.querySelectorAll(".changelog-entry")].map((entry) => ({
+            element: entry,
+            category: entry.dataset.category,
+            text: normalize(`${entry.textContent} ${window.__CHANGELOG_TEMPLATE__.typeNames[entry.dataset.category]} ${day.dataset.day} ${monthLabel}`),
+          })),
         })),
-      })),
-    }));
+      };
+    });
     this._years = new Set(this._months.map((month) => month.element.dataset.year));
   }
 
@@ -105,7 +108,7 @@ class Changelog extends HTMLElement {
       this._restorePopoverFocus = this._popover.contains(document.activeElement);
       return;
     }
-    this._popoverTrigger = event.source instanceof HTMLElement ? event.source : this._popoverTrigger || this.querySelector(".changelog-filter-trigger");
+    this._popoverTrigger = event.source instanceof HTMLElement ? event.source : this._popoverTrigger || this._breadcrumb?.trigger;
     this.positionPopover();
   };
 
@@ -113,7 +116,7 @@ class Changelog extends HTMLElement {
     if (!this._popover || !this._popoverTrigger?.isConnected) return;
     const rect = this._popoverTrigger.getBoundingClientRect();
     const label = this._popoverTrigger.querySelector("[data-navbar-label]")?.getBoundingClientRect() || rect;
-    const width = Math.min(parseFloat(getComputedStyle(this._popover).width) || 288, innerWidth - 32);
+    const width = Math.min(parseFloat(getComputedStyle(this._popover).width) || 352, innerWidth - 32);
     const left = Math.max(16, Math.min(innerWidth - width - 16, label.left - 12));
     const navbar = document.querySelector(".navbar")?.getBoundingClientRect();
     const top = Math.max((navbar?.bottom || 0) + 8, Math.min(rect.bottom + 8, innerHeight * 0.4));
@@ -204,7 +207,7 @@ class Changelog extends HTMLElement {
     if (link && this.contains(link)) {
       this.setActiveMonth(link.dataset.monthLink);
       if (this._popover?.matches(":popover-open")) this._popover.hidePopover();
-      const heading = document.getElementById(`heading-${link.dataset.monthLink}`);
+      const heading = this._months.find((month) => month.element.dataset.month === link.dataset.monthLink)?.element.querySelector('.changelog-day:not([hidden]) .changelog-day__heading');
       if (heading) {
         heading.tabIndex = -1;
         // Native fragment navigation and popover dismissal run after click.
@@ -246,17 +249,12 @@ class Changelog extends HTMLElement {
     this.querySelectorAll("[data-filter]").forEach((button) => { button.setAttribute("aria-pressed", String(button.dataset.filter === "all" ? this._filters.size === 0 : this._filters.has(button.dataset.filter))); });
     this.querySelectorAll("[data-year-btn]").forEach((button) => { button.setAttribute("aria-pressed", String(button.dataset.yearBtn === this._year)); });
     this.querySelectorAll("[data-category-count]").forEach((label) => { label.textContent = categoryCounts[label.dataset.categoryCount] || 0; });
-    this.querySelector(".changelog-total").textContent = ui.count(count);
     this.querySelector(".changelog-reset").hidden = !words.length && this._filters.size === 0 && this._year === "all";
     this.querySelector(".changelog-empty").hidden = count > 0;
     this.querySelector(".changelog-nav-empty").hidden = count > 0;
-    const activeCount = this._filters.size + (this._year !== "all" ? 1 : 0);
-    const badge = this.querySelector("[data-filter-count]");
-    badge.textContent = activeCount;
-    badge.hidden = activeCount === 0;
     const labels = [...this._filters].map((type) => typeNames[type]);
     if (this._year !== "all") labels.unshift(this._year);
-    this.querySelector(".changelog-filter-trigger").setAttribute("aria-label", labels.length ? `${ui.nav}: ${labels.join(", ")}` : ui.nav);
+    this._breadcrumb?.trigger.setAttribute("aria-label", labels.length ? `${ui.nav}: ${labels.join(", ")}` : "Browse changelog");
     this.updateScrollState();
   }
 
