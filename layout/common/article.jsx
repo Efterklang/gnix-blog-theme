@@ -61,7 +61,7 @@ module.exports = class extends Component {
     const wash = isPost && cover ? coverPhoto?.placeholder || coverMetadata?.dataURL || (helper.image_resize_supported(cover) ? withImageParams(cover, { w: 48, q: 35 }) : null) : null;
     const metadata = isPost && tags.length ? (
       <nav class="article-opening__tags" aria-label={tagsLabel}>
-        {tags.map((tag) => <a class="article-opening__tag text-sm" key={tag.name} rel="tag" href={helper.localized_tag_url(tag, helper.language_key(page))}>{`#${tag.name}`}</a>)}
+        {tags.map((tag) => <a class="article-opening__tag text-xs" key={tag.name} rel="tag" href={helper.localized_tag_url(tag, helper.language_key(page))}>{`#${tag.name}`}</a>)}
       </nav>
     ) : null;
 
@@ -100,7 +100,7 @@ module.exports = class extends Component {
                         {readMinutes ? <span>{readMinutes} min</span> : null}
                       </div>
                       {page.title !== "" ? <h1 class="article-title text-xl">{page.title}</h1> : null}
-                      {excerpt ? <div class="article-lead text-base" dangerouslySetInnerHTML={{ __html: excerpt }} /> : null}
+                      {excerpt ? <div class="article-lead text-xs" dangerouslySetInnerHTML={{ __html: excerpt }} /> : null}
                     </div>
                     {metadata}
                   </div>
@@ -138,14 +138,14 @@ module.exports = class extends Component {
               <nav class="article-end__actions" aria-label={zh ? "阅读后的操作" : "After reading"}>
                 {hasComment && (
                   <button type="button" class="article-end__action article-end__action--comments" popovertarget="article-comment-popover" aria-label={helper.__("article.comments")} title={helper.__("article.comments")}>
-                    <Icon name="message-circle" size={18} />
+                    <Icon name="message-circle" size={16} />
                   </button>
                 )}
                 <a class="article-end__action article-end__action--email" href={mailto} aria-label={emailLabel} title={emailLabel}>
-                  <Icon name="mail-plus" size={18} />
+                  <Icon name="mail-plus" size={16} />
                 </a>
                 <button type="button" class="article-end__action article-end__action--top" data-action="scroll-top" aria-label={topLabel} title={topLabel}>
-                  <Icon name="arrow-up" size={18} />
+                  <Icon name="arrow-up" size={16} />
                 </button>
               </nav>
             </footer>

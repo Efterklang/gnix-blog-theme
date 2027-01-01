@@ -17,7 +17,7 @@ module.exports = class extends Component {
 
     return (
       <li class="archive-item" data-year={year ? String(year) : null}>
-        <a class="archive-title text-base" href={url}>
+        <a class="archive-title text-sm" href={url}>
           <span class="archive-title__text">{title}</span>
           <time class="archive-title__date text-xs" dateTime={dateXml || null}>
             {formattedDate}

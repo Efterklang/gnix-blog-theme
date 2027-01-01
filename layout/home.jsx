@@ -280,12 +280,12 @@ module.exports = class extends Component {
 
           {recentPosts.length ? (
             <section class="home-recent" aria-label="Recent writings" style={`--i:${order++}`}>
-              <header class="home-recent__head text-xs">
+              <a class="home-recent__head text-xs" href={archiveUrl} aria-label="Recent — all writings">
                 <span class="home-recent__label">Recent</span>
-                <a class="home-recent__all" href={archiveUrl} aria-label="All writings" title="All writings">
+                <span class="home-recent__all" aria-hidden="true" title="All writings">
                   <Icon name="arrow-up-right" size={14} />
-                </a>
-              </header>
+                </span>
+              </a>
               <ol class="home-recent__list">
                 {recentPosts.map((post) => (
                   <li key={post.key} class="home-recent__item">

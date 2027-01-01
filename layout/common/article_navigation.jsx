@@ -38,11 +38,11 @@ module.exports = class extends Component {
       <nav class={`article-adjacent${opening ? " article-adjacent--opening" : ""}`} aria-label={zh ? "文章导航" : "Article navigation"}>
         {controls.filter(Boolean).map(({ slot, href, rel, label, icon }) => href ? (
           <a key={slot} class={`article-adjacent__link article-adjacent__link--${slot}`} href={href} rel={rel || null} title={label} aria-label={label}>
-            <Icon name={icon} size={18} />
+            <Icon name={icon} size={16} />
           </a>
         ) : opening ? (
           <button key={slot} type="button" class={`article-adjacent__link article-adjacent__link--${slot}`} disabled title={label} aria-label={label}>
-            <Icon name={icon} size={18} />
+            <Icon name={icon} size={16} />
           </button>
         ) : null)}
       </nav>
